@@ -14,7 +14,8 @@
 | S1 | | | low | todo | 0/3 |
 | S2 | | | med | todo | 0/3 |
 
-<!-- Status values: todo | tests-locked | implementing | reviewing | show-me | done | escalated -->
+<!-- Status values: todo | tests-locked | implementing | reviewing | verifying | show-me | done | escalated
+     (verifying = the acceptance-verifier is checking it; show-me = waiting for the user, AUTO_APPROVE=false) -->
 
 ---
 
@@ -32,6 +33,7 @@
 - **Review rounds:** 0/3
 - **Base SHA:** <commit before this slice started>
 - **Lock SHA:** <commit "test(S1): lock failing tests">
+- **Verdict:** <APPROVE | FIX | ESCALATE> by <acceptance-verifier (model) | user>, <date> - <report: slice-S1-report.md>
 - **Notes:** <review findings parked, decisions, links to decisions.md>
 
 ### S2: <goal>
@@ -47,4 +49,5 @@
 - **Review rounds:** 0/3
 - **Base SHA:**
 - **Lock SHA:**
+- **Verdict:**
 - **Notes:**

@@ -1,4 +1,7 @@
-# Slice review loop (wf-build step c). Re-read before every fix round.
+# Slice review loop (slice-loop.md step 4). Re-read before every fix round.
+
+In nested mode the orchestrator dispatches the reviewers and a fresh `slice-builder` does each fix; in
+inline mode you do the fixes yourself.
 
 ## Dispatch
 Invoke `slice-reviewer` with a self-contained prompt (it has a fresh context and cannot see this chat). The
@@ -19,25 +22,26 @@ CI checks run: <check -> result, each>; CI checks list: .workflow/ci-checks.md
 Do not pre-judge findings ("do not flag X", "at most Minor"). Do not ask it to re-run the suite.
 
 ## Handle the verdict
-- **APPROVED** -> show-me.
+- **APPROVED** -> acceptance (slice-loop.md step 5).
 - **FIX** -> one fix round:
   1. Increment `Review rounds: n/<MAX_REVIEW_ROUNDS>` in the slice block **before** fixing.
-  2. Fix every Critical and Important **code** finding. Minor -> slice `Notes` (they go to the PR review).
-  3. Re-run the focused tests and `TEST_CMD`; keep the output.
+  2. Fix every Critical and Important **code** finding (nested mode: launch a fresh `slice-builder` with
+     the findings verbatim and the path of `build-slice.md`). Minor -> slice `Notes` (they go to the PR review).
+  3. Re-run the focused tests and `TEST_CMD` yourself; keep the output.
   4. Dispatch a **fresh** `slice-reviewer` (`MODE=light` unless the fix diff is itself tier S or larger), scoped: the original findings list, the slice block, and the
      fix diff (`git diff` since the last review). It answers ADDRESSED / NOT ADDRESSED per finding and
      flags new breakage in the fix diff only.
 - **ESCALATE** (any finding of kind *plan*: the outline, design, an acceptance criterion or a locked test is
-  wrong or contradictory) -> `/wf-escalate` now. Do not count it as a round and do not try to fix it.
+  wrong or contradictory) -> escalate now. Do not count it as a round and do not try to fix it.
 
 ## The cap
 After `MAX_REVIEW_ROUNDS` (default 3) fix rounds with Critical/Important findings still open, stop.
-Run `/wf-escalate` with reason "review-round cap", listing open findings and what each round tried.
+Escalate with reason "review-round cap", listing open findings and what each round tried.
 Past the cap, more rounds do not converge: the failure is structural.
 
 ## Disagreeing with a finding
 If you believe a finding is wrong, do not silently drop it. Say why with evidence (code, test) in the
-next re-review prompt, and let the reviewer rule. If still disputed at show-me, show both sides to the user.
+next re-review prompt, and let the reviewer rule. If still disputed at acceptance, give both sides to the acceptance verifier (or the user at a show-me).
 
 ## Rationalizations to reject
 | Excuse | Reality |

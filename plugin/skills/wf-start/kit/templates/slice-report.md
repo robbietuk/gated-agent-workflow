@@ -1,0 +1,41 @@
+# Slice report: <SLICE> - <goal in a few words>
+
+<!-- Written by the slice builder (or by the agent building inline) when the slice is green.
+     Saved as $WORK_DIR/slice-<SLICE>-report.md. Same headings every time, so reports are easy to scan.
+     Facts only: every claim is backed by a command run in this slice. -->
+
+- **Work item:** <WORK_DIR>
+- **Req IDs:** <SRS-123, HAZ-045>
+- **Base SHA:** <sha>   **Lock SHA:** <sha>
+
+## In one sentence
+<What the software now does that it did not before, in user or device terms. No file names.>
+
+## Acceptance criteria
+| AC | Criterion (short) | Test that proves it | Result |
+|---|---|---|---|
+| AC1 | <given/when/then, shortened> | <file::test> | pass |
+
+## What changed
+`git diff --stat <Base SHA>`:
+```
+<paste>
+```
+Worth reading (2-3 hunks at most):
+- `<file>:<lines>` - <one line on why this is the key change>
+
+## Evidence
+- **Tests:** `<TEST_CMD>` -> <N passed, 0 failed> (<date time>)
+- **CI checks (fast, local):** <check -> result, each; or "none apply">
+- **Locked tests unchanged:** `git diff --name-only <Lock SHA> -- <files>` -> empty
+- **Stop-hook runs used:** <n>/<MAX_STOP_RUNS>
+
+## Assumptions and parked items
+- <anything the builder had to guess, with why; or "none">
+- <Minor review findings parked for the PR review; or "none">
+
+## Review and verdict
+<!-- Filled in by the orchestrator after the review and the acceptance check. -->
+- **Review:** tier <XS/S/M>, <N> reviewer(s), <n>/<MAX_REVIEW_ROUNDS> fix rounds
+- **Acceptance:** APPROVE | FIX | ESCALATE by <acceptance-verifier | user> (<model if known>), <date>
+- **Commit:** <sha> `feat(<SLICE>): <goal> [<req IDs>]`

@@ -18,11 +18,18 @@ slice is done.
   `MAX_REVIEW_ROUNDS` (3), PR fix rounds `MAX_PR_FIX_ROUNDS` (2). On a limit: `/wf-escalate`. Never "one more try".
 - **Plan issues escalate; code issues get fixed.** If the outline, design or a requirement is wrong, do not
   improvise a new plan inside a build or PR loop: run `/wf-escalate`.
-- **The repo's CI defines passing.** Before show-me and before the PR, run the repo's own CI checks locally
+- **The repo's CI defines passing.** Before a slice is approved and before the PR, run the repo's own CI checks locally
   (`CI_CMD`, e.g. `make ci`, or the checks found in the Makefile / `.github/workflows/`, cached in
   `.workflow/ci-checks.md`; see `.workflow/kit/ci-procedure.md`). Never silence or weaken a check to get green.
 - **Evidence before claims.** Never say tests pass, a bug is fixed or a slice is done without fresh command
   output from this turn.
+- **Three tiers in `/wf-build`.** With `BUILD_MODE=nested` the user's chat (tier 0) launches one
+  `build-orchestrator` subagent (tier 1), which launches a `slice-builder`, `slice-reviewer`(s) and an
+  `acceptance-verifier` for each slice (tier 2), then the PR reviewers. The chat does no building itself and
+  shows the user `build-report.md`. With `BUILD_MODE=inline` (or no Task tool) the chat runs the same loop.
+- **Slices are approved by evidence, not by a typed "approve".** With `AUTO_APPROVE=true` a slice is
+  committed only on the acceptance verifier's APPROVE; FIX is another fix round; ESCALATE goes to the
+  user through `/wf-escalate`. The user is asked only on an escalation and at the final code read.
 - **Stay inside the current slice.** Touch only what its acceptance criteria need; no drive-by refactors.
 - **Traceability.** Keep requirement / hazard IDs on slices, tests, commits and the PR description.
 - **Never** merge, push, force-push, `reset --hard`, `clean`, or delete branches without the user asking
@@ -48,9 +55,11 @@ slice is done.
   | Next step | Recommend |
   |---|---|
   | `/wf-research`, `/wf-brainstorm`, `/wf-plan` | Continue here (short, conversational stages) |
-  | `/wf-build` (first slice, from plan or debug) | **New chat**, then `/wf-build`: the outline is all it needs |
-  | Next slice in `/wf-build` | Continue here if the chat is short; **new chat** if it is long or the slice was large |
-  | `/wf-pr` | **New chat**, then `/wf-pr`: it reviews the whole branch from files |
+  | `/wf-build`, `BUILD_MODE=nested` | Continue here: the build runs in subagents and only its report comes back |
+  | `/wf-build` (first slice, from plan or debug), inline | **New chat**, then `/wf-build`: the outline is all it needs |
+  | Next slice in `/wf-build`, inline | Continue here if the chat is short; **new chat** if it is long or the slice was large |
+  | `/wf-pr` after a nested build | Continue here: the branch review already ran; only your code read is left |
+  | `/wf-pr`, inline | **New chat**, then `/wf-pr`: it reviews the whole branch from files |
   | After `/wf-escalate` | Continue here if short; otherwise **new chat**, the reason is in `decisions.md` |
   Say it as one line with the new chat's title, e.g.
   "Recommended: start a new chat named `feature/<slug> · /wf-build` and run `/wf-build` (keeps the

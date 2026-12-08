@@ -1,6 +1,6 @@
 ---
 name: wf-escalate
-description: Escalation path of the agentic workflow. Use when the user runs /wf-escalate, or when a loop limit is hit (stop-hook cap, review-round cap, PR-fix cap), a reviewer reports a plan issue, a locked test looks wrong, or the user rejects work at show-me, branch review or code read. Stops work, proposes a revert the user must confirm, logs a dated decision, and routes back to brainstorm or plan.
+description: Escalation path of the agentic workflow. Use when the user runs /wf-escalate, or when a loop limit is hit (stop-hook cap, review-round cap, PR-fix cap), a reviewer or the acceptance verifier reports a plan issue, a locked test looks wrong, the build orchestrator returns ESCALATE, or the user rejects work at show-me, branch review or code read. Stops work, proposes a revert the user must confirm, logs a dated decision, and routes back to brainstorm or plan.
 ---
 
 # wf-escalate: stop, learn, re-route
@@ -16,7 +16,10 @@ to stop the churn, keep what was learned, and send the work back to the person w
 
 ## 2. State the trigger and the evidence
 One of: `stop-hook cap` | `review-round cap` | `PR-fix cap` | `plan issue from review` | `locked test wrong`
-| `show-me` | `branch review BLOCKER` | `code read` | `other (user)`.
+| `acceptance verifier` | `show-me` | `branch review BLOCKER` | `code read` | `other (user)`.
+When the build orchestrator escalated, its trigger and evidence are in `$WORK_DIR/build-report.md`
+("Needs you") and the dated `decisions.md` entry it wrote: start from those, and add to that entry in
+step 4 rather than writing a second one.
 Give the user, in under 15 lines: what was being attempted, what happened (failing test names and the key
 error lines, open review findings, or the user's objection), what was tried in each run/round, and your
 best reading of **why** it did not converge, separating evidence from opinion.

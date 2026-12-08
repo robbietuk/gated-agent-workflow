@@ -8,6 +8,16 @@ description: PR loop of the agentic workflow. Use when the user runs /wf-pr afte
 Slice reviews were scoped gates. This is the one broad look at the whole branch against the design,
 through the lenses that matter for device software, before a human reads it.
 
+## Who runs which step
+- **Nested `/wf-build`** (the default in Cursor): the `build-orchestrator` subagent runs Preconditions, a
+  and b after the last slice, launching the reviewers itself, and the user's chat then does step c. If
+  `$WORK_DIR/pr-description.md` already has a filled "Branch review" section from that run and nothing has
+  been committed since, go straight to step c.
+- **Run directly** (`/wf-pr` typed by the user, or inline mode): this chat runs every step.
+- The orchestrator skips chat naming and never asks the user: where this skill says to ask or stop and
+  wait, it ends its run with `RESULT: ESCALATE` (or, for the base branch, uses the branch's upstream and
+  says so in the report).
+
 ## Preconditions
 - Read `.workflow/active.env`, `.workflow/config.env`, `outline.md` (every slice `done`), `design.md` (or
   `spec.md` / `bug-report.md`), `decisions.md`, `locked-tests.txt`. Set `PHASE=pr`. Name this chat for this stage (rule: **Chat titles**).

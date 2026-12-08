@@ -1,104 +1,89 @@
 ---
 name: wf-build
-description: Per-slice build loop of the agentic workflow. Use when the user runs /wf-build after the outline is approved (PHASE=plan with an approved outline, or PHASE=build). For the current slice - lock failing tests (red), implement until the stop hook's build+tests pass (green), run the fresh slice-reviewer subagent (spec then quality, max 3 fix rounds), then a show-me checkpoint; commit only after the user approves.
+description: Build stage of the agentic workflow. Use when the user runs /wf-build after the outline is approved (PHASE=plan with an approved outline, or PHASE=build). In nested mode (Cursor) it hands the whole build to one build-orchestrator subagent, which builds every slice test-first through slice-builder, slice-reviewer and acceptance-verifier subagents, commits approved slices and runs the PR review, then shows the user one build report. The user is asked only when something escalates. In inline mode this chat runs the same loop itself.
 ---
 
-# wf-build: one slice, test-first, reviewed, shown
+# wf-build: hand the build to an orchestrator, come back with a report
 
-Tests decide when a slice is done. You write them first, watch them fail, lock them, and then change only
-production code until they pass.
+The user owns the what; the agents own the how; tests decide when a slice is done, and an independent
+acceptance verifier decides when it is approved. This chat stays small: it launches one orchestrator and
+reads back one report. The user is pulled in only when an agent escalates.
 
-## Preconditions
-- Read `.workflow/active.env` (`WORK_DIR`, `TRACK`, `PHASE`, `SLICE`, `LOCK_SHA`), `.workflow/config.env`,
-  `outline.md` (must be `approved`), `design.md` or `spec.md` / `bug-report.md`, `decisions.md`.
+```
+Tier 0  this chat ----------- launch ----------> Tier 1  build-orchestrator (subagent)
+          ^  build-report.md / ESCALATE               | for each slice, launches:
+          |                                           v
+          +------------------------------------ Tier 2  slice-builder -> slice-reviewer(s) -> acceptance-verifier
+                                                        (then lens-reviewers + finding-verifier for the PR)
+```
+
+## Preconditions (this chat)
+- Read `.workflow/active.env` (`WORK_DIR`, `TRACK`, `PHASE`, `SLICE`, `LOCK_SHA`), `.workflow/config.env`
+  and `outline.md` (must be `approved`).
 - `PHASE` must be `build`, or `plan` with `outline.md` marked `approved`. Anything else: say which command
   comes first and stop. Do not change `PHASE` yet.
-- Baseline (first slice only): run `TEST_CMD` once before writing anything. If tests other than this work
-  item's locked tests already fail, stop and tell the user: a red baseline would burn the stop-hook budget.
 - `TEST_CMD` must be set. If empty, ask the user for it and stop.
-- Name this chat for this stage (rule: **Chat titles**) unless it already has the `/wf-build` title; the
-  next slice keeps it.
-- Only now, with the checks above passed, set `PHASE=build` if it was `plan` (in build phase the stop hook
-  runs the tests after every turn, so a stop for a red baseline or a missing `TEST_CMD` must happen first).
-- `SLICE` = first slice in outline.md whose status is not `done`. Update `SLICE` in active.env.
-- Working tree clean (`git status --porcelain`) apart from `.workflow/`. If not, ask the user.
-- Record `Base SHA` (`git rev-parse HEAD`) in the slice block and set `Status: implementing` or keep
-  `tests-locked`.
+- Baseline (first slice only): run `TEST_CMD` once. If tests other than this work item's locked tests
+  already fail, stop and tell the user: a red baseline would burn the stop-hook budget.
+- Templates: if `.workflow/kit/templates/slice-report.md` or `build-report.md` is missing (a kit set up
+  before v1.4), copy them from the `wf-start` skill's `kit/templates/` and tell the user to run `/wf-start`
+  later to refresh the kit.
+- Name this chat for this stage (rule: **Chat titles**) unless it already has the `/wf-build` title.
+- Only now set `PHASE=build` if it was `plan`.
 
-## a. Lock failing tests (skip if the slice is already `tests-locked`, e.g. from /wf-debug)
-Read `references/tdd.md` the first time in a session.
-1. Write the tests listed in the slice's `Tests to write`, one per acceptance criterion, using the exact
-   values from the outline. Real code, no mocks unless unavoidable. Tests only: no production code yet.
-2. Run them (focused command). **Watch them fail.** Each must fail for the expected reason (behaviour
-   missing), not a typo, import or compile error. A test that passes now proves nothing: fix the test.
-   If production code must exist to compile (C++/C#), add the minimal stub that compiles and still fails.
-3. Commit only the tests (and stubs): `git commit -m "test(<SLICE>): lock failing tests [<req IDs>]"`.
-4. `LOCK_SHA=$(git rev-parse HEAD)` into active.env and the slice block. Append the test file paths
-   (one per line, repo-relative) to `$WORK_DIR/locked-tests.txt`. Earlier slices' files stay listed.
-5. Set slice `Status: tests-locked`. Carry straight on to step b in the same turn.
+## Pick the mode
+`BUILD_MODE` from `.workflow/config.env`; unset means `inline`.
+- **nested** (Cursor IDE or CLI, 2.5 or later): this chat launches the orchestrator. Use it only if you
+  have the Task tool and can launch the `build-orchestrator` subagent. If you cannot (Claude Code, a cloud
+  agent, the tool is missing), say so in one line and use inline.
+- **inline**: this chat runs `references/slice-loop.md` itself and follows `references/build-slice.md`
+  for each slice instead of launching a builder. Reviewers and the acceptance verifier are still launched
+  as subagents, so they keep a fresh context. Recommend a new chat between slices when this one gets long.
 
-## b. Implement (green)
-- Write the minimal production code that makes the locked tests pass. Stay inside the slice: no extra
-  features, no drive-by refactors. Follow the patterns named in design.md.
-- Never edit, delete, skip, or weaken a file in `locked-tests.txt`. If a locked test looks wrong, stop and
-  run `/wf-escalate` (reason "locked test wrong"). You may add *extra* tests in new files.
-- When you end your turn the **stop hook** runs `BUILD_CMD` + `TEST_CMD`. On failure it sends you the
-  output as the next message: read it, find the cause (use `/wf-debug` discipline: root cause before
-  fixes; no shotgun changes), fix the code. It allows `MAX_STOP_RUNS` (5) runs; at the cap it tells you
-  to run `/wf-escalate` with reason "stop-hook cap". Do that. Never keep going past it.
-- Before claiming green, run `TEST_CMD` yourself and read the result (see references/verification.md).
-- Refactor only while green.
-- **CI checks:** make sure `.workflow/ci-checks.md` exists and is current (`.workflow/kit/ci-procedure.md` says how to
-  find the repo's checks: `CI_CMD`, Makefile targets such as `make ci`, `.github/workflows/`). Run the fast
-  local checks for the files this slice touched (format, lint, static analysis, tests outside `TEST_CMD`)
-  and fix what fails. Never silence a check. Then set slice `Status: reviewing`.
+## Nested: launch the orchestrator
+Launch **one** `build-orchestrator` subagent in the foreground (`/build-orchestrator`) with this prompt,
+with every path written out in full (the folder this skill was loaded from is `<SKILL_DIR>`):
+```
+Run the slice loop for work item <WORK_DIR>.
+Follow <SKILL_DIR>/references/slice-loop.md exactly. You MUST launch subagents (Task tool) for every
+build, review and acceptance step: slice-builder, slice-reviewer, acceptance-verifier, and for the PR
+stage lens-reviewer and finding-verifier. Do not build or review anything yourself.
+Builder steps for the slice-builder: <SKILL_DIR>/references/build-slice.md
+Also next to it: review-loop.md, tdd.md, verification.md
+PR stage: <path of the wf-pr skill's SKILL.md> (do Preconditions, a and b only)
+Settings: BUILD_CMD=<...> TEST_CMD=<...> CI_CMD=<...> AUTO_APPROVE=<...> MAX_STOP_RUNS=<...>
+MAX_REVIEW_ROUNDS=<...> MAX_PR_FIX_ROUNDS=<...> MAX_SLICES_PER_RUN=<...>
+Return only the RESULT block from slice-loop.md.
+```
+Wait for it. Do not do any of its work in this chat, and do not interrupt it with questions (a message to
+this chat can cancel running subagents).
 
-## c. Two-stage review by a fresh subagent
-Read `references/review-loop.md` before the first review and before **every** fix round.
-0. **Size the review.** Measure the slice diff against `Base SHA` and its risk, pick the tier and the review
-   plan from `.workflow/kit/scaling.md` (sections 1-3), and record it in the slice `Notes`
-   ("Review: tier S, 1 reviewer"). Tier XS: one light review. Tier M: separate spec and quality reviewers.
-   Tier L: stop, the slice is too big; recommend `/wf-escalate` to split it. High risk: add one
-   `lens-reviewer` for the main risk.
-1. Invoke the planned `slice-reviewer` subagent(s) (`/slice-reviewer`) with everything they need in the
-   prompt: `MODE`, the slice block, binding constraints from the design, `Base SHA`, `LOCK_SHA`, the locked
-   files, your one-paragraph summary, the latest test output, the CI checks you ran with their results,
-   and the path `.workflow/ci-checks.md`. Never your conversation history.
-2. Verdict **APPROVED** -> step d.
-3. Verdict **FIX** (code issues) -> increment `Review rounds: n/3` in outline.md, fix the Critical and
-   Important code findings, re-run tests, re-run a fresh reviewer scoped to the findings. Minor findings
-   go in the slice `Notes`.
-4. Verdict **ESCALATE** (plan issue), or still not approved after `MAX_REVIEW_ROUNDS` (3) rounds ->
-   `/wf-escalate` (reason "plan issue from review" or "review-round cap").
-
-## d. Show-me checkpoint (the user decides)
-Set slice `Status: show-me`. Show the user, then **stop and wait**:
-- What the slice does, in two or three sentences, and which acceptance criteria / req IDs it covers.
-- How to run or see it (command, test, device steps).
-- `git diff --stat <Base SHA>` and the key hunks worth reading.
-- Test evidence: the command and the pass/fail counts from a fresh run this turn, the CI checks run and their
-  results (and which checks are CI only), plus "locked tests unchanged" (`git diff --name-only $LOCK_SHA -- <locked files>` is empty).
-- Review tier and plan used ("tier S, 1 reviewer"), review rounds used, and any parked Minor findings.
-
-User replies:
-- **Approve** -> commit the slice: `git add` the slice's files, `git commit -m "feat(<SLICE>): <goal>
-  [<req IDs>]"` (`fix(...)` for bugs). Set `Status: done`. Next slice: set `SLICE` to it in active.env,
-  ask "Continue with <next slice> now?" (if this chat is long or the slice was large, recommend a new chat named
-  `<topic> · /wf-build` and `/wf-build` instead), and on a yes start again at the Preconditions. No slices left -> set `PHASE=pr`, then
-  ask: "Recommended: start a new chat named `<topic> · /wf-pr` and run `/wf-pr` (it reviews the whole branch from files). Or continue
-  here now?"
-- **Change something small within the slice** -> do it, re-verify, show again.
-- **Not what I meant / plan is wrong** -> `/wf-escalate` (reason "show-me").
+## Report back
+Read `$WORK_DIR/build-report.md` and show it to the user as it is (it is short on purpose), then act on
+the result:
+- **DONE**: every slice is committed and the branch review has run. Hand over for the user's code read:
+  follow step c of the `/wf-pr` skill in this chat.
+- **PAUSED**: the orchestrator stopped after `MAX_SLICES_PER_RUN` slices. Ask: "Continue with `/wf-build`
+  for the remaining slices now?" On a yes, launch a fresh orchestrator (the state is on disk).
+- **SHOW-ME** (`AUTO_APPROVE=false`): show the slice report for `SLICE`, then ask the user: approve,
+  change something small, or not what they meant. Approve -> commit as in `slice-loop.md` step 6 with
+  `Approved-by: <user>`, set `Status: done`, and ask whether to continue. Small change -> launch a
+  `slice-builder` fix round, then show again. Not what they meant -> `/wf-escalate` (reason "show-me").
+- **ESCALATE**: tell the user in two or three lines what escalated and why (from the report's "Needs
+  you"), then run `/wf-escalate` with that trigger. This is the one place the user is pulled in.
+- **Anything else** (no RESULT block, or no `build-report.md`): the orchestrator failed. Show what it
+  returned, check `outline.md` for how far it got, and recommend `BUILD_MODE=inline` if it did not
+  launch subagents.
 
 ## End of every invocation
-Tell the user where you are (slice, status, rounds used), recommend where to run the next step (see the
-hand-off table in the workflow rule), then ask whether to continue: the next slice, `/wf-pr`, or
-`/wf-escalate`. Continue only on a yes.
+Say where things stand (slices done, rounds used, open escalations) and the next step. Recommend where
+to run it (rule: **Hand-off**), then ask whether to continue. Continue only on a yes.
 
 ## Never
 - Write production code before the slice's tests fail for the right reason.
 - Edit or loosen a locked test, or `git commit --no-verify` around a failing suite.
-- Commit the slice before the user approves at show-me. Push or merge at all.
+- Commit a slice before it is approved: by the acceptance verifier (`AUTO_APPROVE=true`) or by the user.
+- Push or merge at all.
 - Fix a plan issue by improvising a new plan.
 
 Adapted from obra/superpowers subagent-driven-development, test-driven-development and

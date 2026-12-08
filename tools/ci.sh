@@ -33,6 +33,23 @@ UNTITLED="$(grep -n 'start a new chat' plugin/skills/*/SKILL.md plugin/rules/age
 grep -q '^- \*\*Chat titles\.\*\*' plugin/rules/agentic-workflow.mdc && ok "rule defines chat titles" || bad "rule defines chat titles"
 case "$OUT" in *"/rename <title>"*) ok "session-start maps chat naming to /rename" ;; *) bad "session-start maps chat naming to /rename" ;; esac
 
+# Three-tier build: the agents exist, the hook is registered for subagentStop, the kit has the new settings.
+for a in build-orchestrator slice-builder acceptance-verifier; do
+  grep -q "^name: $a\$" "plugin/agents/$a.md" 2>/dev/null || bad "agent $a exists with a matching name"
+done
+python3 -c 'import json,sys; h=json.load(open("plugin/hooks/cursor-hooks.json"))["hooks"]; assert "stop-gate.sh" in h["subagentStop"][0]["command"]' 2>/dev/null \
+  && ok "cursor hooks register stop-gate for subagentStop" || bad "cursor hooks register stop-gate for subagentStop"
+for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN; do
+  grep -q "^$k=" plugin/skills/wf-start/kit/config.env || bad "kit config.env has $k"
+done
+for t in slice-report build-report; do
+  [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || bad "kit template $t.md exists"
+done
+for r in build-slice slice-loop; do
+  [ -f "plugin/skills/wf-build/references/$r.md" ] || bad "wf-build reference $r.md exists"
+done
+case "$OUT" in *"BUILD_MODE=nested is not available"*) ok "session-start tells Claude Code to build inline" ;; *) bad "session-start tells Claude Code to build inline" ;; esac
+
 # 3. Copy installer
 R="$TMP/fresh repo"; mkdir -p "$R" && git -C "$R" init -q
 if bash tools/install-into-repo.sh "$R" > "$TMP/inst.log" 2>&1; then ok "installer runs"; else bad "installer runs" "$(tail -3 "$TMP/inst.log")"; fi
@@ -43,6 +60,8 @@ for f in .cursor/hooks.json .cursor/hooks/stop-gate.sh .cursor/rules/agentic-wor
 done
 [ "$FAIL" -eq 0 ] && ok "installer creates the expected files"
 python3 -m json.tool "$R/.cursor/hooks.json" >/dev/null 2>&1 && ok "installer hooks.json is valid JSON" || bad "installer hooks.json is valid JSON"
+python3 -c 'import json,sys; h=json.load(open(sys.argv[1]))["hooks"]; assert h["subagentStop"] and h["stop"]' "$R/.cursor/hooks.json" 2>/dev/null \
+  && ok "installer registers stop and subagentStop" || bad "installer registers stop and subagentStop"
 echo 'TEST_CMD="my tests"' >> "$R/.workflow/config.env"
 bash tools/install-into-repo.sh "$R" > /dev/null 2>&1 || bad "installer re-run exits 0"
 grep -q 'TEST_CMD="my tests"' "$R/.workflow/config.env" && ok "re-running keeps .workflow/config.env" || bad "re-running keeps .workflow/config.env"

@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # stop-gate.sh - "stop" hook for the agentic workflow kit (Cursor and Claude Code).
 #
-# Runs after every agent turn. Does nothing unless a work item is in the build
-# phase. In build phase it:
+# Runs after every agent turn (Cursor "stop", Claude Code "Stop") and after every subagent run
+# (Cursor "subagentStop"). Does nothing unless a work item is in the build phase. Which event gates
+# depends on BUILD_MODE in .workflow/config.env:
+#   nested (Cursor): only subagentStop from the slice-builder subagent; the main chat's stop is silent.
+#   inline (or unset; always in Claude Code): only the main agent's stop; subagentStop is silent.
+# When it gates it:
 #   1. refuses edits to locked tests (asks the agent to restore them),
 #   2. runs BUILD_CMD then TEST_CMD (from .workflow/config.env),
 #   3. on failure, auto-submits a follow-up telling the agent to fix the code,
 #   4. after MAX_STOP_RUNS failing runs, tells the agent to stop and /wf-escalate.
 #
-# Input  (stdin): JSON from Cursor, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]},
+# Input  (stdin): JSON from Cursor, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]}
+#                 (subagentStop adds "hook_event_name":"subagentStop" and "subagent_type":"slice-builder"),
 #                 or from Claude Code, e.g. {"hook_event_name":"Stop","stop_hook_active":false,"cwd":"..."}.
 # Output (stdout): nothing, or a message for the agent: {"followup_message":"..."} for Cursor,
 #                 {"decision":"block","reason":"..."} for Claude Code. Always exits 0.
@@ -27,6 +32,15 @@ case "$LOOP_COUNT" in ''|*[!0-9]*) LOOP_COUNT=0 ;; esac
 # continuing because of this hook). It has no status or loop_count, so the run count is kept in a file.
 HOST=cursor
 case "$FLAT" in *'"stop_hook_active"'*|*'"hook_event_name"'*:*'"Stop"'*) HOST=claude ;; esac
+# Cursor subagentStop: which subagent finished. Plugin agents may be namespaced (plugin:slice-builder).
+EVENT=stop
+SUBAGENT_TYPE=""
+if [ "$HOST" = cursor ]; then
+  SUBAGENT_TYPE="$(printf '%s' "$FLAT" | sed -n 's/.*"subagent_type"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  if [ -n "$SUBAGENT_TYPE" ] || printf '%s' "$FLAT" | grep -q '"hook_event_name"[[:space:]]*:[[:space:]]*"subagentStop"'; then
+    EVENT=subagentStop
+  fi
+fi
 STOP_ACTIVE=false
 if [ "$HOST" = claude ]; then
   STATUS=completed
@@ -91,11 +105,31 @@ mkdir -p "$WORK_DIR" 2>/dev/null || true
 BUILD_CMD=""
 TEST_CMD=""
 MAX_STOP_RUNS=""
+BUILD_MODE=""
 # shellcheck disable=SC1091
 if [ -f ".workflow/config.env" ]; then . ".workflow/config.env"
 elif [ -f ".cursor/workflow.env" ]; then . ".cursor/workflow.env"   # older copy-in installs
 fi
 case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=5 ;; esac
+
+# Which event gates: see the header. Claude Code subagents cannot launch subagents, so it is always inline.
+MODE="${BUILD_MODE:-inline}"
+[ "$HOST" = claude ] && MODE=inline
+case "$MODE" in
+  nested)
+    [ "$EVENT" = subagentStop ] || exit 0
+    case "$SUBAGENT_TYPE" in slice-builder|*:slice-builder|*/slice-builder) ;; *) exit 0 ;; esac ;;
+  *)
+    [ "$EVENT" = stop ] || exit 0 ;;
+esac
+# What the agent should do at the cap: the builder hands back to the orchestrator; the main agent escalates.
+if [ "$EVENT" = subagentStop ]; then
+  ESCALATE_HOW="Return RESULT: ESCALATE with reason \"stop-hook cap\" to the orchestrator"
+  LOCK_ESCALATE="return RESULT: ESCALATE with reason \"locked test wrong\" (do not edit or loosen the test)"
+else
+  LOCK_ESCALATE="run /wf-escalate (do not edit or loosen the test)"
+  ESCALATE_HOW="Run /wf-escalate with reason \"stop-hook cap\""
+fi
 [ "$MAX_STOP_RUNS" -ge 1 ] || MAX_STOP_RUNS=1
 
 ESC="$(printf '\033')"
@@ -174,7 +208,7 @@ ${CHANGED}
 
 Locked tests define done; they must not be edited. Restore them now:
   git checkout ${LOCK_SHA} -- ${FILES% }
-Then fix the production code, not the tests. If a locked test itself seems wrong, stop and run /wf-escalate (do not edit or loosen the test)."
+Then fix the production code, not the tests. If a locked test itself seems wrong, stop and ${LOCK_ESCALATE}."
       exit 0
     fi
   fi
@@ -222,7 +256,7 @@ Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
 Last 40 lines:
 ${TAIL}"
 else
-  emit "Stop-hook cap reached: build/tests still failing after ${RUN_NO} of ${MAX_STOP_RUNS} runs on ${SLICE_LABEL}. Stop changing code now. Run /wf-escalate with reason \"stop-hook cap\" and include what you tried and the failure below.
+  emit "Stop-hook cap reached: build/tests still failing after ${RUN_NO} of ${MAX_STOP_RUNS} runs on ${SLICE_LABEL}. Stop changing code now. ${ESCALATE_HOW} and include what you tried and the failure below.
 Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
 Last 40 lines:
 ${TAIL}"
