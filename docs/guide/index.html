@@ -417,10 +417,17 @@ you read <code>build-report.md</code>.</p></li>
 <code>build-report.md</code>; commits on the branch;
 <code>active.env</code> tracks SLICE and LOCK_SHA.</p></li>
 <li><p>Cursor allows subagents two levels deep (main → orchestrator →
-workers) in the IDE and CLI. Where it does not (Claude Code, Cursor
-cloud agents), set <code>BUILD_MODE=inline</code>: your chat runs the
-same loop and still launches the reviewers and the acceptance
-verifier.</p></li>
+workers) in the IDE and CLI. Cursor cloud agents allow one level: set
+<code>BUILD_MODE=inline</code> and your chat becomes the orchestrator,
+launching the same workers. In Claude Code, whose subagents cannot
+launch subagents, the chat builds each slice itself and the Stop hook
+gates its turns.</p></li>
+<li><p><code>AUTO_APPROVE</code>: <code>true</code> (default) lets the
+acceptance verifier approve every slice; <code>low-risk</code> sends
+slices with a high risk flag or hazard IDs to you at a show-me;
+<code>false</code> asks you for every slice. The verifier's check is
+recorded as a <code>Verified-by:</code> commit trailer; a human approval
+adds <code>Approved-by:</code>.</p></li>
 </ul></li>
 <li><p><strong>PR loop: <code>/wf-pr</code></strong></p>
 <ul>

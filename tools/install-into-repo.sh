@@ -79,6 +79,6 @@ fi
 echo "Installed into $DEST:"
 echo "  .cursor/skills ($(ls -d "$SRC"/skills/*/ | wc -l | tr -d ' ')), .cursor/agents ($(ls "$SRC"/agents/*.md | wc -l | tr -d ' ')), .cursor/rules, .cursor/hooks(.json)"
 echo "  .workflow/config.env and .workflow/kit/"
-echo "Add to .gitignore: .workflow/active.env, .workflow/*/last-run.log, .workflow/*/.stop-runs"
+echo "Add to .gitignore: .workflow/active.env, .workflow/*/last-run.log, .workflow/*/acceptance-run.log, .workflow/*/.stop-runs*, .workflow/*/.builder-escalated"
 echo "Next: set BUILD_CMD, TEST_CMD (and CI_CMD if you have one) in .workflow/config.env,"
 echo "run 'bash .cursor/hooks/test-stop-gate.sh', reload Cursor and type /wf-start."

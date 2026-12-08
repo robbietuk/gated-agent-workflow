@@ -25,10 +25,13 @@ Read `tdd.md` first.
   features, no drive-by refactors. Follow the patterns named in the design.
 - Never edit, delete, skip, or weaken a file in `locked-tests.txt`. If a locked test looks wrong, stop and
   report ESCALATE (reason "locked test wrong"). You may add *extra* tests in new files.
-- When you end your run the **stop hook** runs `BUILD_CMD` + `TEST_CMD` (in nested mode Cursor's
-  `subagentStop` hook; in inline mode the `stop` hook). On failure it sends you the output as the next
-  message: read it, find the root cause (no shotgun changes), fix the code. It allows `MAX_STOP_RUNS` (5)
-  runs; at the cap it tells you to stop. Then stop changing code and report ESCALATE (reason
+- **Escalating:** before you return `RESULT: ESCALATE` for any reason, create the empty file
+  `$WORK_DIR/.builder-escalated`. It tells the hook not to send you back to fixing.
+- When you end your run the **hook** runs `BUILD_CMD` + `TEST_CMD` (Cursor's `subagentStop` for the
+  slice-builder; in Claude Code, where the chat builds, the `Stop` hook at the end of its turn). On failure
+  it sends you the output as the next message: read it, find the root cause (no shotgun changes), fix the
+  code. It allows `MAX_STOP_RUNS` (5) failing runs per slice, across fix rounds; at the cap it tells you
+  to stop. Then stop changing code and report ESCALATE (reason
   "stop-hook cap") with what you tried. Never keep going past it.
 - Before claiming green, run `TEST_CMD` yourself and read the result (see `verification.md`).
 - Refactor only while green.

@@ -28,17 +28,23 @@ Tier 0  this chat ----------- launch ----------> Tier 1  build-orchestrator (sub
 - Templates: if `.workflow/kit/templates/slice-report.md` or `build-report.md` is missing (a kit set up
   before v1.4), copy them from the `wf-start` skill's `kit/templates/` and tell the user to run `/wf-start`
   later to refresh the kit.
+- Base branch for the PR stage: `BASE_BRANCH` from config, else the branch's upstream, else ask the user
+  once now (the orchestrator cannot ask). Pass it to the orchestrator.
 - Name this chat for this stage (rule: **Chat titles**) unless it already has the `/wf-build` title.
 - Only now set `PHASE=build` if it was `plan`.
 
 ## Pick the mode
 `BUILD_MODE` from `.workflow/config.env`; unset means `inline`.
 - **nested** (Cursor IDE or CLI, 2.5 or later): this chat launches the orchestrator. Use it only if you
-  have the Task tool and can launch the `build-orchestrator` subagent. If you cannot (Claude Code, a cloud
-  agent, the tool is missing), say so in one line and use inline.
-- **inline**: this chat runs `references/slice-loop.md` itself and follows `references/build-slice.md`
-  for each slice instead of launching a builder. Reviewers and the acceptance verifier are still launched
-  as subagents, so they keep a fresh context. Recommend a new chat between slices when this one gets long.
+  have the Task tool and can launch the `build-orchestrator` subagent. In a Cursor cloud agent (subagents
+  one level deep only) use inline and say so in one line.
+- **inline**: this chat is the orchestrator. It runs `references/slice-loop.md` itself and launches the
+  `slice-builder`, reviewers and acceptance verifier as subagents, so each keeps a fresh context and the
+  hook still gates every builder run. Recommend a new chat between slices when this one gets long.
+- **Claude Code** (any `BUILD_MODE`): its subagents cannot launch subagents and its hook gates the main
+  agent, so this chat runs the loop and follows `references/build-slice.md` itself, ending its turn after
+  step b so the Stop hook runs build + tests.
+- No Task tool at all in Cursor: stop and tell the user; the kit needs Cursor 2.4 or later.
 
 ## Nested: launch the orchestrator
 Launch **one** `build-orchestrator` subagent in the foreground (`/build-orchestrator`) with this prompt,
@@ -50,7 +56,7 @@ build, review and acceptance step: slice-builder, slice-reviewer, acceptance-ver
 stage lens-reviewer and finding-verifier. Do not build or review anything yourself.
 Builder steps for the slice-builder: <SKILL_DIR>/references/build-slice.md
 Also next to it: review-loop.md, tdd.md, verification.md
-PR stage: <path of the wf-pr skill's SKILL.md> (do Preconditions, a and b only)
+PR stage: <path of the wf-pr skill's SKILL.md> (do Preconditions, a and b only); base branch <BASE>
 Settings: BUILD_CMD=<...> TEST_CMD=<...> CI_CMD=<...> AUTO_APPROVE=<...> MAX_STOP_RUNS=<...>
 MAX_REVIEW_ROUNDS=<...> MAX_PR_FIX_ROUNDS=<...> MAX_SLICES_PER_RUN=<...>
 Return only the RESULT block from slice-loop.md.
@@ -61,13 +67,14 @@ this chat can cancel running subagents).
 ## Report back
 Read `$WORK_DIR/build-report.md` and show it to the user as it is (it is short on purpose), then act on
 the result:
-- **DONE**: every slice is committed and the branch review has run. Hand over for the user's code read:
+- **DONE**: every slice is committed and the branch review has run. Run `BUILD_CMD` and `TEST_CMD` once
+  here (the code read needs fresh evidence from this turn), then hand over for the user's code read:
   follow step c of the `/wf-pr` skill in this chat.
 - **PAUSED**: the orchestrator stopped after `MAX_SLICES_PER_RUN` slices. Ask: "Continue with `/wf-build`
   for the remaining slices now?" On a yes, launch a fresh orchestrator (the state is on disk).
-- **SHOW-ME** (`AUTO_APPROVE=false`): show the slice report for `SLICE`, then ask the user: approve,
-  change something small, or not what they meant. Approve -> commit as in `slice-loop.md` step 6 with
-  `Approved-by: <user>`, set `Status: done`, and ask whether to continue. Small change -> launch a
+- **SHOW-ME** (`AUTO_APPROVE=false`, or `low-risk` on a high-risk slice): show the slice report for
+  `SLICE` with the verifier's verdict, then ask the user: approve, change something small, or not what they
+  meant. Approve -> commit as in `slice-loop.md` step 6 with `Approved-by: <user>` added, set `Status: done`, and ask whether to continue. Small change -> launch a
   `slice-builder` fix round, then show again. Not what they meant -> `/wf-escalate` (reason "show-me").
 - **ESCALATE**: tell the user in two or three lines what escalated and why (from the report's "Needs
   you"), then run `/wf-escalate` with that trigger. This is the one place the user is pulled in.
@@ -83,6 +90,8 @@ to run it (rule: **Hand-off**), then ask whether to continue. Continue only on a
 - Write production code before the slice's tests fail for the right reason.
 - Edit or loosen a locked test, or `git commit --no-verify` around a failing suite.
 - Commit a slice before it is approved: by the acceptance verifier (`AUTO_APPROVE=true`) or by the user.
+  (The commit trailer `Verified-by: acceptance-verifier` records the agent check; a human approval is
+  `Approved-by: <name>`, at a show-me or at the final code read.)
 - Push or merge at all.
 - Fix a plan issue by improvising a new plan.
 

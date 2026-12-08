@@ -14,9 +14,10 @@ through the lenses that matter for device software, before a human reads it.
   `$WORK_DIR/pr-description.md` already has a filled "Branch review" section from that run and nothing has
   been committed since, go straight to step c.
 - **Run directly** (`/wf-pr` typed by the user, or inline mode): this chat runs every step.
-- The orchestrator skips chat naming and never asks the user: where this skill says to ask or stop and
-  wait, it ends its run with `RESULT: ESCALATE` (or, for the base branch, uses the branch's upstream and
-  says so in the report).
+- The orchestrator skips chat naming and never asks or tells the user anything directly: what this skill
+  says to tell the user goes in `build-report.md`; where it says to ask or stop and wait, the orchestrator
+  ends its run with `RESULT: ESCALATE`. It uses the base branch it was given, and launches a `slice-builder`
+  for review fixes (it writes no code itself).
 
 ## Preconditions
 - Read `.workflow/active.env`, `.workflow/config.env`, `outline.md` (every slice `done`), `design.md` (or

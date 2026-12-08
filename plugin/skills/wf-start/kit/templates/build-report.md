@@ -14,7 +14,7 @@
 
 ## Needs you
 <!-- Only when the run stopped for escalation. Otherwise: "Nothing." -->
-- **Trigger:** <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong>
+- **Trigger:** <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong | locked tests edited | dirty tree | no subagents | PR-fix cap | branch review BLOCKER>
 - **Slice:** <SLICE>
 - **What happened:** <two or three lines with the evidence>
 - **Options:** <the routes /wf-escalate will offer>

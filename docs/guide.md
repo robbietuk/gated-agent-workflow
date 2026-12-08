@@ -127,7 +127,9 @@ Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when 
 
     - Files: `locked-tests.txt`; `slice-<id>-report.md` per slice; `build-report.md`; commits on the branch; `active.env` tracks SLICE and LOCK_SHA.
 
-    - Cursor allows subagents two levels deep (main → orchestrator → workers) in the IDE and CLI. Where it does not (Claude Code, Cursor cloud agents), set `BUILD_MODE=inline`: your chat runs the same loop and still launches the reviewers and the acceptance verifier.
+    - Cursor allows subagents two levels deep (main → orchestrator → workers) in the IDE and CLI. Cursor cloud agents allow one level: set `BUILD_MODE=inline` and your chat becomes the orchestrator, launching the same workers. In Claude Code, whose subagents cannot launch subagents, the chat builds each slice itself and the Stop hook gates its turns.
+
+    - `AUTO_APPROVE`: `true` (default) lets the acceptance verifier approve every slice; `low-risk` sends slices with a high risk flag or hazard IDs to you at a show-me; `false` asks you for every slice. The verifier's check is recorded as a `Verified-by:` commit trailer; a human approval adds `Approved-by:`.
 
 6.  **PR loop: `/wf-pr`**
 

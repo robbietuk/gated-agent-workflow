@@ -37,5 +37,5 @@ Worth reading (2-3 hunks at most):
 ## Review and verdict
 <!-- Filled in by the orchestrator after the review and the acceptance check. -->
 - **Review:** tier <XS/S/M>, <N> reviewer(s), <n>/<MAX_REVIEW_ROUNDS> fix rounds
-- **Acceptance:** APPROVE | FIX | ESCALATE by <acceptance-verifier | user> (<model if known>), <date>
+- **Acceptance:** APPROVE | FIX | ESCALATE by acceptance-verifier (<model if known>), <date>; approved by <user, at a show-me | not needed (AUTO_APPROVE)>
 - **Commit:** <sha> `feat(<SLICE>): <goal> [<req IDs>]`

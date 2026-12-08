@@ -17,15 +17,17 @@ slice and have no memory of how it was made.
 - The binding constraints from `design.md` (or `spec.md` / `bug-report.md`).
 - `BASE_SHA`, `LOCK_SHA` and the locked test files.
 - The slice report path (`$WORK_DIR/slice-<SLICE>-report.md`).
-- The test command the parent just ran, its counts, and the log path (`$WORK_DIR/last-run.log`).
+- The test command the parent just ran, its counts, and the log path (`$WORK_DIR/acceptance-run.log`).
 - The review rounds used and any findings still disputed.
 
 If something is missing, say so at the top and judge what you can; missing evidence is never a pass.
 
 ## Checks
-1. **Fresh evidence.** Read the test log: the command, exit code and counts. It must be green and from
-   the current working tree (compare its timestamp with the latest change, or re-run a focused test if
-   your tools allow). Read-only: never change files, the index, HEAD or branches.
+1. **Fresh evidence.** Read the test log: its header (`# <date> HEAD=<sha> tree=... cmd=...`), the
+   counts and the final `# exit <code>`. It must be green, `HEAD` must equal `git rev-parse HEAD`, and no
+   file in the slice's diff may be newer than the log (`git status` and file times). Where your tools
+   allow, re-run one focused test for an acceptance criterion yourself. Read-only: never change files,
+   the index, HEAD or branches.
 2. **Locked tests.** `git diff --name-only LOCK_SHA -- <locked files>` must be empty.
 3. **Each acceptance criterion.** For every AC: find its test, read it, and confirm it would fail if the
    behaviour broke (name the production line that would break it). Then find the code that delivers it

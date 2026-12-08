@@ -16,7 +16,7 @@ to stop the churn, keep what was learned, and send the work back to the person w
 
 ## 2. State the trigger and the evidence
 One of: `stop-hook cap` | `review-round cap` | `PR-fix cap` | `plan issue from review` | `locked test wrong`
-| `acceptance verifier` | `show-me` | `branch review BLOCKER` | `code read` | `other (user)`.
+| `acceptance verifier` | `locked tests edited` | `dirty tree` | `no subagents` | `show-me` | `branch review BLOCKER` | `code read` | `other (user)`.
 When the build orchestrator escalated, its trigger and evidence are in `$WORK_DIR/build-report.md`
 ("Needs you") and the dated `decisions.md` entry it wrote: start from those, and add to that entry in
 step 4 rather than writing a second one.
@@ -39,6 +39,8 @@ Rules:
   `branch -D`, `push --force`, `rebase`, `stash drop`) unless the user confirms that exact command in
   this conversation. Always offer a backup branch or stash first.
 - Show the full command you will run; run only what was confirmed; show the result.
+- Delete the hook's per-slice state for this slice: `$WORK_DIR/.stop-runs-<SLICE>` and
+  `$WORK_DIR/.builder-escalated` (they are local, not history), so a replanned slice starts fresh.
 - If the locked tests themselves are reverted, remove their lines from `locked-tests.txt` and clear
   `LOCK_SHA` in active.env. Otherwise keep them: they still define done.
 

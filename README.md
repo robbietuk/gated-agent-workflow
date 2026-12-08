@@ -175,7 +175,9 @@ move for copy installs.) Afterwards `.cursor/workflow.env`, `.cursor/workflow-sc
    ```
    .workflow/active.env
    .workflow/*/last-run.log
-   .workflow/*/.stop-runs
+   .workflow/*/acceptance-run.log
+   .workflow/*/.stop-runs*
+   .workflow/*/.builder-escalated
    ```
 3. Check the hook on your machine: `bash plugin/hooks/test-stop-gate.sh` from this repo (or
    `bash .cursor/hooks/test-stop-gate.sh` after a copy install). All lines should say PASS.
@@ -236,10 +238,13 @@ stays clean and you only hear back when there is something to decide:
 | 1 | `build-orchestrator` subagent | The slice loop: launches workers, re-runs the tests, commits approved slices, runs the PR review |
 | 2 | `slice-builder`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` | One job each, fresh context, cannot launch further subagents |
 
-Cursor allows subagents two levels below the main agent in the IDE and CLI, which is exactly this. Cloud
-agents (one level) and Claude Code (none) use `BUILD_MODE=inline`: your chat runs the same loop itself,
-still launching the reviewers and the acceptance verifier. `AUTO_APPROVE=true` (default) lets the
-acceptance verifier approve slices; `false` brings back a show-me where you approve each slice. Every slice
+Cursor allows subagents two levels below the main agent in the IDE and CLI, which is exactly this. Cursor
+cloud agents allow one level, so they use `BUILD_MODE=inline`: your chat is the orchestrator and launches
+the same builders, reviewers and acceptance verifier. Claude Code subagents cannot launch subagents, so
+there the chat builds each slice itself and the Stop hook gates its turns. `AUTO_APPROVE=true` (default)
+lets the acceptance verifier approve slices; `low-risk` sends slices with a high risk flag or hazard IDs
+to you at a show-me; `false` brings back a show-me for every slice. The hook caps failing build/test runs
+per slice (`MAX_STOP_RUNS`), across every builder launched for that slice. Every slice
 gets a fixed-format `slice-<id>-report.md`, and each run ends with a short `build-report.md`.
 
 **Not yet verified live:** that the orchestrator reliably delegates in Cursor, and that `subagentStop` fires
@@ -312,7 +317,9 @@ Never: keep going past a limit, or edit/loosen a locked test. The hook detects l
   everything they need explicitly.
 - **Agent approval, recorded.** A slice is committed only on the acceptance verifier's APPROVE (or yours with
   `AUTO_APPROVE=false`). The verdict goes in the slice report, the slice block of `outline.md` and an
-  `Approved-by:` trailer on the commit.
+  `Verified-by: acceptance-verifier` trailer on the commit (a human approval adds `Approved-by:`). For
+  regulated work, consider `AUTO_APPROVE=low-risk` and a different model for the verifier (set `model:`
+  in `agents/acceptance-verifier.md`).
 
 ## Tuning
 

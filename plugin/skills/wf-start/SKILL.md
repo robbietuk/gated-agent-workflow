@@ -24,7 +24,7 @@ The workflow keeps its per-repo files in `.workflow/`. This skill ships them in 
   `.workflow/config.env`, and `kit/scaling.md`, `kit/ci-procedure.md`, `kit/templates/` and `kit/VERSION` into
   `.workflow/kit/`. Ask the user for `BUILD_CMD`, `TEST_CMD` and (if the repo has one) `CI_CMD` such as
   `make ci`, and write them into `.workflow/config.env`. Suggest committing `.workflow/config.env` and
-  `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/last-run.log` and `.workflow/*/.stop-runs`.
+  `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/last-run.log`, `.workflow/*/acceptance-run.log`, `.workflow/*/.stop-runs*` and `.workflow/*/.builder-escalated`.
 - **`.workflow/kit/VERSION` missing or different from `kit/VERSION`:** the plugin was updated. Offer to refresh
   `.workflow/kit/` from `kit/`. Never overwrite `.workflow/config.env`; instead list any settings in
   `kit/config.env` that are missing from it and offer to add them with their defaults.

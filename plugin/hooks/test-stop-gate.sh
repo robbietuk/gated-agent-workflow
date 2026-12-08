@@ -307,49 +307,73 @@ write_active build "$LOCK"
 sed 's/^TEST_CMD=.*/TEST_CMD=".\/run-tests.sh"/; s/^MAX_STOP_RUNS=.*/MAX_STOP_RUNS=5/' .workflow/config.env > .workflow/config.env.tmp && mv .workflow/config.env.tmp .workflow/config.env
 echo "fail" > src/state
 
+CNT=.workflow/2026-01-01-demo/.stop-runs-S1
 set_mode nested
+rm -f "$CNT"
 OUT="$(run_hook completed 0)"
 expect_silent "nested: main agent stop -> silent (the builder is gated instead)" "$OUT"
 OUT="$(run_sub slice-builder completed 0)"
 expect_followup "nested: slice-builder subagentStop, failing -> retry followup" "$OUT" "run 1 of 5" "Fix the code, not the tests."
 OUT="$(run_sub gated-agent-workflow:slice-builder completed 0)"
-expect_followup "nested: namespaced plugin slice-builder is gated too" "$OUT" "run 1 of 5"
-OUT="$(run_sub slice-builder completed 4)"
-expect_followup "nested: builder at the cap -> return ESCALATE to the orchestrator" "$OUT" \
-  "cap reached" "RESULT: ESCALATE" "stop-hook cap" "Stop changing code"
+expect_followup "nested: a new builder for the same slice keeps the slice's count (namespaced name gated too)" "$OUT" "run 2 of 5"
+echo "pass" > src/state
+OUT="$(run_sub slice-builder completed 0)"
+expect_silent "nested: builder green -> silent" "$OUT"
+[ "$(cat "$CNT")" = "2" ] && ok "nested: a green run does not use up the slice's budget" || bad "nested: a green run does not use up the slice's budget" "count: $(cat "$CNT")"
+echo "fail" > src/state
+echo 4 > "$CNT"
+OUT="$(run_sub slice-builder completed 0)"
+expect_followup "nested: slice at the cap -> builder returns ESCALATE to the orchestrator" "$OUT" \
+  "cap reached" "5 of 5" "RESULT: ESCALATE" "stop-hook cap" "Stop changing code"
 case "$(printf '%s' "$OUT" | valid_json 2>/dev/null)" in *"Run /wf-escalate"*) bad "nested: builder is not told to run /wf-escalate itself" ;; *) ok "nested: builder is not told to run /wf-escalate itself" ;; esac
+OUT="$(run_sub slice-builder completed 0)"
+expect_silent "nested: past the slice's cap -> silent (builder hands back)" "$OUT"
+rm -f "$CNT"
+sed 's/^SLICE=S1/SLICE=S2/' .workflow/active.env > .workflow/active.env.tmp && mv .workflow/active.env.tmp .workflow/active.env
+OUT="$(run_sub slice-builder completed 0)"
+expect_followup "nested: the count is per slice (S2 starts at run 1)" "$OUT" "run 1 of 5"
+[ -f .workflow/2026-01-01-demo/.stop-runs-S2 ] && ok "nested: per-slice count file" || bad "nested: per-slice count file"
+rm -f .workflow/2026-01-01-demo/.stop-runs-S2
+write_active build "$LOCK"
 OUT="$(run_sub slice-builder aborted 0)"
 expect_silent "nested: builder aborted -> silent" "$OUT"
 for t in slice-reviewer acceptance-verifier build-orchestrator lens-reviewer explore; do
   OUT="$(run_sub "$t" completed 0)"
   expect_silent "nested: $t subagentStop -> silent" "$OUT"
 done
+touch .workflow/2026-01-01-demo/.builder-escalated
+OUT="$(run_sub slice-builder completed 0)"
+expect_silent "nested: builder escalating (marker) -> not pushed back into fixing" "$OUT"
+rm -f .workflow/2026-01-01-demo/.builder-escalated "$CNT"
 printf 'x\n' >> tests/test_dose.py
 OUT="$(run_sub slice-builder completed 0)"
 expect_followup "nested: builder edited a locked test -> restore, escalate to orchestrator" "$OUT" \
   "git checkout $LOCK -- tests/test_dose.py" "locked test wrong"
-git checkout -q "$LOCK" -- tests/test_dose.py
-echo "pass" > src/state
+echo 5 > "$CNT"
 OUT="$(run_sub slice-builder completed 0)"
-expect_silent "nested: builder green -> silent" "$OUT"
-echo "fail" > src/state
+expect_followup "nested: locked test still edited past the cap -> ESCALATE, not 'tell the user'" "$OUT" "after the run cap" "RESULT: ESCALATE"
+git checkout -q "$LOCK" -- tests/test_dose.py
+rm -f "$CNT"
 write_active plan "$LOCK"
 OUT="$(run_sub slice-builder completed 0)"
 expect_silent "nested: PHASE=plan -> silent" "$OUT"
 write_active build "$LOCK"
 
 set_mode inline
-OUT="$(run_sub slice-builder completed 0)"
-expect_silent "inline: subagentStop -> silent" "$OUT"
 OUT="$(run_hook completed 0)"
-expect_followup "inline: main agent stop is gated" "$OUT" "run 1 of 5"
+expect_silent "inline (Cursor): main agent stop -> silent (the chat launches builders)" "$OUT"
+OUT="$(run_sub slice-builder completed 0)"
+expect_followup "inline (Cursor): slice-builder is gated" "$OUT" "run 1 of 5"
+rm -f "$CNT"
 set_mode ""
 OUT="$(run_hook completed 0)"
-expect_followup "BUILD_MODE unset -> inline (older repos keep working)" "$OUT" "run 1 of 5"
+expect_followup "BUILD_MODE unset (older repos): main agent stop is gated" "$OUT" "run 1 of 5"
+OUT="$(run_sub slice-reviewer completed 0)"
+expect_silent "BUILD_MODE unset: reviewer subagentStop -> silent" "$OUT"
 
 set_mode nested
 OUT="$(run_claude false)"
-expect_block "claude: BUILD_MODE=nested is treated as inline" "$OUT" "run 1 of 5"
+expect_block "claude: Stop is gated whatever BUILD_MODE says" "$OUT" "run 1 of 5"
 set_mode ""
 
 echo
