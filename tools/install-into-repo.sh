@@ -31,7 +31,8 @@ chmod +x "$DEST/.cursor/hooks/"*.sh
 
 # Hook registration: project hooks run from the repo root.
 if [ -f "$DEST/.cursor/hooks.json" ]; then
-  echo "note: $DEST/.cursor/hooks.json exists; not changed. Make sure it has this stop hook:"
+  echo "note: $DEST/.cursor/hooks.json exists; not changed. Make sure it has this hook under both"
+  echo "      \"stop\" and \"subagentStop\" (subagentStop is new in v1.5, for BUILD_MODE=nested):"
   echo '  {"command": "bash .cursor/hooks/stop-gate.sh", "loop_limit": 20, "timeout": 600}'
 else
   cat > "$DEST/.cursor/hooks.json" <<'JSON'
@@ -39,6 +40,9 @@ else
   "version": 1,
   "hooks": {
     "stop": [
+      { "command": "bash .cursor/hooks/stop-gate.sh", "loop_limit": 20, "timeout": 600 }
+    ],
+    "subagentStop": [
       { "command": "bash .cursor/hooks/stop-gate.sh", "loop_limit": 20, "timeout": 600 }
     ]
   }
@@ -75,6 +79,6 @@ fi
 echo "Installed into $DEST:"
 echo "  .cursor/skills ($(ls -d "$SRC"/skills/*/ | wc -l | tr -d ' ')), .cursor/agents ($(ls "$SRC"/agents/*.md | wc -l | tr -d ' ')), .cursor/rules, .cursor/hooks(.json)"
 echo "  .workflow/config.env and .workflow/kit/"
-echo "Add to .gitignore: .workflow/active.env, .workflow/*/last-run.log, .workflow/*/.stop-runs"
+echo "Add to .gitignore: .workflow/active.env, .workflow/*/last-run.log, .workflow/*/acceptance-run.log, .workflow/*/.stop-runs*, .workflow/*/.builder-escalated"
 echo "Next: set BUILD_CMD, TEST_CMD (and CI_CMD if you have one) in .workflow/config.env,"
 echo "run 'bash .cursor/hooks/test-stop-gate.sh', reload Cursor and type /wf-start."

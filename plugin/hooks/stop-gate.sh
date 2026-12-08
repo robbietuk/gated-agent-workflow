@@ -1,14 +1,22 @@
 #!/usr/bin/env bash
 # stop-gate.sh - "stop" hook for the agentic workflow kit (Cursor and Claude Code).
 #
-# Runs after every agent turn. Does nothing unless a work item is in the build
-# phase. In build phase it:
+# Runs after every agent turn (Cursor "stop", Claude Code "Stop") and after every subagent run
+# (Cursor "subagentStop"). Does nothing unless a work item is in the build phase. Which event gates
+# depends on BUILD_MODE in .workflow/config.env:
+#   Cursor, BUILD_MODE nested or inline: only subagentStop from the slice-builder subagent (the run cap
+#     is counted per slice in $WORK_DIR/.stop-runs-<SLICE>); the main chat's stop is silent.
+#   Cursor, BUILD_MODE unset (repos set up before v1.5): the main agent's stop, and the slice-builder.
+#   Claude Code: the main agent's Stop (its subagents cannot launch subagents; the chat builds).
+#   A builder that is escalating writes $WORK_DIR/.builder-escalated and is not gated.
+# When it gates it:
 #   1. refuses edits to locked tests (asks the agent to restore them),
 #   2. runs BUILD_CMD then TEST_CMD (from .workflow/config.env),
 #   3. on failure, auto-submits a follow-up telling the agent to fix the code,
 #   4. after MAX_STOP_RUNS failing runs, tells the agent to stop and /wf-escalate.
 #
-# Input  (stdin): JSON from Cursor, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]},
+# Input  (stdin): JSON from Cursor, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]}
+#                 (subagentStop adds "hook_event_name":"subagentStop" and "subagent_type":"slice-builder"),
 #                 or from Claude Code, e.g. {"hook_event_name":"Stop","stop_hook_active":false,"cwd":"..."}.
 # Output (stdout): nothing, or a message for the agent: {"followup_message":"..."} for Cursor,
 #                 {"decision":"block","reason":"..."} for Claude Code. Always exits 0.
@@ -27,6 +35,15 @@ case "$LOOP_COUNT" in ''|*[!0-9]*) LOOP_COUNT=0 ;; esac
 # continuing because of this hook). It has no status or loop_count, so the run count is kept in a file.
 HOST=cursor
 case "$FLAT" in *'"stop_hook_active"'*|*'"hook_event_name"'*:*'"Stop"'*) HOST=claude ;; esac
+# Cursor subagentStop: which subagent finished. Plugin agents may be namespaced (plugin:slice-builder).
+EVENT=stop
+SUBAGENT_TYPE=""
+if [ "$HOST" = cursor ]; then
+  SUBAGENT_TYPE="$(printf '%s' "$FLAT" | sed -n 's/.*"subagent_type"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  if [ -n "$SUBAGENT_TYPE" ] || printf '%s' "$FLAT" | grep -q '"hook_event_name"[[:space:]]*:[[:space:]]*"subagentStop"'; then
+    EVENT=subagentStop
+  fi
+fi
 STOP_ACTIVE=false
 if [ "$HOST" = claude ]; then
   STATUS=completed
@@ -91,11 +108,42 @@ mkdir -p "$WORK_DIR" 2>/dev/null || true
 BUILD_CMD=""
 TEST_CMD=""
 MAX_STOP_RUNS=""
+BUILD_MODE=""
 # shellcheck disable=SC1091
 if [ -f ".workflow/config.env" ]; then . ".workflow/config.env"
 elif [ -f ".cursor/workflow.env" ]; then . ".cursor/workflow.env"   # older copy-in installs
 fi
 case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=5 ;; esac
+
+# Which event gates: see the header.
+IS_BUILDER=false
+case "$SUBAGENT_TYPE" in slice-builder|*:slice-builder|*/slice-builder) IS_BUILDER=true ;; esac
+# Fallback when Cursor reports no type or a generic one: the orchestrator starts every builder prompt
+# with the tag [slice-builder], so look for it at the start of the task or description field.
+if [ "$IS_BUILDER" = false ] && [ "$EVENT" = subagentStop ]; then
+  printf '%s' "$FLAT" | grep -Eq '"(task|description)"[[:space:]]*:[[:space:]]*"[[:space:]]*\[slice-builder\]' && IS_BUILDER=true
+fi
+if [ "$HOST" = claude ]; then
+  :                                        # Claude Code registers only Stop: the main agent builds
+elif [ "$EVENT" = subagentStop ]; then
+  [ "$IS_BUILDER" = true ] || exit 0       # reviewers, verifier, orchestrator: never gated
+  # The builder is handing back an escalation: do not push it into another fix.
+  [ -e "$WORK_DIR/.builder-escalated" ] && exit 0
+else
+  # Cursor main agent: gated only for repos set up before BUILD_MODE existed. With BUILD_MODE set
+  # (nested or inline) the slice-builder subagent does the building and is gated instead.
+  [ -z "${BUILD_MODE:-}" ] || exit 0
+fi
+# What the agent should do at the cap: the builder hands back to the orchestrator; the main agent escalates.
+if [ "$EVENT" = subagentStop ]; then
+  ESCALATE_HOW="Return RESULT: ESCALATE with reason \"stop-hook cap\" to the orchestrator"
+  LOCK_ESCALATE="return RESULT: ESCALATE with reason \"locked test wrong\" (do not edit or loosen the test)"
+  CAP_LOCK_HOW="Return RESULT: ESCALATE with reason \"locked tests edited\" and the diff; the user decides whether to restore them."
+else
+  CAP_LOCK_HOW="Tell the user the locked tests were edited, show the diff, and let them decide (restore, or /wf-escalate if a locked test is wrong)."
+  LOCK_ESCALATE="run /wf-escalate (do not edit or loosen the test)"
+  ESCALATE_HOW="Run /wf-escalate with reason \"stop-hook cap\""
+fi
 [ "$MAX_STOP_RUNS" -ge 1 ] || MAX_STOP_RUNS=1
 
 ESC="$(printf '\033')"
@@ -125,8 +173,18 @@ emit() {
 }
 
 # Claude Code: count this hook's consecutive runs in a file (reset when Claude stops on its own).
+# Cursor subagentStop: count failing runs per slice in a file, across every slice-builder launched for
+# it (fix rounds included), because each new subagent starts again at loop_count 0.
 COUNT_FILE="$WORK_DIR/.stop-runs"
-if [ "$HOST" = claude ]; then
+if [ "$EVENT" = subagentStop ]; then
+  COUNT_FILE="$WORK_DIR/.stop-runs-$(printf '%s' "${SLICE:-slice}" | tr -cd 'A-Za-z0-9_.-')"
+  LOOP_COUNT="$(cat "$COUNT_FILE" 2>/dev/null || echo 0)"
+  case "$LOOP_COUNT" in ''|*[!0-9]*) LOOP_COUNT=0 ;; esac
+  if ! { echo $((LOOP_COUNT + 1)) > "$COUNT_FILE"; } 2>/dev/null; then
+    emit "stop-gate: cannot write ${COUNT_FILE}, so the run cap cannot be enforced. Stop changing code and return RESULT: ESCALATE with reason \"hook cannot count runs\" (check that ${WORK_DIR} is writable)."
+    exit 0
+  fi
+elif [ "$HOST" = claude ]; then
   if [ "$STOP_ACTIVE" = true ]; then
     LOOP_COUNT="$(cat "$COUNT_FILE" 2>/dev/null || echo 0)"
     case "$LOOP_COUNT" in ''|*[!0-9]*) LOOP_COUNT=0 ;; esac
@@ -166,7 +224,7 @@ if [ -n "$LOCK_SHA" ] && [ -f "$LOCK_LIST" ]; then
         emit "stop-gate: locked tests are still modified for ${SLICE_LABEL} after the run cap:
 ${CHANGED}
 Restore them with: git checkout ${LOCK_SHA} -- ${FILES% }
-Stop now: do not change any more code. Tell the user the locked tests were edited, show the diff, and let them decide (restore, or /wf-escalate if a locked test is wrong)." stop
+Stop now: do not change any more code. ${CAP_LOCK_HOW}" stop
         exit 0
       fi
       emit "Locked tests were modified for ${SLICE_LABEL}:
@@ -174,7 +232,7 @@ ${CHANGED}
 
 Locked tests define done; they must not be edited. Restore them now:
   git checkout ${LOCK_SHA} -- ${FILES% }
-Then fix the production code, not the tests. If a locked test itself seems wrong, stop and run /wf-escalate (do not edit or loosen the test)."
+Then fix the production code, not the tests. If a locked test itself seems wrong, stop and ${LOCK_ESCALATE}."
       exit 0
     fi
   fi
@@ -182,7 +240,8 @@ fi
 
 # Past the cap the escalation message has already been sent: let the agent stop (and start the
 # count again for the next attempt).
-if [ "$PAST_CAP" = true ]; then rm -f "$COUNT_FILE" 2>/dev/null; exit 0; fi
+# (Cursor subagentStop keeps its per-slice count: the slice stays capped until it is escalated.)
+if [ "$PAST_CAP" = true ]; then [ "$EVENT" = subagentStop ] || rm -f "$COUNT_FILE" 2>/dev/null; exit 0; fi
 
 # 2. Build, then test. Full output goes to last-run.log.
 LOG="$WORK_DIR/last-run.log"
@@ -211,7 +270,11 @@ if [ "$RC" -eq 0 ] && [ -n "$TEST_CMD" ]; then
 fi
 echo "# exit ${RC}" >> "$LOG"
 
-if [ "$RC" -eq 0 ]; then rm -f "$COUNT_FILE" 2>/dev/null; exit 0; fi
+if [ "$RC" -eq 0 ]; then
+  # A green run is not a failing run: Cursor subagentStop takes back its count; Claude Code resets.
+  if [ "$EVENT" = subagentStop ]; then echo "$LOOP_COUNT" > "$COUNT_FILE" 2>/dev/null; else rm -f "$COUNT_FILE" 2>/dev/null; fi
+  exit 0
+fi
 
 TAIL="$(tail -n 40 "$LOG")"
 
@@ -222,7 +285,7 @@ Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
 Last 40 lines:
 ${TAIL}"
 else
-  emit "Stop-hook cap reached: build/tests still failing after ${RUN_NO} of ${MAX_STOP_RUNS} runs on ${SLICE_LABEL}. Stop changing code now. Run /wf-escalate with reason \"stop-hook cap\" and include what you tried and the failure below.
+  emit "Stop-hook cap reached: build/tests still failing after ${RUN_NO} of ${MAX_STOP_RUNS} runs on ${SLICE_LABEL}. Stop changing code now. ${ESCALATE_HOW} and include what you tried and the failure below.
 Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
 Last 40 lines:
 ${TAIL}"

@@ -64,12 +64,15 @@ traceability matters.
                          |
   /wf-plan          <---- vertical slices + req IDs + tests ---------> outline.md  [you approve]
                          |
-  /wf-build   per slice: lock failing tests -> implement (stop hook: build+test, max 5)
-                         -> slice-reviewer (spec, then quality; max 3 rounds)
-                         -> show-me ----------------------------------> [you approve] -> commit
+  /wf-build   your chat launches ONE build-orchestrator subagent, which per slice launches:
+                 slice-builder: lock failing tests -> implement (subagentStop hook: build+test, max 5)
+                 -> slice-reviewer (spec, then quality; max 3 rounds)
+                 -> acceptance-verifier: APPROVE -> commit | FIX -> fix round | ESCALATE -> you
                          |
-  /wf-pr            pr-description.md -> lens-reviewers (1 to 12, scaled to the diff) -> finding-verifier
-                         -> fix NIT/IMPORTANT (max 2 rounds) ----------> your code read
+             then the PR review: pr-description.md -> lens-reviewers (1 to 12) -> finding-verifier
+                         -> fix NIT/IMPORTANT (max 2 rounds) -> build-report.md
+                         |
+  /wf-pr            your code read  <-----------------------------------------------> [you approve]
                          |
   /wf-escalate  <--- any limit hit / plan issue / you say no:
                      revert (you confirm) -> decisions.md -> back to /wf-brainstorm or /wf-plan
@@ -87,9 +90,9 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
-| `agents/` | Read-only subagents (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `lens-reviewer`, `finding-verifier` |
+| `agents/` | Subagents. Writing: `build-orchestrator` (tier 1 of `/wf-build`) and `slice-builder`. Read-only (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
-| `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code): in build phase, guards locked tests and runs build + tests after every agent turn |
+| `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code): in build phase, guards locked tests and runs build + tests after every slice-builder run (Cursor `subagentStop`, nested mode) or every agent turn (inline mode) |
 | `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Cursor and for Claude Code (`hooks.json` also adds the guardrails at session start) |
 | `hooks/session-start.sh` | Claude Code only: adds the rule file's guardrails to each session |
 | `hooks/test-stop-gate.sh` | Self-test for the hook (temp git repo, all scenarios, JSON validation) |
@@ -152,7 +155,7 @@ session, along with how the kit's names map (`/wf-x`, the subagents, "new chat" 
 is the same script as in Cursor. You can use the kit in both tools, but install it
 only once per tool: in Cursor, the plugin or a copy install, not both (two copies run two stop hooks).
 The guardrails are added to every Claude Code session, including repos that do not use the workflow
-(about 950 tokens).
+(about 1,300 tokens).
 
 ### Upgrading from the older `.cursor/` copy-in layout
 Before installing the plugin, remove the old copy so its skills and stop hook do not run alongside it:
@@ -173,7 +176,9 @@ move for copy installs.) Afterwards `.cursor/workflow.env`, `.cursor/workflow-sc
    ```
    .workflow/active.env
    .workflow/*/last-run.log
-   .workflow/*/.stop-runs
+   .workflow/*/acceptance-run.log
+   .workflow/*/.stop-runs*
+   .workflow/*/.builder-escalated
    ```
 3. Check the hook on your machine: `bash plugin/hooks/test-stop-gate.sh` from this repo (or
    `bash .cursor/hooks/test-stop-gate.sh` after a copy install). All lines should say PASS.
@@ -221,16 +226,17 @@ the suite after every turn; a suite that is already red would burn the run budge
 /wf-research     agent researches the code (researcher sees only questions.md) -> research.md
 /wf-brainstorm   pick one of 2-3 approaches; approve design.md (~200 lines)
 /wf-plan         approve outline.md (vertical slices with req IDs and tests)
-/wf-build        per slice: tests locked, implemented, reviewed, shown to you -> approve -> commit
-/wf-build        ...repeat for each slice
-/wf-pr           PR description + whole-branch review; you do the final code read
+/wf-build        orchestrator subagent builds every slice: tests locked, implemented, reviewed,
+                 approved by the acceptance verifier, committed; then the branch review -> build-report.md
+                 (you are asked only if something escalates)
+/wf-pr           you do the final code read
 ```
 
 ### Bug
 ```
 /wf-start        triage as bug; fill bug-report.md (observed, expected, steps, device/firmware, severity, IDs)
 /wf-debug        reproduce, lock a failing regression test, root cause with evidence -> you approve fix approach
-/wf-build        one slice: implement the fix until the locked test passes; review; show-me; commit
+/wf-build        one slice: implement the fix until the locked test passes; review; acceptance check; commit
 /wf-pr           PR description + branch review; your code read
 ```
 If the root cause is a design flaw, `/wf-debug` sends you to `/wf-brainstorm` instead.
@@ -239,15 +245,40 @@ If the root cause is a design flaw, `/wf-debug` sends you to `/wf-brainstorm` in
 ```
 /wf-start        triage as small; short spec.md
 /wf-plan         one-slice outline -> approve
-/wf-build        lock tests, implement, review, show-me, commit
+/wf-build        lock tests, implement, review, acceptance check, commit
 /wf-pr
 ```
+
+### How `/wf-build` runs
+With `BUILD_MODE=nested` (the kit's default; Cursor IDE or CLI 2.5+) the build has three tiers, so your chat
+stays clean and you only hear back when there is something to decide:
+
+| Tier | Who | Does |
+|---|---|---|
+| 0 | Your chat | Planning with you; launches one orchestrator; shows `build-report.md`; runs `/wf-escalate` with you |
+| 1 | `build-orchestrator` subagent | The slice loop: launches workers, re-runs the tests, commits approved slices, runs the PR review |
+| 2 | `slice-builder`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` | One job each, fresh context, cannot launch further subagents |
+
+Cursor allows subagents two levels below the main agent in the IDE and CLI, which is exactly this. Cursor
+cloud agents allow one level, so they use `BUILD_MODE=inline`: your chat is the orchestrator and launches
+the same builders, reviewers and acceptance verifier. Claude Code subagents cannot launch subagents, so
+there the chat builds each slice itself and the Stop hook gates its turns. `AUTO_APPROVE=true` (default)
+lets the acceptance verifier approve slices; `low-risk` sends slices with a high risk flag or hazard IDs
+to you at a show-me; `false` brings back a show-me for every slice. The hook caps failing build/test runs
+per slice (`MAX_STOP_RUNS`), across every builder launched for that slice. Every slice
+gets a fixed-format `slice-<id>-report.md`, and each run ends with a short `build-report.md`.
+
+**Not yet verified live:** that the orchestrator reliably delegates in Cursor, and that `subagentStop` fires
+for the slice-builder (a subagent of a subagent). If the hook does not fire, the orchestrator still re-runs
+the tests itself after every builder; if the orchestrator will not launch subagents, it escalates and you
+can switch to `BUILD_MODE=inline`.
 
 ### Moving between stages
 Every `/wf-*` command ends by asking **"Continue with `/wf-<next>` now?"**. Say yes and it carries on in the
 same chat; say no and run the next command later (or in a fresh chat). It never moves on without a yes.
-It also recommends where to run it: continue in the same chat through spec, research, brainstorm and plan;
-start a **new chat** for `/wf-build` and for `/wf-pr` (and for later slices once a chat gets long). Every
+It also recommends where to run it: continue in the same chat through spec, research, brainstorm and plan,
+and in nested mode through `/wf-build` and the code read too. In inline mode it recommends a **new chat**
+for `/wf-build` and for `/wf-pr` (and for later slices once a chat gets long). Every
 stage reads its inputs from `.workflow/`, so a new chat loses nothing and keeps the context small.
 
 ### When something goes wrong
@@ -284,7 +315,8 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 | Loop | Limit | On limit | Enforced by |
 |---|---|---|---|
 | Implement (stop hook build+test runs) | 5 runs (`MAX_STOP_RUNS`) | `/wf-escalate` "stop-hook cap" | hook (`loop_count`) |
-| Slice review -> fix | 3 rounds (`MAX_REVIEW_ROUNDS`) | `/wf-escalate` | wf-build skill (counter in outline.md) |
+| Slice review / acceptance -> fix | 3 rounds (`MAX_REVIEW_ROUNDS`) | `/wf-escalate` | orchestrator (counter in outline.md) |
+| Slices per orchestrator run | 6 (`MAX_SLICES_PER_RUN`) | pauses; `/wf-build` again resumes | orchestrator |
 | PR fix -> re-run | 2 rounds (`MAX_PR_FIX_ROUNDS`) | `/wf-escalate` | wf-pr skill |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 
@@ -296,7 +328,7 @@ Never: keep going past a limit, or edit/loosen a locked test. The hook detects l
 - **Locked tests.** `/wf-build` (or `/wf-debug` for bugs) writes the slice's tests first, runs them, confirms
   they fail for the right reason, commits `test(<slice>): lock failing tests`, records `LOCK_SHA` in
   `active.env` and the files in `locked-tests.txt`. After that the hook rejects any change to those files.
-- **Stop hook.** After each agent turn in build phase: locked-test check, then `BUILD_CMD` and `TEST_CMD`.
+- **Stop hook.** After each slice-builder run (nested mode, Cursor's `subagentStop`) or each agent turn (inline mode) in build phase: locked-test check, then `BUILD_CMD` and `TEST_CMD`.
   Pass: silent. Fail: auto-submits "Build/tests failing (run N of 5). Fix the code, not the tests." with the
   last 40 lines of output. On the 5th failing run: "stop changing code; run /wf-escalate". Cursor's own
   `loop_limit: 20` is only a backstop above that. `loop_count` counts the hook's own follow-ups in an agent run;
@@ -304,6 +336,11 @@ Never: keep going past a limit, or edit/loosen a locked test. The hook detects l
   on its own" and keep an eye on the slice counters in `outline.md`.
 - **Fresh reviewers.** Subagents start with a clean context and are read-only; the skills pass them
   everything they need explicitly.
+- **Agent approval, recorded.** A slice is committed only on the acceptance verifier's APPROVE (or yours with
+  `AUTO_APPROVE=false`). The verdict goes in the slice report, the slice block of `outline.md` and an
+  `Verified-by: acceptance-verifier` trailer on the commit (a human approval adds `Approved-by:`). For
+  regulated work, consider `AUTO_APPROVE=low-risk` and a different model for the verifier (set `model:`
+  in `agents/acceptance-verifier.md`).
 
 ## Tuning
 
@@ -317,7 +354,7 @@ Never: keep going past a limit, or edit/loosen a locked test. The hook detects l
 - **CI checks:** set `CI_CMD` in `.workflow/config.env` if the repo has one local entry point (for example
   `CI_CMD="make ci"`). Otherwise the skills read the `Makefile`, `.github/workflows/` and other CI config,
   write what they find to `.workflow/ci-checks.md`, and run the checks that can run locally: the fast ones
-  before each show-me, all of them before the PR. Reviewers also read the pipeline: they flag changes that
+  before each slice is approved, all of them before the PR. Reviewers also read the pipeline: they flag changes that
   would fail a CI-only job, tests CI would not pick up, and weakened checks.
 - **Review and research depth:** the number of subagents scales with the work. A diff is sized into tiers
   XS / S / M / L by changed lines and files (`TIER_XS_LINES`, `TIER_S_LINES`, `TIER_M_LINES` in

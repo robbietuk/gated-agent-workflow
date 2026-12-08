@@ -5,7 +5,7 @@ and `/wf-pr`. Thresholds live in `.workflow/config.env`; change them there, not 
 
 A three-line fix does not need five reviewers, and a 10,000-line branch is not safely reviewed by one.
 Size the work first, then pick the plan from the tables below. Always say which tier you chose and why, in
-one line, in the show-me or the PR description (for example "Review: tier S, 2 reviewers, 1 risk bump").
+one line, in the slice report or the PR description (for example "Review: tier S, 2 reviewers, 1 risk bump").
 
 ## 1. Measure
 

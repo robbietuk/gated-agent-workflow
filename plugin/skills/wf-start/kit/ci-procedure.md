@@ -40,7 +40,7 @@ Refresh the file when the CI files' last commit differs from the one recorded.
 
 | Stage | Run |
 |---|---|
-| `/wf-build`, before show-me | The fast local checks (format, lint, static analysis on the changed files, the tests `TEST_CMD` does not cover) for the files this slice touched. Skip the slow ones; they run at `/wf-pr`. |
+| `/wf-build`, before the slice review and acceptance | The fast local checks (format, lint, static analysis on the changed files, the tests `TEST_CMD` does not cover) for the files this slice touched. Skip the slow ones; they run at `/wf-pr`. |
 | `/wf-pr`, before the branch review | `CI_CMD` if set, otherwise every check marked "runs locally", on the whole branch. |
 
 Failures are findings like any other: fix them in the slice (they count toward the slice's review rounds)
@@ -50,7 +50,7 @@ get green without the user agreeing, and log any such agreement in `decisions.md
 
 ## 3. What to report
 
-Show the checks run, their results and the time taken in the show-me and in the PR description's "Test
+Show the checks run, their results and the time taken in the slice report and in the PR description's "Test
 evidence". List the CI-only checks there too, so the user knows what the real pipeline still has to prove.
 
 ## 4. What reviewers look for in the pipeline

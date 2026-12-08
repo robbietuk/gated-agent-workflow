@@ -7,6 +7,13 @@
         "loop_limit": 20,
         "timeout": 600
       }
+    ],
+    "subagentStop": [
+      {
+        "command": "bash \"${CURSOR_PLUGIN_ROOT}/hooks/stop-gate.sh\"",
+        "loop_limit": 20,
+        "timeout": 600
+      }
     ]
   }
 }
