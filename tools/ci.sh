@@ -3,6 +3,7 @@
 #   1. stop hook self-test
 #   2. session-start hook output
 #   3. tools/install-into-repo.sh: fresh install, re-run, upgrade from the older .cursor/ layout
+#   3b. /wf-update: check and apply against a local tag and a .zip (no network)
 #   4. manifests are valid JSON and every version string matches
 #   5. `claude plugin validate` for the plugin and the marketplace (skipped if claude is not installed)
 set -u
@@ -54,6 +55,35 @@ grep -q '^TEST_CMD="make test"' "$U/.workflow/config.env" && grep -q '^MAX_STOP_
   && ok "upgrade keeps settings from .cursor/workflow.env" || bad "upgrade keeps settings from .cursor/workflow.env"
 grep -q '^MAX_REVIEW_ROUNDS=' "$U/.workflow/config.env" && ok "upgrade adds missing settings" || bad "upgrade adds missing settings"
 case "$OUTU" in *".cursor/workflow.env"*".workflow/templates"*) ok "upgrade lists old files to delete" ;; *) bad "upgrade lists old files to delete" ;; esac
+
+# 3b. /wf-update (offline: a local git repo with a newer tag, and a .zip)
+NEWER="$TMP/newer"; mkdir -p "$NEWER" && cp -R plugin tools "$NEWER/"
+echo 9.9.0 > "$NEWER/plugin/skills/wf-start/kit/VERSION"
+( cd "$NEWER" && git init -q && git add -A && git -c user.email=ci@example.invalid -c user.name=ci commit -qm r && git tag v9.9.0 )
+LOCAL="$TMP/home/.cursor/plugins/local/gated-agent-workflow"; mkdir -p "$(dirname "$LOCAL")" && cp -R plugin "$LOCAL"
+UPD="$LOCAL/skills/wf-update/scripts/wf-update.sh"
+OUT="$(HOME="$TMP/home" bash "$UPD" check --source "file://$NEWER" 2>&1)"
+case "$OUT" in *"LAYOUT=cursor-local"*"LATEST=9.9.0"*"STATUS=update-available"*"changed  skills/wf-start/kit/VERSION"*) ok "wf-update check finds a newer tag" ;;
+  *) bad "wf-update check finds a newer tag" "$(echo "$OUT" | head -8)" ;; esac
+OUT="$(HOME="$TMP/home" bash "$UPD" apply --source "file://$NEWER" 2>&1)"
+if [ "$(cat "$LOCAL/skills/wf-start/kit/VERSION")" = 9.9.0 ] && ls "$TMP/home/.cache/gated-agent-workflow/backups/"*/skills/wf-update/SKILL.md >/dev/null 2>&1; then
+  ok "wf-update apply replaces a local plugin and keeps a backup"
+else bad "wf-update apply replaces a local plugin and keeps a backup" "$(echo "$OUT" | tail -5)"; fi
+OUT="$(HOME="$TMP/home" bash "$UPD" apply --source "file://$NEWER" 2>&1)"
+case "$OUT" in *"STATUS=up-to-date"*"Nothing installed"*) ok "wf-update apply does nothing when up to date" ;; *) bad "wf-update apply does nothing when up to date" ;; esac
+
+( cd "$NEWER" && git archive --prefix=gated-agent-workflow-9.9.0/ -o "$TMP/kit.zip" HEAD ) 2>/dev/null
+C="$TMP/copy repo"; mkdir -p "$C" && git -C "$C" init -q && bash tools/install-into-repo.sh "$C" >/dev/null 2>&1
+echo 'TEST_CMD="kept"' >> "$C/.workflow/config.env"
+OUT="$(HOME="$TMP/home" bash "$C/.cursor/skills/wf-update/scripts/wf-update.sh" apply --from "$TMP/kit.zip" 2>&1)"
+if [ "$(cat "$C/.cursor/skills/wf-start/kit/VERSION")" = 9.9.0 ] && [ "$(cat "$C/.workflow/kit/VERSION")" = 9.9.0 ] \
+   && grep -q 'TEST_CMD="kept"' "$C/.workflow/config.env"; then ok "wf-update apply --from a .zip updates a copy install"
+else bad "wf-update apply --from a .zip updates a copy install" "$(echo "$OUT" | tail -5)"; fi
+
+OUT="$(bash plugin/skills/wf-update/scripts/wf-update.sh check --from "$TMP/kit.zip" 2>&1)" && bad "wf-update refuses a source checkout" \
+  || case "$OUT" in *"ERROR=managed"*"git -C"*) ok "wf-update refuses a source checkout" ;; *) bad "wf-update refuses a source checkout" "$OUT" ;; esac
+OUT="$(HOME="$TMP/home" bash "$UPD" check --source "file://$TMP/nowhere" 2>&1)" && bad "wf-update explains a failed download" \
+  || case "$OUT" in *"ERROR=fetch"*"--from"*) ok "wf-update explains a failed download" ;; *) bad "wf-update explains a failed download" "$OUT" ;; esac
 
 # 4. Manifests and versions
 for f in plugin/.cursor-plugin/plugin.json plugin/.claude-plugin/plugin.json .cursor-plugin/marketplace.json \
