@@ -25,8 +25,8 @@ Do not pre-judge findings ("do not flag X", "at most Minor"). Do not ask it to r
 - **APPROVED** -> acceptance (slice-loop.md step 5).
 - **FIX** -> one fix round:
   1. Increment `Review rounds: n/<MAX_REVIEW_ROUNDS>` in the slice block **before** fixing.
-  2. Fix every Critical and Important **code** finding (nested mode: launch a fresh `slice-builder` with
-     the findings verbatim and the path of `build-slice.md`). Minor -> slice `Notes` (they go to the PR review).
+  2. Fix every Critical and Important **code** finding (nested mode: launch a fresh `slice-builder`, prompt
+     tagged `[slice-builder]`, with the findings verbatim and the path of `build-slice.md`). Minor -> slice `Notes` (they go to the PR review).
   3. Re-run the focused tests and `TEST_CMD` yourself; keep the output.
   4. Dispatch a **fresh** `slice-reviewer` (`MODE=light` unless the fix diff is itself tier S or larger), scoped: the original findings list, the slice block, and the
      fix diff (`git diff` since the last review). It answers ADDRESSED / NOT ADDRESSED per finding and

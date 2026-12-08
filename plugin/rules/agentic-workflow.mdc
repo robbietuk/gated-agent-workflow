@@ -26,7 +26,7 @@ slice is done.
 - **Three tiers in `/wf-build`.** With `BUILD_MODE=nested` the user's chat (tier 0) launches one
   `build-orchestrator` subagent (tier 1), which launches a `slice-builder`, `slice-reviewer`(s) and an
   `acceptance-verifier` for each slice (tier 2), then the PR reviewers. The chat does no building itself and
-  shows the user `build-report.md`. With `BUILD_MODE=inline` (or no Task tool) the chat runs the same loop.
+  shows the user `build-report.md`. With `BUILD_MODE=inline` the chat runs the same loop and launches the same workers.
 - **Slices are approved by evidence, not by a typed "approve".** With `AUTO_APPROVE=true` a slice is
   committed only on the acceptance verifier's APPROVE; FIX is another fix round; ESCALATE goes to the
   user through `/wf-escalate`. The user is asked only on an escalation and at the final code read.

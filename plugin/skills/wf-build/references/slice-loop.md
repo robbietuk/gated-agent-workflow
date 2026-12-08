@@ -31,7 +31,8 @@ Stop after `MAX_SLICES_PER_RUN` (default 6) slices in this run with `RESULT: PAU
 1. **Start.** Working tree clean apart from `.workflow/` (`git status --porcelain`); if not, ESCALATE
    (reason "dirty tree"). Record `Base SHA` (`git rev-parse HEAD`) in the slice block unless the slice
    is already `tests-locked` with one recorded.
-2. **Build.** Launch `slice-builder` with: the slice block verbatim, the binding design constraints
+2. **Build.** Launch `slice-builder` with a prompt that starts with the tag `[slice-builder]` (the hook
+   uses it to recognise the builder if Cursor does not report the agent's name), then: the slice block verbatim, the binding design constraints
    verbatim (exact values), `WORK_DIR`, `Base SHA`, `SLICE`, and the paths of `build-slice.md`, `tdd.md`
    and `verification.md`. (Claude Code inline: follow `build-slice.md` yourself, see above.)
    - `RESULT: ESCALATE` -> delete `$WORK_DIR/.builder-escalated` and end the run with
@@ -74,7 +75,7 @@ Stop after `MAX_SLICES_PER_RUN` (default 6) slices in this run with `RESULT: PAU
 Set `PHASE=pr` in `active.env`. Then run steps "Preconditions", "a" and "b" of the `wf-pr` skill (its
 path was given to you) against the base branch you were given: the PR description and the branch review,
 launching the `lens-reviewer`s and the `finding-verifier` yourself. Fix NIT and IMPORTANT findings by
-launching a `slice-builder` scoped to the findings verbatim (no locked test may change; it commits
+launching a `slice-builder` (prompt tagged `[slice-builder]`) scoped to the findings verbatim (no locked test may change; it commits
 nothing), then run `BUILD_CMD`, `TEST_CMD` and the CI checks yourself (no hook gates this phase) and
 commit `fix(review): <what> [<req IDs>]`. A BLOCKER or the PR-fix cap ends the run with
 `RESULT: ESCALATE`. Do not do its step c (the user's code read): that happens in the user's chat.

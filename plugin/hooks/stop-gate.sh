@@ -118,6 +118,11 @@ case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=5 ;; esac
 # Which event gates: see the header.
 IS_BUILDER=false
 case "$SUBAGENT_TYPE" in slice-builder|*:slice-builder|*/slice-builder) IS_BUILDER=true ;; esac
+# Fallback when Cursor reports no type or a generic one: the orchestrator starts every builder prompt
+# with the tag [slice-builder], so look for it at the start of the task or description field.
+if [ "$IS_BUILDER" = false ] && [ "$EVENT" = subagentStop ]; then
+  printf '%s' "$FLAT" | grep -Eq '"(task|description)"[[:space:]]*:[[:space:]]*"[[:space:]]*\[slice-builder\]' && IS_BUILDER=true
+fi
 if [ "$HOST" = claude ]; then
   :                                        # Claude Code registers only Stop: the main agent builds
 elif [ "$EVENT" = subagentStop ]; then

@@ -34,7 +34,9 @@ Tier 0  this chat ----------- launch ----------> Tier 1  build-orchestrator (sub
 - Only now set `PHASE=build` if it was `plan`.
 
 ## Pick the mode
-`BUILD_MODE` from `.workflow/config.env`; unset means `inline`.
+`BUILD_MODE` from `.workflow/config.env`. If the key is missing (a repo set up before v1.5), add
+`BUILD_MODE=inline` to `.workflow/config.env` now and tell the user they can switch it to `nested`: the
+hook reads the same key, so a missing one would make it gate this chat's turns too.
 - **nested** (Cursor IDE or CLI, 2.5 or later): this chat launches the orchestrator. Use it only if you
   have the Task tool and can launch the `build-orchestrator` subagent. In a Cursor cloud agent (subagents
   one level deep only) use inline and say so in one line.
@@ -48,7 +50,9 @@ Tier 0  this chat ----------- launch ----------> Tier 1  build-orchestrator (sub
 
 ## Nested: launch the orchestrator
 Launch **one** `build-orchestrator` subagent in the foreground (`/build-orchestrator`) with this prompt,
-with every path written out in full (the folder this skill was loaded from is `<SKILL_DIR>`):
+with every path written out in full. `<SKILL_DIR>` is the absolute path of the folder holding this
+SKILL.md: in a plugin install the folder Cursor loaded the skill from; in a copy install
+`<repo>/.cursor/skills/wf-build`. Check that `<SKILL_DIR>/references/slice-loop.md` exists before launching.
 ```
 Run the slice loop for work item <WORK_DIR>.
 Follow <SKILL_DIR>/references/slice-loop.md exactly. You MUST launch subagents (Task tool) for every

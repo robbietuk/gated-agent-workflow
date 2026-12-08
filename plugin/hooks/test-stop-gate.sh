@@ -341,6 +341,16 @@ for t in slice-reviewer acceptance-verifier build-orchestrator lens-reviewer exp
   OUT="$(run_sub "$t" completed 0)"
   expect_silent "nested: $t subagentStop -> silent" "$OUT"
 done
+run_untyped() { # $1 = task text; no subagent_type, as a generic subagent might report
+  printf '{"hook_event_name":"subagentStop","status":"completed","loop_count":0,"task":"%s","workspace_roots":["%s"]}' \
+    "$1" "$TMP" | bash .cursor/hooks/stop-gate.sh
+}
+rm -f "$CNT"
+OUT="$(run_untyped '[slice-builder] Build slice S1 of work item x')"
+expect_followup "nested: no subagent_type but [slice-builder] task tag -> gated" "$OUT" "run 1 of 5"
+rm -f "$CNT"
+OUT="$(run_untyped 'Review slice S1 (the [slice-builder] said it is done)')"
+expect_silent "nested: no subagent_type, tag not at the start (a reviewer) -> silent" "$OUT"
 touch .workflow/2026-01-01-demo/.builder-escalated
 OUT="$(run_sub slice-builder completed 0)"
 expect_silent "nested: builder escalating (marker) -> not pushed back into fixing" "$OUT"
