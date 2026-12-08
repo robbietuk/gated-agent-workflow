@@ -421,13 +421,15 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
     - **Claude Code**: `/plugin marketplace add robbietuk/gated-agent-workflow`, then `/plugin install gated-agent-workflow@gated-agent-workflow`. Skills are typed as `/gated-agent-workflow:wf-start` and so on; a session-start hook adds the guardrails and maps the names, and "new chat" means `/clear`.
     - **Copy into a repo** (no plugins): `bash tools/install-into-repo.sh /path/to/repo` puts the skills, subagents, rule and hook in the repo's `.cursor/` and sets up `.workflow/`.
 
-    The plugin contains the 8 skills, 7 subagents (the build-orchestrator and slice-builder, which write; the read-only `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer` and `finding-verifier`), the stop hook and the always-on rule.
+    The plugin contains the 8 workflow skills, `/wf-update` (which updates the kit itself), 7 subagents (the build-orchestrator and slice-builder, which write; the read-only `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer` and `finding-verifier`), the stop hook and the always-on rule.
 
 2.  **Run `/wf-start` in the repo.** On first use it creates `.workflow/config.env` and `.workflow/kit/` (scaling tiers, CI procedure, templates) and asks for `TEST_CMD`, `BUILD_CMD` and `CI_CMD` (for example `make ci`). Leave the MAX\_\* limits at their defaults to start. After a plugin update it offers to refresh `.workflow/kit/` and never overwrites your settings.
 
 3.  **Requirements**: Cursor 2.4 or later (2.5 or later for plugins), a trusted workspace (Cursor runs hooks only there), and `bash` and `git` on the PATH Cursor uses; on Windows that means Git Bash or WSL. An enterprise admin can restrict plugins, hooks, skills or subagents.
 
 4.  **Commit `.workflow/config.env`, `.workflow/kit/` and `.workflow/ci-checks.md`** so the whole team gets the same settings.
+
+5.  **Keep it up to date with `/wf-update`** (local plugin or copy install). It checks for a newer release, shows the files that would change, and on your yes backs up the old copy and installs the new one. It downloads with `git` (an internal mirror works too) or plain HTTPS; if your network blocks both, download the .zip in a browser and give `/wf-update` its path. Marketplace installs update themselves.
 
 ### First-run checklist
 
@@ -437,7 +439,7 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
 
 - [ ] BUILD_CMD and TEST_CMD each run cleanly from the repo root in a terminal
 
-- [ ] Typing /wf- in Cursor chat lists the eight skills
+- [ ] Typing /wf- in Cursor chat lists the nine skills (the eight stages and `/wf-update`)
 
 - [ ] The seven subagents appear in Cursor
 
@@ -495,6 +497,7 @@ One page: commands per track, who acts at each gate, and the limits.
 | **Bug**             | `/wf-start` (bug) → `/wf-debug` (reproduce, lock failing test, root cause) → `/wf-build` (one slice) → `/wf-pr` | Root cause + fix, code read (+ escalations) |
 | **Small change**    | `/wf-start` → `/wf-plan` (one slice) → `/wf-build` → `/wf-pr`                                                   | Outline, code read (+ escalations)        |
 | **Any, when stuck** | `/wf-escalate` → `/wf-brainstorm` (rethink) or `/wf-plan` (replan)                                            | Confirm revert, choose route              |
+| **Kit update**      | `/wf-update` (checks for a newer kit, installs it with a backup)                                        | Confirm the install                       |
 
 | Limit              | Value       | Then             |
 |--------------------|-------------|------------------|

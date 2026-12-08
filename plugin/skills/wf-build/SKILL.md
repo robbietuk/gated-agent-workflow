@@ -26,7 +26,7 @@ Tier 0  this chat ----------- launch ----------> Tier 1  build-orchestrator (sub
 - Baseline (first slice only): run `TEST_CMD` once. If tests other than this work item's locked tests
   already fail, stop and tell the user: a red baseline would burn the stop-hook budget.
 - Templates: if `.workflow/kit/templates/slice-report.md` or `build-report.md` is missing (a kit set up
-  before v1.4), copy them from the `wf-start` skill's `kit/templates/` and tell the user to run `/wf-start`
+  before v1.5), copy them from the `wf-start` skill's `kit/templates/` and tell the user to run `/wf-update` or `/wf-start`
   later to refresh the kit.
 - Base branch for the PR stage: `BASE_BRANCH` from config, else the branch's upstream, else ask the user
   once now (the orchestrator cannot ask). Pass it to the orchestrator.

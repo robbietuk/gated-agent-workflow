@@ -6,7 +6,7 @@
 # depends on BUILD_MODE in .workflow/config.env:
 #   Cursor, BUILD_MODE nested or inline: only subagentStop from the slice-builder subagent (the run cap
 #     is counted per slice in $WORK_DIR/.stop-runs-<SLICE>); the main chat's stop is silent.
-#   Cursor, BUILD_MODE unset (repos set up before v1.4): the main agent's stop, and the slice-builder.
+#   Cursor, BUILD_MODE unset (repos set up before v1.5): the main agent's stop, and the slice-builder.
 #   Claude Code: the main agent's Stop (its subagents cannot launch subagents; the chat builds).
 #   A builder that is escalating writes $WORK_DIR/.builder-escalated and is not gated.
 # When it gates it:

@@ -29,7 +29,7 @@ open a PR, merge and tag `v1.2.0`.
 **Getting updates:** Cursor team marketplaces re-index on push when Auto Refresh is on, and Cursor picks
 the update up on the next window focus. Claude Code users turn on auto-update for this marketplace in
 `/plugin` → Marketplaces, or run `/plugin marketplace update gated-agent-workflow`. Local Cursor plugins
-need `plugin/` copied again.
+and copy installs update with `/wf-update` (see [Updating](#updating)).
 
 ### Checks
 `make ci` runs the stop-hook self-test, the session-start and installer checks (including the upgrade from
@@ -88,7 +88,8 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 | Path in `plugin/` | What it is |
 |---|---|
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
-| `skills/wf-start` ... `wf-pr` | Eight skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
+| `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
+| `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
 | `agents/` | Subagents. Writing: `build-orchestrator` (tier 1 of `/wf-build`) and `slice-builder`. Read-only (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
 | `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code): in build phase, guards locked tests and runs build + tests after every slice-builder run (Cursor `subagentStop`, nested mode) or every agent turn (inline mode) |
@@ -184,6 +185,26 @@ move for copy installs.) Afterwards `.cursor/workflow.env`, `.cursor/workflow-sc
 
 **After a plugin update,** `/wf-start` notices the new version and offers to refresh `.workflow/kit/`. It
 never overwrites `.workflow/config.env`; it lists any new settings and offers to add them.
+
+### Updating
+From 1.4.0 the kit updates itself. Type `/wf-update` in Cursor: it compares the installed version with the
+latest release, lists the files that would change, and on your yes backs up the installed copy and installs
+the new one. It works for a local plugin (`~/.cursor/plugins/local/gated-agent-workflow`) and for a copy
+install (`.cursor/` in a repo); marketplace and Claude Code installs are updated by their own tools, and it
+says so.
+
+- **How it downloads:** first with `git` (so your git proxy and credentials apply, and an internal mirror
+  works: say "update from <url>" or set `WF_UPDATE_SOURCE`), then with a plain HTTPS download from GitHub.
+- **No network to GitHub at all?** Download the release as a .zip in a browser (GitHub: **Code → Download
+  ZIP**, or a release's source .zip), then run `/wf-update` and give it the path; it uses `--from <path>`.
+- **Backups** go to `~/.cache/gated-agent-workflow/backups/<old version>-<time>/`, outside Cursor's plugin
+  folder so Cursor never loads them. To roll back, copy one back, or run `/wf-update` and ask for a version
+  (`--version 1.4.0 --force`).
+- It never touches `.workflow/config.env` or work folders. After a local-plugin update, reload Cursor and
+  run `/wf-start` in each repo to refresh `.workflow/kit/`.
+- Coming from 1.3.0 or older: copy the 1.4.0 `plugin/` folder by hand one last time (as in install B or C);
+  from then on `/wf-update` does it.
+- The script behind it runs on its own too: `bash ~/.cursor/plugins/local/gated-agent-workflow/skills/wf-update/scripts/wf-update.sh check`.
 
 **Not yet verified live:** neither install has run in a real Cursor or Claude Code session yet. Cursor runs a
 plugin's stop hook from the workspace root, so the hook is started as `bash "${CURSOR_PLUGIN_ROOT}/hooks/stop-gate.sh"`.

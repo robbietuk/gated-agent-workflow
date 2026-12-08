@@ -944,8 +944,9 @@ on; a session-start hook adds the guardrails and maps the names, and
 skills, subagents, rule and hook in the repo's <code>.cursor/</code> and
 sets up <code>.workflow/</code>.</li>
 </ul>
-<p>The plugin contains the 8 skills, 7 subagents (the build-orchestrator
-and slice-builder, which write; the read-only <code>researcher</code>,
+<p>The plugin contains the 8 workflow skills, <code>/wf-update</code>
+(which updates the kit itself), 7 subagents (the build-orchestrator and
+slice-builder, which write; the read-only <code>researcher</code>,
 <code>slice-reviewer</code>, <code>acceptance-verifier</code>,
 <code>lens-reviewer</code> and <code>finding-verifier</code>), the stop
 hook and the always-on rule.</p></li>
@@ -966,6 +967,13 @@ plugins, hooks, skills or subagents.</p></li>
 <code>.workflow/kit/</code> and
 <code>.workflow/ci-checks.md</code></strong> so the whole team gets the
 same settings.</p></li>
+<li><p><strong>Keep it up to date with <code>/wf-update</code></strong>
+(local plugin or copy install). It checks for a newer release, shows the
+files that would change, and on your yes backs up the old copy and
+installs the new one. It downloads with <code>git</code> (an internal
+mirror works too) or plain HTTPS; if your network blocks both, download
+the .zip in a browser and give <code>/wf-update</code> its path.
+Marketplace installs update themselves.</p></li>
 </ol>
 <h3 id="first-run-checklist">First-run checklist</h3>
 <ul class="task-list">
@@ -978,7 +986,8 @@ Cursor (or, after a copy install, the files are in
 <li><p><label><input type="checkbox" />BUILD_CMD and TEST_CMD each run
 cleanly from the repo root in a terminal</label></p></li>
 <li><p><label><input type="checkbox" />Typing /wf- in Cursor chat lists
-the eight skills</label></p></li>
+the nine skills (the eight stages and
+<code>/wf-update</code>)</label></p></li>
 <li><p><label><input type="checkbox" />The seven subagents appear in
 Cursor</label></p></li>
 <li><p><label><input type="checkbox" />Pick a Small change; run
@@ -1124,6 +1133,12 @@ lock failing test, root cause) → <code>/wf-build</code> (one slice) →
 <td><code>/wf-escalate</code> → <code>/wf-brainstorm</code> (rethink) or
 <code>/wf-plan</code> (replan)</td>
 <td>Confirm revert, choose route</td>
+</tr>
+<tr class="odd">
+<td><strong>Kit update</strong></td>
+<td><code>/wf-update</code> (checks for a newer kit, installs it with a
+backup)</td>
+<td>Confirm the install</td>
 </tr>
 </tbody>
 </table>

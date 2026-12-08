@@ -32,7 +32,7 @@ chmod +x "$DEST/.cursor/hooks/"*.sh
 # Hook registration: project hooks run from the repo root.
 if [ -f "$DEST/.cursor/hooks.json" ]; then
   echo "note: $DEST/.cursor/hooks.json exists; not changed. Make sure it has this hook under both"
-  echo "      \"stop\" and \"subagentStop\" (subagentStop is new in v1.4, for BUILD_MODE=nested):"
+  echo "      \"stop\" and \"subagentStop\" (subagentStop is new in v1.5, for BUILD_MODE=nested):"
   echo '  {"command": "bash .cursor/hooks/stop-gate.sh", "loop_limit": 20, "timeout": 600}'
 else
   cat > "$DEST/.cursor/hooks.json" <<'JSON'
