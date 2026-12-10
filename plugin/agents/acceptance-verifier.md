@@ -1,6 +1,6 @@
 ---
 name: acceptance-verifier
-description: Fresh, read-only acceptance check for ONE slice in /wf-build, replacing the user's per-slice "approve". Checks every acceptance criterion against its test, the diff and fresh test output, confirms locked tests are unchanged, and returns APPROVE, FIX or ESCALATE with reasons. Launched by the build-orchestrator (or by /wf-build in inline mode) after the slice review passes.
+description: Fresh, read-only acceptance check for ONE slice in /wf-build, replacing the user's per-slice "approve". Checks every acceptance criterion against its test, the diff and fresh test output, confirms locked tests are unchanged, and returns APPROVE, FIX or ESCALATE with reasons. Launched by the slice-orchestrator (or by /wf-build in inline mode) after the slice review passes. Works read-only in the slice's git worktree.
 model: inherit
 readonly: true
 tools: Read, Grep, Glob, Bash
@@ -15,16 +15,16 @@ slice and have no memory of how it was made.
 ## Input (the parent must pass all of it)
 - The slice block from `outline.md` (goal, req IDs, acceptance criteria, tests to write).
 - The binding constraints from `design.md` (or `spec.md` / `bug-report.md`).
-- `BASE_SHA`, `LOCK_SHA` and the locked test files.
+- `WORKTREE` (run every git command there), `BASE_SHA`, `LOCK_SHA` and the locked test files.
 - The slice report path (`$WORK_DIR/slice-<SLICE>-report.md`).
-- The test command the parent just ran, its counts, and the log path (`$WORK_DIR/acceptance-run.log`).
+- The test command the parent just ran, its counts, and the log path (`$WORK_DIR/acceptance-run-<SLICE>.log`).
 - The review rounds used and any findings still disputed.
 
 If something is missing, say so at the top and judge what you can; missing evidence is never a pass.
 
 ## Checks
 1. **Fresh evidence.** Read the test log: its header (`# <date> HEAD=<sha> tree=... cmd=...`), the
-   counts and the final `# exit <code>`. It must be green, `HEAD` must equal `git rev-parse HEAD`, and no
+   counts and the final `# exit <code>`. It must be green, `HEAD` must equal `git -C <WORKTREE> rev-parse HEAD`, and no
    file in the slice's diff may be newer than the log (`git status` and file times). Where your tools
    allow, re-run one focused test for an acceptance criterion yourself. Read-only: never change files,
    the index, HEAD or branches.

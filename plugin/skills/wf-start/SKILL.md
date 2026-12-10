@@ -24,7 +24,9 @@ The workflow keeps its per-repo files in `.workflow/`. This skill ships them in 
   `.workflow/config.env`, and `kit/scaling.md`, `kit/ci-procedure.md`, `kit/templates/` and `kit/VERSION` into
   `.workflow/kit/`. Ask the user for `BUILD_CMD`, `TEST_CMD` and (if the repo has one) `CI_CMD` such as
   `make ci`, and write them into `.workflow/config.env`. Suggest committing `.workflow/config.env` and
-  `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/last-run.log`, `.workflow/*/acceptance-run.log`, `.workflow/*/.stop-runs*` and `.workflow/*/.builder-escalated`.
+  `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/last-run*.log`, `.workflow/*/acceptance-run*.log`, `.workflow/*/merge-*.log`, `.workflow/*/.stop-runs*`, `.workflow/*/.builder-escalated*`, `.workflow/*/slices/` and `.wf-worktrees/` (slice worktrees; `WORKTREE_DIR`).
+  Ask whether the repo's tests can run twice at the same time in two folders (no fixed port, shared
+  database or temp path, attached hardware); write `PARALLEL_SLICES=auto` if yes, `off` if not or unsure.
 - **`.workflow/kit/VERSION` missing or different from `kit/VERSION`:** the plugin was updated. Offer to refresh
   `.workflow/kit/` from `kit/`. Never overwrite `.workflow/config.env`; instead list any settings in
   `kit/config.env` that are missing from it and offer to add them with their defaults.
@@ -59,6 +61,8 @@ If it is unclear (for example "it's a bug but the fix changes behaviour"), ask *
   PHASE=start
   SLICE=
   LOCK_SHA=
+  DEV_BRANCH=
+  WAVE=
   ```
 - Suggest a branch name (`feature/<slug>` or `bugfix/<slug>`). Create it only if the user says yes.
 - Name this chat for this stage (rule: **Chat titles**), now that the work item and any branch exist.

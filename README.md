@@ -64,12 +64,14 @@ traceability matters.
                          |
   /wf-plan          <---- vertical slices + req IDs + tests ---------> outline.md  [you approve]
                          |
-  /wf-build   your chat launches ONE build-orchestrator subagent, which per slice launches:
+  /wf-build   your chat schedules the slices in waves (independent slices in parallel), gives each
+             slice its own branch + worktree and launches ONE slice-orchestrator per slice, which runs:
                  slice-builder: lock failing tests -> implement (subagentStop hook: build+test, max 5)
                  -> slice-reviewer (spec, then quality; max 3 rounds)
-                 -> acceptance-verifier: APPROVE -> commit | FIX -> fix round | ESCALATE -> you
+                 -> acceptance-verifier: APPROVE -> commit on the slice branch | FIX | ESCALATE -> you
+             your chat merges approved slice branches in outline order (merged tests must pass)
                          |
-             then the PR review: pr-description.md -> lens-reviewers (1 to 12) -> finding-verifier
+             then a pr-orchestrator: pr-description.md -> lens-reviewers (1 to 12) -> finding-verifier
                          -> fix NIT/IMPORTANT (max 2 rounds) -> build-report.md
                          |
   /wf-pr            your code read  <-----------------------------------------------> [you approve]
@@ -90,7 +92,7 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
-| `agents/` | Subagents. Writing: `build-orchestrator` (tier 1 of `/wf-build`) and `slice-builder`. Read-only (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` |
+| `agents/` | Subagents. Writing: `slice-orchestrator` and `pr-orchestrator` (tier 1 of `/wf-build`) and `slice-builder`. Read-only (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
 | `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code): in build phase, guards locked tests and runs build + tests after every slice-builder run (Cursor `subagentStop`, nested mode) or every agent turn (inline mode) |
 | `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Cursor and for Claude Code (`hooks.json` also adds the guardrails at session start) |
@@ -226,8 +228,9 @@ the suite after every turn; a suite that is already red would burn the run budge
 /wf-research     agent researches the code (researcher sees only questions.md) -> research.md
 /wf-brainstorm   pick one of 2-3 approaches; approve design.md (~200 lines)
 /wf-plan         approve outline.md (vertical slices with req IDs and tests)
-/wf-build        orchestrator subagent builds every slice: tests locked, implemented, reviewed,
-                 approved by the acceptance verifier, committed; then the branch review -> build-report.md
+/wf-build        one orchestrator subagent per slice (independent slices in parallel), each on its own
+                 branch: tests locked, implemented, reviewed, approved by the acceptance verifier,
+                 committed, merged in outline order; then the branch review -> build-report.md
                  (you are asked only if something escalates)
 /wf-pr           you do the final code read
 ```
@@ -255,23 +258,47 @@ stays clean and you only hear back when there is something to decide:
 
 | Tier | Who | Does |
 |---|---|---|
-| 0 | Your chat | Planning with you; launches one orchestrator; shows `build-report.md`; runs `/wf-escalate` with you |
-| 1 | `build-orchestrator` subagent | The slice loop: launches workers, re-runs the tests, commits approved slices, runs the PR review |
+| 0 | Your chat (the scheduler) | Picks waves of independent slices, makes a branch and worktree per slice, launches one orchestrator per slice, merges approved slices in outline order, shows `build-report.md`, runs `/wf-escalate` with you |
+| 1 | `slice-orchestrator` (one per slice, in parallel), then `pr-orchestrator` | One slice's loop in its worktree: launches workers, re-runs the tests, commits the approved slice on its branch. The PR orchestrator runs the branch review |
 | 2 | `slice-builder`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` | One job each, fresh context, cannot launch further subagents |
 
-Cursor allows subagents two levels below the main agent in the IDE and CLI, which is exactly this. Cursor
-cloud agents allow one level, so they use `BUILD_MODE=inline`: your chat is the orchestrator and launches
-the same builders, reviewers and acceptance verifier. Claude Code subagents cannot launch subagents, so
+Cursor allows subagents two levels below the main agent in the IDE and CLI, which is exactly this; that is
+why the chat itself is the scheduler (a scheduler subagent above the slice orchestrators would need a
+third level). Cursor cloud agents allow one level, so they use `BUILD_MODE=inline`: your chat runs one
+slice at a time, each on its own branch, and launches the same builders, reviewers and acceptance verifier.
+
+#### Parallel slices
+`/wf-plan` writes a `Waves:` line into the outline (for example `S1 | S2, S3 | S4`) and you approve it with
+the outline. Slices in one wave do not depend on each other, share no file in `Files likely touched` and
+touch no file in `PARALLEL_SHARED_FILES`; high-risk and hazard-ID slices run alone unless
+`PARALLEL_HIGH_RISK=true`. For each wave the chat:
+1. creates `wf/<work-item>/<slice>` from the development branch for every slice, each in its own git
+   worktree under `.wf-worktrees/` (git-ignored), and writes `.workflow/<item>/slices/<slice>.env`;
+2. launches one `slice-orchestrator` per slice in a single message; each builds, reviews and verifies its
+   slice in its worktree and commits it on its branch (reviewers share `MAX_CONCURRENT_AGENTS`);
+3. merges each approved branch into the development branch in outline order with `git merge --no-ff
+   --no-commit`, runs build + tests on the merged tree, and commits the merge only if they pass
+   (`Integration-log:` trailer). A conflict sends that slice back to run alone; a red merged run escalates
+   (`integration failure`).
+A slice that has to wait is a wave of one and takes the same path, so every slice appears in history as
+one merge. `PARALLEL_SLICES=off` (for tests that cannot run twice at once) keeps one slice per wave.
+`MAX_PARALLEL_SLICES` (2) caps a wave; `WORKTREE_SETUP_CMD` prepares a fresh worktree (e.g. configure and
+build) before its builder starts.
+
+**Not yet verified live in Cursor:** that two slice orchestrators launched together can each launch their
+own subagents, that `subagentStop` fires for each builder with its `[slice-builder <slice>]` tag, and how
+Cursor's limit of about 4 concurrent subagents applies across them. While a wave runs, the hook fails
+closed (tells the builder to escalate) if it cannot tie a builder to its slice and worktree. Set
+`PARALLEL_SLICES=off` until a first real run has shown this works. Claude Code subagents cannot launch subagents, so
 there the chat builds each slice itself and the Stop hook gates its turns. `AUTO_APPROVE=true` (default)
 lets the acceptance verifier approve slices; `low-risk` sends slices with a high risk flag or hazard IDs
 to you at a show-me; `false` brings back a show-me for every slice. The hook caps failing build/test runs
 per slice (`MAX_STOP_RUNS`), across every builder launched for that slice. Every slice
 gets a fixed-format `slice-<id>-report.md`, and each run ends with a short `build-report.md`.
 
-**Not yet verified live:** that the orchestrator reliably delegates in Cursor, and that `subagentStop` fires
-for the slice-builder (a subagent of a subagent). If the hook does not fire, the orchestrator still re-runs
-the tests itself after every builder; if the orchestrator will not launch subagents, it escalates and you
-can switch to `BUILD_MODE=inline`.
+If the hook does not fire for a builder, its slice orchestrator still re-runs the tests itself after every
+builder; if an orchestrator will not launch subagents, it escalates and you can switch to
+`BUILD_MODE=inline`.
 
 ### Moving between stages
 Every `/wf-*` command ends by asking **"Continue with `/wf-<next>` now?"**. Say yes and it carries on in the
@@ -315,8 +342,9 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 | Loop | Limit | On limit | Enforced by |
 |---|---|---|---|
 | Implement (stop hook build+test runs) | 5 runs (`MAX_STOP_RUNS`) | `/wf-escalate` "stop-hook cap" | hook (`loop_count`) |
-| Slice review / acceptance -> fix | 3 rounds (`MAX_REVIEW_ROUNDS`) | `/wf-escalate` | orchestrator (counter in outline.md) |
-| Slices per orchestrator run | 6 (`MAX_SLICES_PER_RUN`) | pauses; `/wf-build` again resumes | orchestrator |
+| Slice review / acceptance -> fix | 3 rounds (`MAX_REVIEW_ROUNDS`) | `/wf-escalate` | slice orchestrator (counter in `slices/<slice>.env`, synced to outline.md) |
+| Slices per `/wf-build` run | 6 (`MAX_SLICES_PER_RUN`) | pauses at a wave boundary; `/wf-build` again resumes | your chat |
+| Slices per wave | 2 (`MAX_PARALLEL_SLICES`) | the rest wait for a later wave | your chat |
 | PR fix -> re-run | 2 rounds (`MAX_PR_FIX_ROUNDS`) | `/wf-escalate` | wf-pr skill |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 

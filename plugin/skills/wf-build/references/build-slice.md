@@ -5,8 +5,15 @@ The builder's steps. The `slice-builder` subagent follows them in nested mode; t
 watch them fail, lock them, and then change only production code until they pass.
 
 You are given: the slice block from `outline.md`, the binding constraints from `design.md` (or `spec.md` /
-`bug-report.md`), `WORK_DIR`, `Base SHA`, the paths of `tdd.md` and `verification.md` (next to this file),
-and, on a fix round, the review findings to address.
+`bug-report.md`), `SLICE`, `WORK_DIR` and `WORKTREE` (absolute paths), `BRANCH`, `Base SHA`, the paths of
+`tdd.md` and `verification.md` (next to this file), and, on a fix round, the review findings to address.
+
+**Work only in `WORKTREE`.** Run every command there (`cd "$WORKTREE"` first; `git -C "$WORKTREE"`). Other
+slices may be building in their own worktrees at the same time. Write slice state only to
+`$WORK_DIR/slices/<SLICE>.env` and `$WORK_DIR/slices/<SLICE>.locked`, never to `outline.md`,
+`.workflow/active.env` or `locked-tests.txt` (the scheduler syncs those). Read the kit files
+(`.workflow/kit/`, `.workflow/ci-checks.md`) from the main checkout's absolute paths: a worktree holds only
+tracked files. Never commit anything under `.workflow/`.
 
 ## a. Lock failing tests (skip if the slice is already `tests-locked`, e.g. from /wf-debug)
 Read `tdd.md` first.
@@ -15,20 +22,25 @@ Read `tdd.md` first.
 2. Run them (focused command). **Watch them fail.** Each must fail for the expected reason (behaviour
    missing), not a typo, import or compile error. A test that passes now proves nothing: fix the test.
    If production code must exist to compile (C++/C#), add the minimal stub that compiles and still fails.
-3. Commit only the tests (and stubs): `git commit -m "test(<SLICE>): lock failing tests [<req IDs>]"`.
-4. `LOCK_SHA=$(git rev-parse HEAD)` into `.workflow/active.env` and the slice block. Append the test file
-   paths (one per line, repo-relative) to `$WORK_DIR/locked-tests.txt`. Earlier slices' files stay listed.
-5. Set slice `Status: tests-locked`. Carry straight on to step b.
+3. Commit only the tests (and stubs) on the slice branch:
+   `git commit -m "test(<SLICE>): lock failing tests [<req IDs>]"`.
+4. Write `LOCK_SHA=$(git rev-parse HEAD)` into `$WORK_DIR/slices/<SLICE>.env`, and the test file paths (one
+   per line, repo-relative) into `$WORK_DIR/slices/<SLICE>.locked`. (Claude Code, where the chat builds:
+   also set `LOCK_SHA` in `.workflow/active.env`, which its hook reads.)
+5. Set `STATUS=tests-locked` in the state file. Carry straight on to step b.
 
 ## b. Implement (green)
 - Write the minimal production code that makes the locked tests pass. Stay inside the slice: no extra
   features, no drive-by refactors. Follow the patterns named in the design.
-- Never edit, delete, skip, or weaken a file in `locked-tests.txt`. If a locked test looks wrong, stop and
-  report ESCALATE (reason "locked test wrong"). You may add *extra* tests in new files.
+- Never edit, delete, skip, or weaken a file in `locked-tests.txt` or `slices/<SLICE>.locked`. If a locked
+  test looks wrong, stop and report ESCALATE (reason "locked test wrong"). You may add *extra* tests in new
+  files.
 - **Escalating:** before you return `RESULT: ESCALATE` for any reason, create the empty file
-  `$WORK_DIR/.builder-escalated`. It tells the hook not to send you back to fixing.
-- When you end your run the **hook** runs `BUILD_CMD` + `TEST_CMD` (Cursor's `subagentStop` for the
-  slice-builder; in Claude Code, where the chat builds, the `Stop` hook at the end of its turn). On failure
+  `$WORK_DIR/.builder-escalated-<SLICE>`. It tells the hook not to send you back to fixing.
+- When you end your run the **hook** runs `BUILD_CMD` + `TEST_CMD` in your worktree (Cursor's
+  `subagentStop` for the slice-builder, recognised by the `[slice-builder <SLICE>]` tag your prompt starts
+  with; in Claude Code, where the chat builds, the `Stop` hook at the end of its turn). Its log is
+  `$WORK_DIR/last-run-<SLICE>.log`. On failure
   it sends you the output as the next message: read it, find the root cause (no shotgun changes), fix the
   code. It allows `MAX_STOP_RUNS` (5) failing runs per slice, across fix rounds; at the cap it tells you
   to stop. Then stop changing code and report ESCALATE (reason
@@ -47,8 +59,8 @@ Fill `$WORK_DIR/slice-<SLICE>-report.md` from `.workflow/kit/templates/slice-rep
 the one sentence first, every acceptance criterion with its test and result, the 2-3 hunks worth
 reading, the exact commands and counts, and anything you assumed. On a fix round, update the report.
 
-Do **not** commit the production code: the slice is committed only after it is approved. Set the slice
-`Status: reviewing`.
+Do **not** commit the production code: the slice is committed only after it is approved. Set
+`STATUS=reviewing` in the state file.
 
 ## d. Return (nested mode)
 End with exactly this, nothing more (the orchestrator reads the details from the report):

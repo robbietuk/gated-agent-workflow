@@ -8,7 +8,12 @@
 #     is counted per slice in $WORK_DIR/.stop-runs-<SLICE>); the main chat's stop is silent.
 #   Cursor, BUILD_MODE unset (repos set up before v1.5): the main agent's stop, and the slice-builder.
 #   Claude Code: the main agent's Stop (its subagents cannot launch subagents; the chat builds).
-#   A builder that is escalating writes $WORK_DIR/.builder-escalated and is not gated.
+#   A builder that is escalating writes $WORK_DIR/.builder-escalated-<SLICE> (older kits:
+#     .builder-escalated) and is not gated.
+# Parallel slices (v2): the builder's prompt starts with the tag [slice-builder <SLICE>]. The hook reads
+#   $WORK_DIR/slices/<SLICE>.env (WORKTREE, LOCK_SHA) and runs the locked-test check, BUILD_CMD and
+#   TEST_CMD inside that slice's worktree. While a wave runs (WAVE=... in active.env) a builder stop it
+#   cannot tie to a slice and its worktree fails closed: the builder is told to escalate.
 # When it gates it:
 #   1. refuses edits to locked tests (asks the agent to restore them),
 #   2. runs BUILD_CMD then TEST_CMD (from .workflow/config.env),
@@ -121,13 +126,23 @@ case "$SUBAGENT_TYPE" in slice-builder|*:slice-builder|*/slice-builder) IS_BUILD
 # Fallback when Cursor reports no type or a generic one: the orchestrator starts every builder prompt
 # with the tag [slice-builder], so look for it at the start of the task or description field.
 if [ "$IS_BUILDER" = false ] && [ "$EVENT" = subagentStop ]; then
-  printf '%s' "$FLAT" | grep -Eq '"(task|description)"[[:space:]]*:[[:space:]]*"[[:space:]]*\[slice-builder\]' && IS_BUILDER=true
+  printf '%s' "$FLAT" | grep -Eq '"(task|description)"[[:space:]]*:[[:space:]]*"[[:space:]]*\[slice-builder([[:space:]]+[A-Za-z0-9_.-]+)?\]' && IS_BUILDER=true
+fi
+# The slice this builder ran, from its prompt tag [slice-builder <SLICE>], and where it ran.
+TAG_SLICE=""
+WAVE="$(active_get WAVE)"
+RUN_DIR="$ROOT"
+SLICE_TAGGED=false
+if [ "$EVENT" = subagentStop ] && [ "$IS_BUILDER" = true ]; then
+  TAG_SLICE="$(printf '%s' "$FLAT" | grep -Eo '"(task|description)"[[:space:]]*:[[:space:]]*"[[:space:]]*\[slice-builder[[:space:]]+[A-Za-z0-9_.-]+\]' | head -n 1 | sed -E 's/.*\[slice-builder[[:space:]]+([A-Za-z0-9_.-]+)\]$/\1/')"
+  if [ -n "$TAG_SLICE" ]; then SLICE="$TAG_SLICE"; SLICE_TAGGED=true; fi
 fi
 if [ "$HOST" = claude ]; then
   :                                        # Claude Code registers only Stop: the main agent builds
 elif [ "$EVENT" = subagentStop ]; then
-  [ "$IS_BUILDER" = true ] || exit 0       # reviewers, verifier, orchestrator: never gated
+  [ "$IS_BUILDER" = true ] || exit 0       # reviewers, verifier, orchestrators: never gated
   # The builder is handing back an escalation: do not push it into another fix.
+  [ -e "$WORK_DIR/.builder-escalated-$(printf '%s' "${SLICE:-slice}" | tr -cd 'A-Za-z0-9_.-')" ] && exit 0
   [ -e "$WORK_DIR/.builder-escalated" ] && exit 0
 else
   # Cursor main agent: gated only for repos set up before BUILD_MODE existed. With BUILD_MODE set
@@ -172,6 +187,28 @@ emit() {
     END { print "\"}\n" }'
 }
 
+# Parallel slices: find the slice's worktree and lock commit. Fail closed when a wave is running and this
+# builder cannot be tied to a slice and its worktree (the gate would otherwise test the wrong tree).
+if [ "$EVENT" = subagentStop ]; then
+  SAFE_SLICE="$(printf '%s' "${SLICE:-}" | tr -cd 'A-Za-z0-9_.-')"
+  SLICE_ENV="$WORK_DIR/slices/${SAFE_SLICE}.env"
+  if [ "$SLICE_TAGGED" = true ] && [ -f "$SLICE_ENV" ]; then
+    WT="$(sed -n 's/^[[:space:]]*WORKTREE=//p' "$SLICE_ENV" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e 's/[[:space:]]*$//')"
+    SL="$(sed -n 's/^[[:space:]]*LOCK_SHA=//p' "$SLICE_ENV" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e 's/[[:space:]]*$//')"
+    if [ -n "$WT" ]; then
+      if [ -d "$WT" ]; then RUN_DIR="$(cd "$WT" && pwd)"
+      else
+        emit "stop-gate: the worktree for ${SLICE} (${WT}, from ${SLICE_ENV}) does not exist, so the build cannot be checked. Stop changing code and return RESULT: ESCALATE with reason \"hook cannot find worktree\"."
+        exit 0
+      fi
+    fi
+    LOCK_SHA="$SL"
+  elif [ -n "$WAVE" ]; then
+    emit "stop-gate: a wave of slices is running (WAVE=${WAVE}) but this builder cannot be tied to one: its prompt must start with [slice-builder <SLICE>] and ${WORK_DIR}/slices/<SLICE>.env must exist. The build was not checked. Stop changing code and return RESULT: ESCALATE with reason \"hook cannot identify slice\"."
+    exit 0
+  fi
+fi
+
 # Claude Code: count this hook's consecutive runs in a file (reset when Claude stops on its own).
 # Cursor subagentStop: count failing runs per slice in a file, across every slice-builder launched for
 # it (fix rounds included), because each new subagent starts again at loop_count 0.
@@ -204,26 +241,37 @@ RUN_NO=$((LOOP_COUNT + 1))
 SLICE_LABEL="${SLICE:-current slice}"
 
 # 1. Locked tests must not change (committed or uncommitted).
+# Lines are "<SLICE>|<path>" (v2) or a bare "<path>" (older kits). Every merged slice's tests, plus this
+# slice's own (written to slices/<SLICE>.locked until the slice is merged), are checked against this
+# slice's lock commit: its branch starts from the development branch, which holds every merged lock.
 LOCK_LIST="$WORK_DIR/locked-tests.txt"
-if [ -n "$LOCK_SHA" ] && [ -f "$LOCK_LIST" ]; then
+OWN_LIST="$WORK_DIR/slices/$(printf '%s' "${SLICE:-}" | tr -cd 'A-Za-z0-9_.-').locked"
+if [ -n "$LOCK_SHA" ] && { [ -f "$LOCK_LIST" ] || [ -f "$OWN_LIST" ]; }; then
   LOCKED=()
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="$(printf '%s' "$line" | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-    case "$line" in ''|'#'*) continue ;; esac
-    LOCKED+=("$line")
-  done < "$LOCK_LIST"
+  for f in "$LOCK_LIST" "$OWN_LIST"; do
+    [ -f "$f" ] || continue
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="$(printf '%s' "$line" | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+      case "$line" in ''|'#'*) continue ;; esac
+      case "$line" in *'|'*) line="${line#*|}" ;; esac
+      line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//')"
+      [ -n "$line" ] && LOCKED+=("$line")
+    done < "$f"
+  done
   if [ "${#LOCKED[@]}" -gt 0 ]; then
-    if ! git rev-parse -q --verify "${LOCK_SHA}^{commit}" >/dev/null 2>&1; then
+    if ! git -C "$RUN_DIR" rev-parse -q --verify "${LOCK_SHA}^{commit}" >/dev/null 2>&1; then
       emit "stop-gate: LOCK_SHA=${LOCK_SHA} in .workflow/active.env is not a commit in this repo, so locked tests cannot be checked. Stop and tell the user; do not edit tests. Fix active.env (LOCK_SHA = the 'test(<slice>): lock failing tests' commit) or run /wf-escalate."
       exit 0
     fi
-    CHANGED="$(git diff --name-only "$LOCK_SHA" -- "${LOCKED[@]}" 2>&1)"
+    GIT_IN=""
+    [ "$RUN_DIR" = "$ROOT" ] || GIT_IN="-C \"${RUN_DIR}\" "
+    CHANGED="$(git -C "$RUN_DIR" diff --name-only "$LOCK_SHA" -- "${LOCKED[@]}" 2>&1)"
     if [ -n "$CHANGED" ]; then
       FILES="$(printf '%s ' "${LOCKED[@]}")"
       if [ "$PAST_CAP" = true ]; then
         emit "stop-gate: locked tests are still modified for ${SLICE_LABEL} after the run cap:
 ${CHANGED}
-Restore them with: git checkout ${LOCK_SHA} -- ${FILES% }
+Restore them with: git ${GIT_IN}checkout ${LOCK_SHA} -- ${FILES% }
 Stop now: do not change any more code. ${CAP_LOCK_HOW}" stop
         exit 0
       fi
@@ -231,7 +279,7 @@ Stop now: do not change any more code. ${CAP_LOCK_HOW}" stop
 ${CHANGED}
 
 Locked tests define done; they must not be edited. Restore them now:
-  git checkout ${LOCK_SHA} -- ${FILES% }
+  git ${GIT_IN}checkout ${LOCK_SHA} -- ${FILES% }
 Then fix the production code, not the tests. If a locked test itself seems wrong, stop and ${LOCK_ESCALATE}."
       exit 0
     fi
@@ -245,6 +293,7 @@ if [ "$PAST_CAP" = true ]; then [ "$EVENT" = subagentStop ] || rm -f "$COUNT_FIL
 
 # 2. Build, then test. Full output goes to last-run.log.
 LOG="$WORK_DIR/last-run.log"
+[ "$EVENT" = subagentStop ] && [ -n "${SLICE:-}" ] && LOG="$WORK_DIR/last-run-$(printf '%s' "$SLICE" | tr -cd 'A-Za-z0-9_.-').log"
 {
   echo "# stop-gate run ${RUN_NO} of ${MAX_STOP_RUNS} | slice ${SLICE_LABEL} | $(date '+%Y-%m-%d %H:%M:%S')"
 } > "$LOG" 2>/dev/null || LOG="$(mktemp)"
@@ -258,13 +307,13 @@ RC=0
 FAILED_STEP=""
 if [ -n "$BUILD_CMD" ]; then
   echo "\$ $BUILD_CMD" >> "$LOG"
-  bash -c "$BUILD_CMD" >> "$LOG" 2>&1 </dev/null
+  ( cd "$RUN_DIR" && bash -c "$BUILD_CMD" ) >> "$LOG" 2>&1 </dev/null
   RC=$?
   [ "$RC" -ne 0 ] && FAILED_STEP="build"
 fi
 if [ "$RC" -eq 0 ] && [ -n "$TEST_CMD" ]; then
   echo "\$ $TEST_CMD" >> "$LOG"
-  bash -c "$TEST_CMD" >> "$LOG" 2>&1 </dev/null
+  ( cd "$RUN_DIR" && bash -c "$TEST_CMD" ) >> "$LOG" 2>&1 </dev/null
   RC=$?
   [ "$RC" -ne 0 ] && FAILED_STEP="tests"
 fi

@@ -337,7 +337,7 @@ rm -f .workflow/2026-01-01-demo/.stop-runs-S2
 write_active build "$LOCK"
 OUT="$(run_sub slice-builder aborted 0)"
 expect_silent "nested: builder aborted -> silent" "$OUT"
-for t in slice-reviewer acceptance-verifier build-orchestrator lens-reviewer explore; do
+for t in slice-reviewer acceptance-verifier slice-orchestrator pr-orchestrator lens-reviewer explore; do
   OUT="$(run_sub "$t" completed 0)"
   expect_silent "nested: $t subagentStop -> silent" "$OUT"
 done
@@ -385,6 +385,55 @@ set_mode nested
 OUT="$(run_claude false)"
 expect_block "claude: Stop is gated whatever BUILD_MODE says" "$OUT" "run 1 of 5"
 set_mode ""
+
+# ---- Parallel slices (v2): a tagged builder is gated in its own worktree ----------------
+set_mode nested
+write_active build "$LOCK"
+echo "fail" > src/state                         # the main checkout is red ...
+WT="$TMP_BASE/wt S2"
+git worktree add -q -b wf/demo/S2 "$WT" "$LOCK" >/dev/null 2>&1
+mkdir -p .workflow/2026-01-01-demo/slices
+printf 'WORKTREE=%s\nBRANCH=wf/demo/S2\nLOCK_SHA=%s\n' "$WT" "$LOCK" > .workflow/2026-01-01-demo/slices/S2.env
+echo "pass" > "$WT/src/state"                   # ... but S2's worktree is green
+rm -f .workflow/2026-01-01-demo/.stop-runs-S2
+OUT="$(run_untyped '[slice-builder S2] Build slice S2 of work item x')"
+expect_silent "parallel: tagged builder is checked in its worktree (green there, red in main)" "$OUT"
+echo "fail" > "$WT/src/state"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2 of work item x')"
+expect_followup "parallel: worktree red -> retry followup" "$OUT" "run 1 of 5" "S2"
+[ -f .workflow/2026-01-01-demo/last-run-S2.log ] && ok "parallel: per-slice log last-run-S2.log" || bad "parallel: per-slice log last-run-S2.log"
+[ -f .workflow/2026-01-01-demo/.stop-runs-S2 ] && ok "parallel: per-slice count from the tag" || bad "parallel: per-slice count from the tag"
+echo "pass" > "$WT/src/state"
+printf 'x\n' >> "$WT/tests/test_dose.py"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "parallel: locked test edited in the worktree -> restore there" "$OUT" "-C \"$WT\" checkout $LOCK -- tests/test_dose.py"
+git -C "$WT" checkout -q "$LOCK" -- tests/test_dose.py
+touch .workflow/2026-01-01-demo/.builder-escalated-S2
+echo "fail" > "$WT/src/state"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_silent "parallel: per-slice escalation marker -> not gated" "$OUT"
+rm -f .workflow/2026-01-01-demo/.builder-escalated-S2
+echo "WAVE=S2,S3" >> .workflow/active.env
+OUT="$(run_untyped '[slice-builder] Build a slice')"
+expect_followup "parallel: wave running, untagged builder -> fail closed" "$OUT" "hook cannot identify slice" "RESULT: ESCALATE"
+OUT="$(run_untyped '[slice-builder S3] Build slice S3')"
+expect_followup "parallel: wave running, no slices/S3.env -> fail closed" "$OUT" "hook cannot identify slice"
+printf 'WORKTREE=%s\nLOCK_SHA=%s\n' "$TMP_BASE/gone" "$LOCK" > .workflow/2026-01-01-demo/slices/S3.env
+OUT="$(run_untyped '[slice-builder S3] Build slice S3')"
+expect_followup "parallel: worktree missing -> fail closed" "$OUT" "hook cannot find worktree"
+OUT="$(run_sub slice-reviewer completed 0)"
+expect_silent "parallel: reviewers are never gated, even in a wave" "$OUT"
+write_active build "$LOCK"
+rm -rf .workflow/2026-01-01-demo/slices
+git worktree remove --force "$WT" >/dev/null 2>&1
+
+# v2 locked-tests.txt lines carry the slice: "<SLICE>|<path>".
+set_mode ""
+echo "S1|tests/test_dose.py" > .workflow/2026-01-01-demo/locked-tests.txt
+printf 'x\n' >> tests/test_dose.py
+OUT="$(run_hook completed 0)"
+expect_followup "locked-tests.txt '<SLICE>|<path>' lines are checked" "$OUT" "git checkout $LOCK -- tests/test_dose.py"
+git checkout -q "$LOCK" -- tests/test_dose.py
 
 echo
 echo "stop-gate tests: $PASS passed, $FAIL failed"

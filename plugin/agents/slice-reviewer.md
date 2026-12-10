@@ -17,7 +17,8 @@ you and what is in the repository. This is a slice-scoped gate, not a merge revi
   only, in depth). In `spec` or `quality` mode, still classify every finding and give a verdict.
 - The slice block from `outline.md` (goal, req IDs, acceptance criteria, tests to write, files likely touched).
 - The relevant constraints from `design.md` (or `spec.md` / `bug-report.md`).
-- `BASE_SHA` (commit before the slice) and `HEAD` or "working tree".
+- `WORKTREE` (the slice's git worktree: run every git command there), `BASE_SHA` (commit before the
+  slice) and `HEAD` or "working tree".
 - The locked test files and `LOCK_SHA`.
 - The implementer's short summary and latest test output.
 
