@@ -22,7 +22,7 @@
 <!-- Only when the run stopped for escalation (escalation-triage said STOP, or the trigger needs a person).
      Otherwise: "Nothing." This is the escalation brief: the user reads it cold, so plain words, under 15 lines. -->
 - **Question:** <the one question you must answer>?
-- **What stopped:** <SLICE> "<goal>" at <stage>, trigger <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong | locked tests edited | dirty tree | worktree setup | no subagents | integration failure | PR-fix cap | branch review BLOCKER>
+- **What stopped:** <SLICE> "<goal>" at <stage>, trigger <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong | locked tests edited | same failure | merge conflict | dirty tree | worktree setup | no subagents | integration failure | PR-fix cap | branch review BLOCKER>
 - **What happened:** <two or three lines, evidence first>
 - **Why the agents cannot fix it:** <triage's reason, or "needs a person: <trigger>">
 - **Already tried:** <review rounds n/N, stop-hook runs n/N, triage RESUME/REPLAN n/N>

@@ -77,9 +77,15 @@ Read `references/branch-review.md` for the dispatch prompts and ranking rules.
 
 ## c. The user's code read
 Hand over: the PR description path, `git log --oneline MERGE_BASE..HEAD`, `git diff --stat MERGE_BASE`,
-the fresh test evidence, the review summary (fixed / open), and where to start reading. Then **stop and
-wait**. The user:
-- **Approves** -> dated `decisions.md` entry "PR approved for submission". Offer the next steps (push the
+the fresh test evidence, the review summary (fixed / open), and where to start reading.
+**Agent decisions to sign off.** List, as a checklist the user ticks one by one, every plan change and
+judgement an agent made without them during the build: each escalation-triage REPLAN in `decisions.md`
+(slice, Was -> Now, why, and "restarted" if it was rebuilt; the old branch is under `wf-backup/...`),
+each triage RESUME (one line), and each lock override (`lock-overrides.txt`). An approval of the code
+read covers only the items ticked; an item the user rejects is "anything bigger" below. If there are
+none, say "No agent plan changes to sign off." Then **stop and wait**. The user:
+- **Approves** -> dated `decisions.md` entry "PR approved for submission", naming the agent decisions
+  signed off. Offer the next steps (push the
   branch, open the PR with pr-description.md as the body) and do them **only if the user asks**.
   `PHASE` stays `pr`; the work item is complete.
 - **Sends back nits** -> fix them in the PR (verify, commit, show again). These do not count as rounds.

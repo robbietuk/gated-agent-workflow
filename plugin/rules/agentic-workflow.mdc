@@ -22,7 +22,10 @@ slice is done.
   review, the acceptance verifier and the final branch review each check every override.
 - **Respect the limits** in `.workflow/config.env`: stop-hook runs `MAX_STOP_RUNS` (5), slice review rounds
   `MAX_REVIEW_ROUNDS` (3), PR fix rounds `MAX_PR_FIX_ROUNDS` (2), escalation triage `MAX_TRIAGE_ROUNDS` (2).
+  Also `MAX_SAME_FAILURE` (3): the same failure that many runs in a row escalates early.
   On a limit: escalate (inside `/wf-build` a worker returns `RESULT: ESCALATE`; elsewhere run `/wf-escalate`).
+- **Never throw work away.** Before any restore, restart or undo, keep the current state on a branch
+  (`wf-backup/...`), a `wip(...)` commit or a stash.
   Never "one more try".
 - **Plan issues escalate; code issues get fixed.** If the outline, design or a requirement is wrong, do not
   improvise a new plan inside a build or PR loop: escalate. In `/wf-build` only the `escalation-triage`

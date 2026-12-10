@@ -49,7 +49,11 @@ verifying | approved | show-me | escalated), `LOCK_SHA`, `REVIEW_ROUNDS` (`n/<MA
    **Resumed slice** (`RESUME=yes`, after escalation triage): `HEAD` is the tip of `BRANCH`, which already
    holds the slice's locked tests and its work so far (ending in a `wip(...)` commit). Do not start
    again: run the setup command below, then go to step 3 and launch the builder as a fix round scoped to
-   the `Triage guidance` (the smallest change that resolves it). The review and stop-hook budgets start
+   the `Triage guidance` (the smallest change that resolves it). With `UPDATE_FROM` set (a clash with
+   another slice), the builder's first job is `git merge --no-ff <UPDATE_FROM>` in `WORKTREE`, resolving
+   any conflict so both slices' behaviour and every locked test of the merged slices still hold (an
+   override only the recorded way), committed as `merge(<UPDATE_FROM>) into <SLICE>`; the reviewers get
+   that merge's diff too. The review and stop-hook budgets start
    again for this attempt; the triage round cap limits how often that can happen.
    If `WORKTREE_SETUP_CMD` is set (configure and first build of a fresh worktree), run it in `WORKTREE`
    now, before any builder: it is not counted by the stop hook. A failure is ESCALATE ("worktree setup").
@@ -110,7 +114,8 @@ verifying | approved | show-me | escalated), `LOCK_SHA`, `REVIEW_ROUNDS` (`n/<MA
 
 ## Escalating
 Triggers: `stop-hook cap`, `review-round cap`, `plan issue from review`, `acceptance verifier`,
-`locked test wrong`, `locked tests edited` (unrecorded, or this slice's own), `dirty tree`, `worktree setup`, `no subagents`.
+`locked test wrong`, `locked tests edited` (unrecorded, or this slice's own), `same failure` (the hook saw
+the same failure `MAX_SAME_FAILURE` runs in a row), `dirty tree`, `worktree setup`, `no subagents`.
 Before you return `RESULT: ESCALATE`: stop changing code, set `STATUS=escalated` and
 `ESCALATION=<trigger>: <one line>` in the state file, write what was tried and the evidence into the slice
 report's "Assumptions and parked items", and leave the worktree as it is. Do not revert anything.

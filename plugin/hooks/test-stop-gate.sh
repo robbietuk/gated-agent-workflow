@@ -490,6 +490,33 @@ git worktree remove --force "$WT" >/dev/null 2>&1
 rm -rf "$SD" .workflow/2026-01-01-demo/.stop-runs-S2
 set_mode ""
 
+# Same failure again and again: escalate before MAX_STOP_RUNS (MAX_SAME_FAILURE, default 3).
+set_mode nested
+write_active build "$LOCK"
+CNT=.workflow/2026-01-01-demo/.stop-runs-S1
+rm -f "$CNT" "$CNT.same"
+echo "fail" > src/state
+OUT="$(run_sub slice-builder completed 0)"; OUT="$(run_sub slice-builder completed 0)"
+expect_followup "same failure: twice -> still retry" "$OUT" "run 2 of 5" "Fix the code, not the tests."
+OUT="$(run_sub slice-builder completed 0)"
+expect_followup "same failure: three runs in a row -> escalate early, keep the work" "$OUT" \
+  "Same failure 3 runs in a row" "RESULT: ESCALATE" "same failure" "do not revert"
+rm -f "$CNT" "$CNT.same"
+OUT="$(run_sub slice-builder completed 0)"; OUT="$(run_sub slice-builder completed 0)"
+echo "pass" > src/state
+OUT="$(run_sub slice-builder completed 0)"
+[ -f "$CNT.same" ] && bad "same failure: a green run clears the streak" || ok "same failure: a green run clears the streak"
+echo "fail" > src/state
+OUT="$(run_sub slice-builder completed 0)"
+expect_followup "same failure: streak starts again after green" "$OUT" "Fix the code, not the tests."
+echo "MAX_SAME_FAILURE=0" >> .workflow/config.env
+rm -f "$CNT" "$CNT.same"
+OUT="$(run_sub slice-builder completed 0)"; OUT="$(run_sub slice-builder completed 0)"; OUT="$(run_sub slice-builder completed 0)"
+expect_followup "same failure: MAX_SAME_FAILURE=0 turns the check off" "$OUT" "run 3 of 5"
+grep -v '^MAX_SAME_FAILURE=' .workflow/config.env > .workflow/config.env.tmp && mv .workflow/config.env.tmp .workflow/config.env
+rm -f "$CNT" "$CNT.same"
+set_mode ""
+
 echo
 echo "stop-gate tests: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

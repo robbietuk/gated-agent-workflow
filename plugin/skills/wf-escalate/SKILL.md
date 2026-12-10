@@ -27,7 +27,7 @@ the user has read the escalation brief and answered it, or the user ran `/wf-esc
 
 ## 2. State the trigger and the evidence
 One of: `stop-hook cap` | `review-round cap` | `PR-fix cap` | `plan issue from review` | `locked test wrong`
-| `acceptance verifier` | `locked tests edited` | `dirty tree` | `worktree setup` | `no subagents` | `integration failure` | `show-me` | `branch review BLOCKER` | `code read` | `other (user)`.
+| `acceptance verifier` | `locked tests edited` | `same failure` | `merge conflict` | `dirty tree` | `worktree setup` | `no subagents` | `integration failure` | `show-me` | `branch review BLOCKER` | `code read` | `other (user)`.
 - **From `/wf-build`**: the escalation brief is in `$WORK_DIR/build-report.md` ("Needs you") and the
   dated `decisions.md` entry already exists. The user has seen the brief. If they already picked an
   option, do not repeat the brief: say in one line which option you are carrying out, then go to step 3.

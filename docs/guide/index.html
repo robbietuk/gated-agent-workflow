@@ -645,18 +645,24 @@ harder.</p>
 <td>Hook (loop_count)</td>
 </tr>
 <tr class="even">
+<td>Same failure in a row</td>
+<td>3 runs</td>
+<td>Escalate early (triage first)</td>
+<td>Hook (<code>MAX_SAME_FAILURE</code>)</td>
+</tr>
+<tr class="odd">
 <td>Slice review → fix</td>
 <td>3 rounds</td>
 <td>Escalate</td>
 <td>Orchestrator (slice loop), counting acceptance FIX rounds too</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>PR fix → re-run</td>
 <td>2 rounds</td>
 <td>Escalate</td>
 <td>wf-pr skill</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Brainstorm, planning</td>
 <td>None (you are in it)</td>
 <td>More than 3 planning rounds: revisit the spec</td>
@@ -721,6 +727,17 @@ up</td>
 </tr>
 </tbody>
 </table>
+<p>Triage only rewords a criterion when the spec or design settles its
+meaning; if it would have to choose between two readings of what you
+want, it stops and gives you both as options. Nothing is thrown away: a
+resume builds on the slice's branch, a restart keeps the old branch as
+<code>wf-backup/...</code>, and restores stash the edit first. A merge
+clash between slices is resumed too: the builder merges the development
+branch into its slice branch and resolves it there, under review. The
+stop hook also escalates early when the same failure comes back
+<code>MAX_SAME_FAILURE</code> (3) runs in a row. At your code read,
+<code>/wf-pr</code> lists every plan change, resume and lock override an
+agent made without you, as a checklist to sign off.</p>
 <p>The <strong>escalation brief</strong> is the only thing you need to
 read: the question you must answer, what stopped, what happened, why the
 agents cannot fix it, what is safe so far, and numbered options with one

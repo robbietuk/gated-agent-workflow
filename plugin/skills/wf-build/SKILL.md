@@ -112,7 +112,10 @@ to run it (rule: **Hand-off**), then ask whether to continue. Continue only on a
   (The commit trailer `Verified-by: acceptance-verifier` records the agent check; a human approval is
   `Approved-by: <name>`, at a show-me or at the final code read.)
 - Merge a slice branch before it is approved, merge with a red merged test run, or resolve a merge
-  conflict by hand (abort and rerun the slice). Only this chat merges, and only `wf/*` slice branches into
+  conflict in this chat (abort; the slice escalates to triage, which normally resumes it so its builder
+  resolves the conflict in the slice's worktree, under review).
+- Throw work away. A slice that is replanned, restarted or undone keeps its work on its branch, a
+  `wf-backup/...` branch, a `wip(...)` commit or a stash. Only this chat merges, and only `wf/*` slice branches into
   the development branch, locally.
 - Push, or merge anything else (never into the base branch).
 - Fix a plan issue by improvising a new plan. A plan amendment comes only from the `escalation-triage`

@@ -13,6 +13,9 @@ a reviewer or the acceptance verifier found a plan problem, or merged slices fai
 not build, review or plan this work. Your job is to decide, from the evidence, whether the agents can
 get it moving again with a small change, or whether the user must decide.
 
+**Nothing is thrown away.** Every verdict keeps the work done so far: RESUME builds on it, a restart keeps
+the old branch as `wf-backup/...`, and any undo you suggest stashes or branches the current state first.
+
 Prefer resolving over stopping when the fix is small and safe, because every STOP parks the whole build
 until the user returns. Prefer the smallest change: keep the work already done and fix what is wrong in
 it. Throwing work away and starting the slice again is a replan decision, made only when the
@@ -52,15 +55,18 @@ If something is missing, say so at the top. Missing evidence you need to judge i
      on from its branch as it is, with a fix round scoped to your guidance. Give the builder the smallest
      change that resolves it: where the real problem is (file:line), what was tried, what not to repeat.
      Examples: the builder kept patching a symptom; one AC's test is weak; an environment hiccup with
-     clear evidence. For a merge clash with another slice (integration failure), set `Update branch: yes`
-     so the scheduler first merges the development branch into the slice branch.
+     clear evidence. For a clash with another slice (a merge conflict or an integration failure), set
+     `Update branch: yes`: the resumed builder first merges the development branch into the slice branch
+     and resolves the conflict there, keeping both slices' behaviour, and the reviewers and the verifier
+     check that merge like any other change.
    - **REPLAN**: cause (c) or (a2), and a change inside the limits below fixes it. Give the exact
      replacement text for each field you change, and why the change keeps the goal. Add `Restart: yes`
      only for cause (a2): the slice's branch is set aside and it is built again from the development
      branch; the replan must then say, in the slice's `Approach:` note, which approach to take and which
      to avoid, with the evidence from the diff (file:line) that the old one was poorly designed.
      Otherwise `Restart: no`: the plan edit applies and the slice resumes on its branch.
-   - **STOP**: cause (e); a lock conflict that "Lock overrides" below sends to the user; anything
+   - **STOP**: cause (e); missing information about what the user wants (two reasonable readings, a
+     question only the user can answer); a lock conflict that "Lock overrides" below sends to the user; anything
      outside the limits below; the same problem came back after an earlier RESUME or REPLAN;
      `TRIAGE_ROUNDS` has reached `MAX_TRIAGE_ROUNDS`; or you are not confident.
 
@@ -77,7 +83,8 @@ one, when the slice resumes.
   change). If the test is just inconvenient, RESUME with guidance to fix the production code instead.
 - **`locked test wrong`, `LOCK_OVERRIDES=false`:** the user turned overrides off. STOP.
 - **An override flagged by a reviewer or the verifier as unjustified, or too broad** (and the rounds ran
-  out): RESUME with guidance to restore the test (`git checkout <Lock SHA of the owner> -- <path>`),
+  out): RESUME with guidance to stash the edit and restore the test (`git stash push -m "wf: <SLICE>
+  override of <path>" -- <path>`, then `git checkout <Lock SHA of the owner> -- <path>`),
   remove its line from `slices/<SLICE>.overrides` and fix the production code; or, if the conflict is
   real but the change was too wide, to narrow it. Same rule for `locked tests edited` (an unrecorded
   edit): RESUME with guidance to restore it or, on a real hard conflict, record it.
@@ -93,7 +100,10 @@ one, when the slice resumes.
 
 ## What REPLAN may change (minor plan edits, no user review)
 - Reword or clarify an acceptance criterion that is ambiguous or contradicts another, keeping what it
-  checks and its req IDs. Never drop an AC, weaken what it checks, or add a new requirement.
+  checks and its req IDs, **only when `spec.md`, `design.md` or the req text settles the meaning**: quote
+  the line (file:line) in the amendment. If you would have to choose between two reasonable readings of
+  what the user wants, that is missing information, not a minor edit: STOP and put both readings in the
+  brief as options. Never drop an AC, weaken what it checks, or add a new requirement.
 - Change this slice's "Tests to write" (add a test, fix a test name or the AC it proves). Its own locked
   tests may change only with `Restart: yes` (the slice is rebuilt and locks again); a locked test of
   a **merged** slice is never amended (see "Lock overrides").
@@ -128,6 +138,7 @@ one, when the slice resumes.
 - <log, finding or diff line that shows it>
 ### Builder guidance (RESUME and REPLAN)
 - <what was tried, what not to repeat, where to look>
+- Update branch: no | yes - <for a clash with another slice: merge the development branch first>
 - Lock overrides: <none | override <path> (locked by <slice>) the recorded way: <smallest change> | restore <path> and fix the code>
 ### Plan amendment (REPLAN only)
 - Restart: no | yes - <for yes: why the implementation was poorly designed, with file:line from the diff>

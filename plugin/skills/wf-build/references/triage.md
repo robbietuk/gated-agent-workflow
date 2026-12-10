@@ -7,6 +7,10 @@ place in the build where the user can be pulled in, so it has two jobs:
    stop), so a problem the agents can safely fix does not wait hours for the user;
 2. when the user is needed, tell them in one short brief exactly what stopped, why, and what to answer.
 
+**Nothing is thrown away.** No verdict discards work: RESUME carries on from the slice's branch, a REPLAN
+restart keeps the old branch as `wf-backup/...`, and anything undone is stashed or committed as
+`wip(...)` first. Only `/wf-escalate`, with the user, may propose more, and it also backs up first.
+
 ## 1. Collect the escalation
 For each escalated slice of the wave (after the approved slices were merged, `scheduler.md` step 4), or
 for the PR stage, note: the trigger and one-line reason from the `RESULT` block (or `integration
@@ -38,8 +42,9 @@ slice's `Notes` (that line is the count).
 - **RESUME** (plan unchanged, work kept):
   - Set the slice `Status: resume` in `outline.md` and add to its `Notes`: `Triage <n>: RESUME - <cause>,
     guidance: <one line>`. Its branch, its locked tests and its `wip(...)` commit stay as they are;
-    `scheduler.md` step 2 re-attaches a worktree to the same branch (and first merges `DEV_BRANCH` into it
-    if the triage said `Update branch: yes`).
+    `scheduler.md` step 2 re-attaches a worktree to the same branch. With `Update branch: yes` the
+    resumed builder's first job is to merge `DEV_BRANCH` into the slice branch in its worktree and resolve
+    any conflict there (`slice-loop.md`, resumed slice).
   - Append a `decisions.md` entry (format below), `Decision: resume on the same branch with a targeted fix`.
   - Pass the triage's "Builder guidance" verbatim (its "Lock overrides" line included) to the next
     slice-orchestrator for this slice, under `Triage guidance (verbatim):` in its prompt, with `RESUME=yes`;

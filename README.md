@@ -292,8 +292,9 @@ touch no file in `PARALLEL_SHARED_FILES`; high-risk and hazard-ID slices run alo
    slice in its worktree and commits it on its branch (reviewers share `MAX_CONCURRENT_AGENTS`);
 3. merges each approved branch into the development branch in outline order with `git merge --no-ff
    --no-commit`, runs build + tests on the merged tree, and commits the merge only if they pass
-   (`Integration-log:` trailer). A conflict sends that slice back to run alone; a red merged run escalates
-   (`integration failure`).
+   (`Integration-log:` trailer). A conflict or a red merged run escalates (`merge conflict`,
+   `integration failure`); triage normally resumes the slice so its builder merges the development branch
+   into the slice branch and resolves the clash there, keeping the work already done.
 A slice that has to wait is a wave of one and takes the same path, so every slice appears in history as
 one merge. `PARALLEL_SLICES=off` (for tests that cannot run twice at once) keeps one slice per wave.
 `MAX_PARALLEL_SLICES` (2) caps a wave; `WORKTREE_SETUP_CMD` prepares a fresh worktree (e.g. configure and
@@ -337,7 +338,8 @@ It reads the evidence and makes the call:
   the replan restart it from scratch (old branch kept as `wf-backup/...`), with an `Approach:` note saying
   what to do differently. The Was/Now text goes in `decisions.md` and the build report's "Resolved without
   you", so you can check it at your code read.
-- **STOP**: anything bigger, anything on hazards, a lock override that would touch a hazard test or drop
+- **STOP**: anything bigger, missing information about what you want (triage only rewords a criterion
+  when the spec or design settles it; two reasonable readings come to you as options), anything on hazards, a lock override that would touch a hazard test or drop
   coverage (or any locked-test conflict with `LOCK_OVERRIDES=false`), a problem that came back after a
   resume or replan, or `MAX_TRIAGE_ROUNDS` (2) used up. Your chat then shows one **escalation brief**: the question
   you must answer, what stopped, what happened, why the agents cannot fix it, and numbered options with
@@ -347,6 +349,10 @@ escalation straight to you. Some triggers always come to you (a dirty tree, no s
 hook setup failure, your own "no" at a show-me or code read). For a test locked by an earlier slice,
 triage can resume the slice with guidance to override it the recorded way (#21's lock overrides) or to restore it and fix
 the code, but never amends a merged slice.
+
+**Nothing is thrown away**: a resume builds on the slice's branch, a restart keeps the old branch as
+`wf-backup/...`, and restores stash the edit first. At your code read, `/wf-pr` lists every plan change,
+resume and lock override an agent made without you as a checklist to sign off.
 
 `/wf-escalate` (also usable at any time) then stops work, proposes how to undo the slice (you confirm any
 git command), logs your decision in `decisions.md`, and routes to the option you picked: resume the slice,
@@ -385,6 +391,7 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 | Slices per `/wf-build` run | 6 (`MAX_SLICES_PER_RUN`) | pauses at a wave boundary; `/wf-build` again resumes | your chat |
 | Slices per wave | 2 (`MAX_PARALLEL_SLICES`) | the rest wait for a later wave | your chat |
 | PR fix -> re-run | 2 rounds (`MAX_PR_FIX_ROUNDS`) | escalate (triage first) | wf-pr skill |
+| Same failure in a row (stop hook) | 3 runs (`MAX_SAME_FAILURE`, 0 = off) | escalate "same failure" (triage first), before `MAX_STOP_RUNS` | hook (`.stop-runs-<slice>.same`) |
 | Escalation triage (RESUME or REPLAN) | 2 per slice, 2 for the PR stage (`MAX_TRIAGE_ROUNDS`) | STOP: the escalation brief comes to you | your chat (`Triage <n>:` notes in outline.md) |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 

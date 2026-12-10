@@ -84,5 +84,5 @@ Report: <WORK_DIR>/slice-<SLICE>-report.md
 Tests: <TEST_CMD> -> <N passed, M failed>
 Stop-hook runs: <n>/<MAX_STOP_RUNS>
 Lock overrides: <none | n, listed in slices/<SLICE>.overrides>
-Escalation reason: <only when ESCALATE: stop-hook cap | locked test wrong | plan issue: <one line>>
+Escalation reason: <only when ESCALATE: stop-hook cap | same failure | locked test wrong | plan issue: <one line>>
 ```

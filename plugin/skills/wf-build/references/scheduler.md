@@ -67,10 +67,9 @@ For each slice, from `DEV_BRANCH`'s current `HEAD` (`Base SHA`; the same for eve
   Nested: `git worktree add <repo>/<WORKTREE_DIR>/<work-item>/<SLICE> wf/<work-item>/<SLICE>` (the existing
   branch). Inline and Claude Code: `git switch wf/<work-item>/<SLICE>`. Keep the slice's `BASE_SHA` and
   `LOCK_SHA` from its old state file, and keep `slices/<SLICE>.locked` and `slices/<SLICE>.overrides`. If the
-  triage asked to bring the branch up to date (an integration failure), run `git -C <WORKTREE> merge
-  --no-ff <DEV_BRANCH> -m "merge(<DEV_BRANCH>) into <SLICE> for resume"`; on a conflict, `git merge
-  --abort`, remove the worktree, and treat the escalation as a STOP (`triage.md` step 4). Write the state
-  file as below with `RESUME=yes`, `STATUS=implementing` and the old SHAs, and delete only the hook's
+  triage said `Update branch: yes`, add `UPDATE_FROM=<DEV_BRANCH>` to the state file and the prompt: the
+  resumed builder merges it into the slice branch and resolves any conflict in the worktree. Write the
+  state file as below with `RESUME=yes`, `STATUS=implementing` and the old SHAs, and delete only the hook's
   `.stop-runs-<SLICE>`, `.builder-escalated-<SLICE>` and `last-run-<SLICE>.log`.
 - **State file** `$WORK_DIR/slices/<SLICE>.env` (overwrite):
   ```
@@ -98,7 +97,7 @@ hook reads it), and `PHASE=build`.
 Run the slice loop for slice <SLICE> of work item <WORK_DIR abs>.
 Follow <SKILL_DIR>/references/slice-loop.md exactly. You MUST launch subagents (Task tool) for every
 build, review and acceptance step. Work only in WORKTREE.
-SLICE=<S> WORKTREE=<abs> BRANCH=<wf/...> BASE_SHA=<sha> LOCK_SHA=<sha or empty> REVIEW_BUDGET=<n> RESUME=<yes|no>
+SLICE=<S> WORKTREE=<abs> BRANCH=<wf/...> BASE_SHA=<sha> LOCK_SHA=<sha or empty> REVIEW_BUDGET=<n> RESUME=<yes|no> UPDATE_FROM=<DEV_BRANCH or empty>
 State file: <WORK_DIR abs>/slices/<S>.env   Report: <WORK_DIR abs>/slice-<S>-report.md
 Kit: <repo>/.workflow/kit/   Config: <repo>/.workflow/config.env   CI checks: <repo>/.workflow/ci-checks.md
 Builder steps: <SKILL_DIR>/references/build-slice.md (also review-loop.md, tdd.md, verification.md)
@@ -138,8 +137,11 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
    ```
    git merge --no-ff --no-commit wf/<work-item>/<SLICE>
    ```
-   - **Conflict:** `git merge --abort`. Set the slice back to `todo` with a note (its branch is renamed to
-     `wf-backup/...` when it reruns, alone, from the new `HEAD`). Later slices of the wave still merge.
+   - **Conflict:** `git merge --abort` (nothing is lost: the slice's work stays on its branch). The slice
+     escalates with trigger `merge conflict` (name the conflicting files and the slices merged before it);
+     `triage.md` normally resumes it with `Update branch: yes`, so its builder merges `DEV_BRANCH` into the
+     slice branch and resolves the conflict in its worktree, under review. Later slices of the wave still
+     merge.
    - **Clean:** run `BUILD_CMD`, `TEST_CMD` and the locked-test check (see `locked-tests.txt` below; the
      slice being merged may change only the files in its `slices/<SLICE>.overrides`) on the merged tree, saving the output to
      `$WORK_DIR/merge-<SLICE>.log` with a header `# <date> HEAD=<sha> merging <branch> cmd=<...>` and
@@ -162,11 +164,11 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
        criteria, and add the "Merged" line to its report. Keep the branch: it is merged, and the history
        shows the slice as one unit.
      - Red -> `git merge --abort` (nothing was committed, `DEV_BRANCH` is unchanged). The slices are not
-       independent after all. If the failures are locked tests of a slice merged before it in this wave,
-       and this slice has not been rerun for that reason already, set it back to `todo` with a note
-       naming the failing tests: it reruns alone from the new `HEAD`, where its builder sees those locked
-       tests and may override one on a hard conflict, with a note. Otherwise the slice escalates with
-       trigger `integration failure` (name the slices merged before it and the failing tests). Later
+       independent after all. The slice escalates with trigger `integration failure` (name the slices
+       merged before it and the failing tests, and whether they are another slice's locked tests).
+       `triage.md` normally resumes it with `Update branch: yes`: its builder brings in `DEV_BRANCH`, sees
+       those locked tests and fixes the code, or overrides one on a hard conflict with a note. Its work is
+       kept, never rebuilt from scratch. Later
        approved slices of the wave still try to merge.
 5. **Escalated slices** (`RESULT: ESCALATE`, "not what they meant", or an integration failure): once the
    approved slices are merged, follow `triage.md`. An `escalation-triage` subagent decides for each
