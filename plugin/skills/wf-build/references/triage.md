@@ -4,8 +4,7 @@ The agent running `/wf-build` (the scheduler, in the user's chat) follows this f
 the PR stage comes back with `RESULT: ESCALATE`, or a merge fails its integration tests. It is the only
 place in the build where the user can be pulled in, so it has two jobs:
 1. let an `escalation-triage` subagent make the real call (resume with a targeted fix, a minor replan, or
-   stop), so a
-   problem the agents can safely fix does not wait hours for the user;
+   stop), so a problem the agents can safely fix does not wait hours for the user;
 2. when the user is needed, tell them in one short brief exactly what stopped, why, and what to answer.
 
 ## 1. Collect the escalation
