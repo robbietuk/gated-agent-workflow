@@ -21,8 +21,11 @@ address. Other slices may be building in other worktrees at the same time: work 
 - Evidence before claims: report only counts from commands you ran in this run.
 
 ## Never
-- Edit, delete, skip or loosen a file listed in `$WORK_DIR/locked-tests.txt` or `slices/<SLICE>.locked`. If one looks wrong,
+- Edit, delete, skip or loosen your own slice's locked tests (`slices/<SLICE>.locked`). If one looks wrong,
   return `RESULT: ESCALATE` with reason "locked test wrong".
+- Change a test locked by an earlier slice (`$WORK_DIR/locked-tests.txt`) except on a hard conflict, the
+  smallest change, recorded in `slices/<SLICE>.overrides` and the slice report, as `build-slice.md` step b
+  says. Prefer fixing production code; never delete or skip such a test.
 - Commit production code (the orchestrator commits the slice once it is approved).
 - Launch subagents, push, merge, rebase, `reset --hard` or `clean`.
 - Write `outline.md`, `.workflow/active.env` or `locked-tests.txt` (your slice's state goes in

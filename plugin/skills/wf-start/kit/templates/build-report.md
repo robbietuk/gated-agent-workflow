@@ -14,6 +14,10 @@
 | 2 | S2 | <goal> | APPROVE | 0/3 | 1/5 | <merge sha> | slice-S2-report.md |
 | 2 | S3 | <goal> | APPROVE | 1/3 | 1/5 | <merge sha> | slice-S3-report.md |
 
+## Lock overrides
+<!-- Tests locked by an earlier slice that a later slice changed on a hard conflict (lock-overrides.txt). Otherwise: "None." -->
+- <file> - locked by <slice>, overridden by <slice> (<sha>) - <why>
+
 ## Needs you
 <!-- Only when the run stopped for escalation. Otherwise: "Nothing." -->
 - **Trigger:** <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong | locked tests edited | dirty tree | worktree setup | no subagents | integration failure | PR-fix cap | branch review BLOCKER>

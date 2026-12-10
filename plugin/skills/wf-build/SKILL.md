@@ -88,7 +88,8 @@ to run it (rule: **Hand-off**), then ask whether to continue. Continue only on a
 
 ## Never
 - Write production code before the slice's tests fail for the right reason.
-- Edit or loosen a locked test, or `git commit --no-verify` around a failing suite.
+- Edit or loosen a locked test (other than a builder's recorded lock override of an earlier slice's test on
+  a hard conflict, `build-slice.md` step b), or `git commit --no-verify` around a failing suite.
 - Commit a slice before it is approved: by the acceptance verifier (`AUTO_APPROVE=true`) or by the user.
   (The commit trailer `Verified-by: acceptance-verifier` records the agent check; a human approval is
   `Approved-by: <name>`, at a show-me or at the final code read.)

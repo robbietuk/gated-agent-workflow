@@ -46,7 +46,9 @@ Work flows left to right, then down into the build; a hit limit, plan issue or B
 
 - **Slice**: one thin, end-to-end piece of work with an id, req IDs, acceptance criteria, tests to write, files likely touched and a risk flag.
 
-- **Locked tests**: tests written from a slice's acceptance criteria, confirmed to FAIL, then committed as test(\<slice\>): lock failing tests. The commit is LOCK_SHA; the files are listed in `locked-tests.txt`. Nobody edits or loosens them.
+- **Locked tests**: tests written from a slice's acceptance criteria, confirmed to FAIL, then committed as test(\<slice\>): lock failing tests. The commit is LOCK_SHA; the files are listed in `locked-tests.txt`. Nobody loosens them. A slice's own locked tests never change; a later slice may override an earlier slice's locked test only on a hard conflict (both cannot hold), with a recorded note that the reviews and the final branch review check (see **Lock override**).
+
+- **Lock override**: a later slice's change to a test locked by an earlier slice, allowed only when the two slices' acceptance criteria truly conflict. The builder makes the smallest change, records `<path>|<owning slice>|<why>` in `slices/<slice>.overrides` and the slice report, and the slice reviewer, the acceptance verifier and the final branch review each check it. Merged overrides are listed in `lock-overrides.txt`, `decisions.md` and the PR description. `LOCK_OVERRIDES=false` turns them off.
 
 - **Stop hook**: `stop-gate.sh` in the plugin's `hooks/` folder (or `.cursor/hooks/` after a copy install), run by Cursor or Claude Code after each agent turn. It runs build + tests and sends the agent back to work until they pass, up to 5 runs.
 
@@ -296,7 +298,7 @@ Every agent loop has a hard limit; hitting it means escalate, not try harder.
 
 The numbers live in `.workflow/config.env` as MAX_STOP_RUNS=5, MAX_REVIEW_ROUNDS=3 and MAX_PR_FIX_ROUNDS=2. The hook enforces MAX_STOP_RUNS itself; Cursor's loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.
 
-**Never keep going past a limit. Never edit or loosen a locked test.** A limit hit is information: the plan, the design or the spec is wrong somewhere, and more attempts will hide that.
+**Never keep going past a limit. Never edit or loosen a locked test** (the one exception is a recorded lock override of an earlier slice's test on a hard conflict). A limit hit is information: the plan, the design or the spec is wrong somewhere, and more attempts will hide that.
 
 ## 9. Escalation
 
@@ -474,7 +476,7 @@ Most problems come from setup, a skipped gate, or a context that has grown too l
 
 **The stop hook doesn't fire.** Check the plugin is installed and enabled (or, after a copy install, that `.cursor/hooks.json` points both `stop` and `subagentStop` at `.cursor/hooks/stop-gate.sh`); in nested mode the hook gates only the slice-builder subagent's runs, so check `BUILD_MODE` in `.workflow/config.env`; if a plugin install's hook never fires, use the copy install for now; check the script is executable (`chmod +x`); check the workspace is trusted and Cursor is 2.4 or later; on Windows, check Git Bash or WSL is installed. Run BUILD_CMD and TEST_CMD by hand to confirm they work.
 
-**The agent edited a locked test.** Stop. Revert the test to LOCK_SHA (the files are listed in `locked-tests.txt`). If the test really is wrong, that is a plan issue: run `/wf-escalate`, record it in `decisions.md`, and re-lock in the next pass.
+**The agent edited a locked test.** If it is an earlier slice's test and the change is recorded in `slices/<slice>.overrides` with a reason, it is a lock override: the reviews and the branch review judge it, and you see it in the PR description. Otherwise stop. Revert the test to LOCK_SHA (the files are listed in `locked-tests.txt`). If the test really is wrong, that is a plan issue: run `/wf-escalate`, record it in `decisions.md`, and re-lock in the next pass.
 
 **Review keeps looping.** The limits stop it (3 rounds per slice, 2 at PR). If you reach them often, the slices are too big or the acceptance criteria are vague: replan with smaller slices and sharper criteria.
 
@@ -517,7 +519,7 @@ One page: commands per track, who acts at each gate, and the limits.
 
 - **Branch review**: lenses → verify → rank. NIT: fix. IMPORTANT: fix (2 rounds). BLOCKER: escalate.
 
-- **Always**: never loosen a locked test; never go past a limit; the agent never merges.
+- **Always**: never loosen a locked test (an earlier slice's may be overridden only on a hard conflict, with a note); never go past a limit; the agent never merges.
 
 - **Files**: `.workflow/<YYYY-MM-DD>-<slug>/` — `spec.md` or `bug-report.md`, `questions.md`, `research.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `locked-tests.txt`. Pointer: `.workflow/active.env`.
 

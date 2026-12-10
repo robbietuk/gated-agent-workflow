@@ -445,6 +445,51 @@ OUT="$(run_hook completed 0)"
 expect_followup "locked-tests.txt '<SLICE>|<path>' lines are checked" "$OUT" "git checkout $LOCK -- tests/test_dose.py"
 git checkout -q "$LOCK" -- tests/test_dose.py
 
+# ---- Lock overrides (v2.1): an earlier slice's locked test may change only with a recorded override ----
+set_mode nested
+write_active build "$LOCK"
+SD=.workflow/2026-01-01-demo/slices
+WT="$TMP_BASE/wt ovr"
+git worktree add -q -b wf/demo/S2o "$WT" "$LOCK" >/dev/null 2>&1
+mkdir -p "$SD"
+printf 'WORKTREE=%s\nBRANCH=wf/demo/S2o\nBASE_SHA=%s\nLOCK_SHA=%s\n' "$WT" "$LOCK" "$LOCK" > "$SD/S2.env"
+echo "S1|tests/test_dose.py" > .workflow/2026-01-01-demo/locked-tests.txt
+echo "pass" > "$WT/src/state"
+rm -f .workflow/2026-01-01-demo/.stop-runs-S2 "$SD/S2.overrides" "$SD/S2.locked"
+printf 'x\n' >> "$WT/tests/test_dose.py"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "override: earlier slice's test edited, nothing recorded -> restore, override explained" "$OUT" \
+  "checkout $LOCK -- tests/test_dose.py" "S2.overrides" "override it instead"
+echo "tests/test_dose.py|S1|" > "$SD/S2.overrides"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "override: a line with no reason does not count" "$OUT" "checkout $LOCK -- tests/test_dose.py"
+echo "tests/test_dose.py|S1|S2 raises the dose cap to 12 (REQ-7); S1 asserted 10" > "$SD/S2.overrides"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_silent "override: recorded with owner and reason -> allowed (tests green)" "$OUT"
+echo "fail" > "$WT/src/state"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "override: allowed, but build + tests still gate" "$OUT" "Fix the code, not the tests."
+echo "pass" > "$WT/src/state"
+echo "LOCK_OVERRIDES=false" >> .workflow/config.env
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "override: LOCK_OVERRIDES=false -> recorded override ignored" "$OUT" "checkout $LOCK -- tests/test_dose.py"
+case "$(printf '%s' "$OUT" | valid_json 2>/dev/null)" in *"override it instead"*) bad "override: LOCK_OVERRIDES=false does not offer an override" ;; *) ok "override: LOCK_OVERRIDES=false does not offer an override" ;; esac
+grep -v '^LOCK_OVERRIDES=' .workflow/config.env > .workflow/config.env.tmp && mv .workflow/config.env.tmp .workflow/config.env
+echo "tests/test_dose.py" > "$SD/S2.locked"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "override: a slice's own locked test can never be overridden (slices/<S>.locked)" "$OUT" "checkout $LOCK -- tests/test_dose.py"
+rm -f "$SD/S2.locked"
+echo "S2|tests/test_dose.py" > .workflow/2026-01-01-demo/locked-tests.txt
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "override: own test listed as '<S>|path' in locked-tests.txt cannot be overridden" "$OUT" "checkout $LOCK -- tests/test_dose.py"
+echo "S1|tests/test_dose.py" > .workflow/2026-01-01-demo/locked-tests.txt
+echo "tests/test_dose.py|S2|naming myself as owner" > "$SD/S2.overrides"
+OUT="$(run_untyped '[slice-builder S2] Build slice S2')"
+expect_followup "override: a line naming this slice as owner does not count" "$OUT" "checkout $LOCK -- tests/test_dose.py"
+git worktree remove --force "$WT" >/dev/null 2>&1
+rm -rf "$SD" .workflow/2026-01-01-demo/.stop-runs-S2
+set_mode ""
+
 echo
 echo "stop-gate tests: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

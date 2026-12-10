@@ -59,6 +59,8 @@ Rules:
 - If the locked tests themselves are reverted or set aside, remove the slice's `<SLICE>|...` lines from
   `locked-tests.txt` (an unmerged slice has none yet: its tests are in `slices/<SLICE>.locked`) and clear
   `LOCK_SHA` in active.env. Otherwise keep them: they still define done.
+- If a reverted slice had lock overrides (its lines in `lock-overrides.txt`, third field), remove those
+  lines too: the revert puts the earlier slice's tests back as they were locked.
 
 ## 4. Log the decision
 Append to `$WORK_DIR/decisions.md`, using the template's fields:
@@ -86,7 +88,8 @@ reason is recorded in `decisions.md`.
 
 ## Never
 - Keep coding "just to try one thing" after escalating.
-- Edit a locked test to make a problem go away.
+- Edit a locked test to make a problem go away. (A lock override is a builder's recorded fix for a hard
+  conflict between slices, never an escalation's.)
 - Run destructive git without the user's explicit confirmation of that command.
 - Push, merge or delete branches (rename a slice branch to `wf-backup/...` instead).
 

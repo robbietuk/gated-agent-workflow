@@ -17,6 +17,7 @@ Binding constraints from design.md / spec.md (verbatim; exact values):
 WORKTREE=<absolute path; run every git command there>
 BASE_SHA=<Base SHA>   HEAD=working tree   LOCK_SHA=<LOCK_SHA>
 Locked tests: <paths from locked-tests.txt and slices/<SLICE>.locked>
+Lock overrides: <lines of slices/<SLICE>.overrides, or "none">
 Implementer summary: <one paragraph; what changed, any doubts>
 Latest test run: <command> -> <counts>; full log at <WORK_DIR>/last-run-<SLICE>.log
 CI checks run: <check -> result, each>; CI checks list: .workflow/ci-checks.md

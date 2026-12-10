@@ -244,8 +244,20 @@ touched and a risk flag.</p></li>
 <li><p><strong>Locked tests</strong>: tests written from a slice's
 acceptance criteria, confirmed to FAIL, then committed as
 test(&lt;slice&gt;): lock failing tests. The commit is LOCK_SHA; the
-files are listed in <code>locked-tests.txt</code>. Nobody edits or
-loosens them.</p></li>
+files are listed in <code>locked-tests.txt</code>. Nobody loosens them.
+A slice's own locked tests never change; a later slice may override an
+earlier slice's locked test only on a hard conflict (both cannot hold),
+with a recorded note that the reviews and the final branch review check
+(see <strong>Lock override</strong>).</p></li>
+<li><p><strong>Lock override</strong>: a later slice's change to a test
+locked by an earlier slice, allowed only when the two slices' acceptance
+criteria truly conflict. The builder makes the smallest change, records
+<code>&lt;path&gt;|&lt;owning slice&gt;|&lt;why&gt;</code> in
+<code>slices/&lt;slice&gt;.overrides</code> and the slice report, and
+the slice reviewer, the acceptance verifier and the final branch review
+each check it. Merged overrides are listed in
+<code>lock-overrides.txt</code>, <code>decisions.md</code> and the PR
+description. <code>LOCK_OVERRIDES=false</code> turns them off.</p></li>
 <li><p><strong>Stop hook</strong>: <code>stop-gate.sh</code> in the
 plugin's <code>hooks/</code> folder (or <code>.cursor/hooks/</code>
 after a copy install), run by Cursor or Claude Code after each agent
@@ -657,8 +669,10 @@ MAX_STOP_RUNS=5, MAX_REVIEW_ROUNDS=3 and MAX_PR_FIX_ROUNDS=2. The hook
 enforces MAX_STOP_RUNS itself; Cursor's loop_limit (20) is only a
 backstop, so keep MAX_STOP_RUNS below 20.</p>
 <p><strong>Never keep going past a limit. Never edit or loosen a locked
-test.</strong> A limit hit is information: the plan, the design or the
-spec is wrong somewhere, and more attempts will hide that.</p>
+test</strong> (the one exception is a recorded lock override of an
+earlier slice's test on a hard conflict). A limit hit is information:
+the plan, the design or the spec is wrong somewhere, and more attempts
+will hide that.</p>
 <h2 id="9-escalation">9. Escalation</h2>
 <p>Escalation is the planned exit from a loop that is not converging:
 revert, record what you learned, and go back to design or planning.</p>
@@ -1082,11 +1096,14 @@ plugin install's hook never fires, use the copy install for now; check
 the script is executable (<code>chmod +x</code>); check the workspace is
 trusted and Cursor is 2.4 or later; on Windows, check Git Bash or WSL is
 installed. Run BUILD_CMD and TEST_CMD by hand to confirm they work.</p>
-<p><strong>The agent edited a locked test.</strong> Stop. Revert the
-test to LOCK_SHA (the files are listed in
-<code>locked-tests.txt</code>). If the test really is wrong, that is a
-plan issue: run <code>/wf-escalate</code>, record it in
-<code>decisions.md</code>, and re-lock in the next pass.</p>
+<p><strong>The agent edited a locked test.</strong> If it is an earlier
+slice's test and the change is recorded in
+<code>slices/&lt;slice&gt;.overrides</code> with a reason, it is a lock
+override: the reviews and the branch review judge it, and you see it in
+the PR description. Otherwise stop. Revert the test to LOCK_SHA (the
+files are listed in <code>locked-tests.txt</code>). If the test really
+is wrong, that is a plan issue: run <code>/wf-escalate</code>, record it
+in <code>decisions.md</code>, and re-lock in the next pass.</p>
 <p><strong>Review keeps looping.</strong> The limits stop it (3 rounds
 per slice, 2 at PR). If you reach them often, the slices are too big or
 the acceptance criteria are vague: replan with smaller slices and
@@ -1211,8 +1228,9 @@ lenses + verifier · L split by lens and files, up to 12. High risk moves
 up a tier.</p></li>
 <li><p><strong>Branch review</strong>: lenses → verify → rank. NIT: fix.
 IMPORTANT: fix (2 rounds). BLOCKER: escalate.</p></li>
-<li><p><strong>Always</strong>: never loosen a locked test; never go
-past a limit; the agent never merges.</p></li>
+<li><p><strong>Always</strong>: never loosen a locked test (an earlier
+slice's may be overridden only on a hard conflict, with a note); never
+go past a limit; the agent never merges.</p></li>
 <li><p><strong>Files</strong>:
 <code>.workflow/&lt;YYYY-MM-DD&gt;-&lt;slug&gt;/</code> —
 <code>spec.md</code> or <code>bug-report.md</code>,

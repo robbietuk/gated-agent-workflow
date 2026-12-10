@@ -21,14 +21,15 @@ through the lenses that matter for device software, before a human reads it.
 
 ## Preconditions
 - Read `.workflow/active.env`, `.workflow/config.env`, `outline.md` (every slice `done`), `design.md` (or
-  `spec.md` / `bug-report.md`), `decisions.md`, `locked-tests.txt`. Set `PHASE=pr`. Name this chat for this stage (rule: **Chat titles**).
+  `spec.md` / `bug-report.md`), `decisions.md`, `locked-tests.txt`, `lock-overrides.txt` (if any). Set `PHASE=pr`. Name this chat for this stage (rule: **Chat titles**).
 - Any slice not `done`: stop, "Run `/wf-build`."
 - Base branch: from the user or the branch's upstream; if unsure, ask once.
   `MERGE_BASE=$(git merge-base <base> HEAD)`.
 - **Fresh evidence:** run `BUILD_CMD` and `TEST_CMD` now (the stop hook is silent in this phase) and check
   no locked test changed: for each slice, `git diff --name-only <its Lock SHA> -- <its files>` is empty
   (`locked-tests.txt` lines are `<SLICE>|<path>`; Lock SHAs are in the outline; a bare `<path>` line from an
-  older kit uses `LOCK_SHA` in active.env). Red? Stop: report it, and `/wf-escalate`
+  older kit uses `LOCK_SHA` in active.env). A path in `lock-overrides.txt` is checked against its latest
+  `OVERRIDE_SHA` instead. Red? Stop: report it, and `/wf-escalate`
   if it is not a trivial fix.
 - **CI checks:** refresh `.workflow/ci-checks.md` if the CI files changed (see `.workflow/kit/ci-procedure.md`), then
   run `CI_CMD` if set, otherwise every check marked "runs locally", on the whole branch. Failures become
@@ -38,7 +39,8 @@ through the lenses that matter for device software, before a human reads it.
 ## a. PR description
 Fill `$WORK_DIR/pr-description.md` from `.workflow/kit/templates/pr-description.md`: summary, req/hazard IDs
 -> slice -> tests table, changes, test evidence (command, counts, commit, date), decisions summarised from
-`decisions.md`, known risks and follow-ups, reviewer guide. Facts only; every claim backed by the run above.
+`decisions.md`, lock overrides (every line of `lock-overrides.txt`: file, owning slice, overriding slice,
+commit, why), known risks and follow-ups, reviewer guide. Facts only; every claim backed by the run above.
 
 ## b. Branch code review
 Read `references/branch-review.md` for the dispatch prompts and ranking rules.
@@ -52,6 +54,13 @@ Read `references/branch-review.md` for the dispatch prompts and ranking rules.
    artifact paths, the req/hazard IDs, parked Minor notes from outline.md, the CI check results and the path
    `.workflow/ci-checks.md`. A dedicated
    `safety-hazard` reviewer always runs when hazard IDs are in scope.
+   **Lock overrides:** when `lock-overrides.txt` has lines, the `traceability-tests` lens (a dedicated
+   reviewer for it at tier S and up) also gets that file and the override commits, and assesses every
+   override across the whole branch: the conflict was real; the change is the smallest that resolves it;
+   the owning slice's acceptance criteria and req/hazard IDs are still covered by a test that would fail
+   without them (or were changed only as the design or `decisions.md` records); and the full suite passes
+   on the merged branch, so both slices' behaviour works together. An unjustified override, or one that
+   leaves a requirement or hazard ID uncovered, is a BLOCKER.
 2. Invoke the **`finding-verifier`** subagent with all lens findings verbatim when the tier calls for it
    (S with more than 3 findings, M, L). Keep only its KEPT list. At tier XS, check each finding yourself.
 3. Act on the ranked findings:
@@ -61,7 +70,8 @@ Read `references/branch-review.md` for the dispatch prompts and ranking rules.
      `pr-description.md` ("PR fix rounds: n/2"). Still open after `MAX_PR_FIX_ROUNDS` (2): `/wf-escalate`
      (reason "PR-fix cap").
    - **BLOCKER:** do not fix in the PR loop. `/wf-escalate` (reason "branch review BLOCKER").
-   - Any fix that would touch a locked test, or change the design or outline, is a BLOCKER.
+   - Any fix that would touch a locked test, or change the design or outline, is a BLOCKER. (Lock overrides
+     happen only in slice builds, never in the PR loop.)
 4. Commit review fixes locally as separate commits: `fix(review): <what> [<req IDs>]`. Update the
    "Branch review" section of the PR description with what was fixed and what is open.
 

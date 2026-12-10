@@ -18,7 +18,7 @@ Other reviewers may cover the other lenses or file groups, so go deep on yours a
   integration, briefly; used for small diffs). With several lenses, report a section per lens.
 - `FILES` (optional): the file group to review. Without it, review every changed file.
 - `MERGE_BASE` and `HEAD`.
-- Paths to `design.md` (or `spec.md` / `bug-report.md`), `outline.md`, `decisions.md`, `locked-tests.txt`.
+- Paths to `design.md` (or `spec.md` / `bug-report.md`), `outline.md`, `decisions.md`, `locked-tests.txt`, `lock-overrides.txt` (if any).
 - `.workflow/ci-checks.md` and the CI check results from this run.
 
 ## Method
@@ -45,7 +45,9 @@ Other reviewers may cover the other lenses or file groups, so go deep on yours a
   single group's reviewer could see.
 - **traceability-tests:** new tests are actually run by CI; CI config changes do not weaken checks
   (skips, `|| true`, `continue-on-error`, lowered coverage); every req/hazard ID in the outline has code and a test that would fail without it;
-  locked tests unchanged since their lock commits; tests assert behaviour not mocks; commit messages carry IDs.
+  locked tests unchanged since their lock commits, apart from the overrides in `lock-overrides.txt`, each
+  of which you assess: real conflict, minimal change, the owning slice's criteria and IDs still covered,
+  whole suite green on the branch (an unjustified override is a BLOCKER); tests assert behaviour not mocks; commit messages carry IDs.
 
 ## Spec silence
 The spec does not list every input. Behaviour a reasonable user, service engineer or regulator would expect
