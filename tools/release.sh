@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# release.sh - set the kit's version everywhere it is recorded, then run the checks.
+# release.sh - set the kit's version everywhere it is recorded.
 #
 # Installed copies only update when this number changes: Claude Code keeps its cached copy until
 # the version in plugin.json changes, and /wf-start offers to refresh a repo's .workflow/kit/ when
-# kit/VERSION changes. So bump it on every release.
+# kit/VERSION changes. So bump it on every release. The checks run in GitHub Actions on the PR.
 #
 # Usage: make release VERSION=1.2.0     (or: bash tools/release.sh 1.2.0)
 set -euo pipefail
@@ -37,6 +37,4 @@ EOF
 printf '%s\n' "$NEW" > plugin/skills/wf-start/kit/VERSION
 
 echo "Version $OLD -> $NEW in both plugin.json files, .cursor-plugin/marketplace.json and kit/VERSION."
-bash tools/ci.sh
-echo
-echo "Next: commit (chore(release): v$NEW), open a PR, merge, then tag v$NEW on main."
+echo "Next: commit (chore(release): v$NEW), open a PR (GitHub Actions runs the checks), merge, then tag v$NEW on main."

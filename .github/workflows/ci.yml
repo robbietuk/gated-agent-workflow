@@ -1,15 +1,250 @@
 name: ci
+
+# Checks for this repo. Each step is one check, named for what it proves; a red step is the failing check.
 on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  ci:
+  hooks:
+    name: Hooks and skills
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: make ci
+
+      - name: Stop hook self-test
+        run: bash plugin/hooks/test-stop-gate.sh
+
+      - name: Capture session-start output
+        if: ${{ !cancelled() }}
+        run: echo '{}' | CLAUDE_PROJECT_DIR="$RUNNER_TEMP" bash plugin/hooks/session-start.sh > "$RUNNER_TEMP/session-start.txt"
+
+      - name: session-start maps skill names
+        if: ${{ !cancelled() }}
+        run: grep -qF '/gated-agent-workflow:wf-' "$RUNNER_TEMP/session-start.txt"
+
+      - name: session-start includes the rules
+        if: ${{ !cancelled() }}
+        run: grep -qF '# Agentic workflow guardrails' "$RUNNER_TEMP/session-start.txt"
+
+      - name: session-start strips the rule frontmatter
+        if: ${{ !cancelled() }}
         run: |
-          git config --global user.email "ci@example.invalid"
-          git config --global user.name "ci"
-          make ci
+          if grep -qF 'alwaysApply' "$RUNNER_TEMP/session-start.txt"; then
+            echo "::error::rule frontmatter (alwaysApply) leaked into the session-start output"; exit 1
+          fi
+
+      - name: session-start maps chat naming to /rename
+        if: ${{ !cancelled() }}
+        run: grep -qF '/rename <title>' "$RUNNER_TEMP/session-start.txt"
+
+      - name: session-start tells Claude Code to build inline
+        if: ${{ !cancelled() }}
+        run: grep -qF 'BUILD_MODE=nested is not available' "$RUNNER_TEMP/session-start.txt"
+
+      - name: Every skill names its chat
+        if: ${{ !cancelled() }}
+        run: |
+          missing=""
+          for f in plugin/skills/*/SKILL.md; do grep -q 'Chat titles' "$f" || missing="$missing $f"; done
+          [ -z "$missing" ] || { echo "::error::no 'Chat titles' in:$missing"; exit 1; }
+
+      - name: New-chat hand-offs propose a title
+        if: ${{ !cancelled() }}
+        run: |
+          untitled="$(grep -n 'start a new chat' plugin/skills/*/SKILL.md plugin/rules/agentic-workflow.mdc | grep -v '·' || true)"
+          [ -z "$untitled" ] || { echo "::error::hand-offs without a proposed title"; echo "$untitled"; exit 1; }
+
+      - name: Rule defines chat titles
+        if: ${{ !cancelled() }}
+        run: grep -q '^- \*\*Chat titles\.\*\*' plugin/rules/agentic-workflow.mdc
+
+      - name: Build agents exist with matching names
+        if: ${{ !cancelled() }}
+        run: |
+          for a in slice-orchestrator pr-orchestrator slice-builder acceptance-verifier; do
+            grep -q "^name: $a\$" "plugin/agents/$a.md" || { echo "::error::agent $a missing or misnamed"; exit 1; }
+          done
+
+      - name: Cursor hooks register stop-gate for subagentStop
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c 'import json; h=json.load(open("plugin/hooks/cursor-hooks.json"))["hooks"]; assert "stop-gate.sh" in h["subagentStop"][0]["command"]'
+
+      - name: Kit config, templates and wf-build references are present
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN PARALLEL_SLICES MAX_PARALLEL_SLICES MAX_CONCURRENT_AGENTS PARALLEL_SHARED_FILES WORKTREE_DIR WORKTREE_SETUP_CMD; do
+            grep -q "^$k=" plugin/skills/wf-start/kit/config.env || { echo "::error::kit config.env has no $k"; rc=1; }
+          done
+          for t in slice-report build-report; do
+            [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || { echo "::error::kit template $t.md missing"; rc=1; }
+          done
+          for r in build-slice slice-loop scheduler pr-stage; do
+            [ -f "plugin/skills/wf-build/references/$r.md" ] || { echo "::error::wf-build reference $r.md missing"; rc=1; }
+          done
+          exit $rc
+
+  installer:
+    name: Copy installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installer runs on a fresh repo
+        run: |
+          R="$RUNNER_TEMP/fresh repo"; mkdir -p "$R" && git -C "$R" init -q
+          bash tools/install-into-repo.sh "$R"
+
+      - name: Installer creates the expected files
+        run: |
+          R="$RUNNER_TEMP/fresh repo"; rc=0
+          for f in .cursor/hooks.json .cursor/hooks/stop-gate.sh .cursor/rules/agentic-workflow.mdc .cursor/agents/researcher.md \
+                   .cursor/skills/wf-start/SKILL.md .cursor/skills/wf-start/kit/VERSION .workflow/config.env \
+                   .workflow/kit/VERSION .workflow/kit/scaling.md .workflow/kit/ci-procedure.md .workflow/kit/templates/spec.md; do
+            [ -e "$R/$f" ] || { echo "::error::installer did not create $f"; rc=1; }
+          done
+          exit $rc
+
+      - name: Installer hooks.json is valid and registers stop and subagentStop
+        run: |
+          python3 -c 'import json,sys; h=json.load(open(sys.argv[1]))["hooks"]; assert h["subagentStop"] and h["stop"]' "$RUNNER_TEMP/fresh repo/.cursor/hooks.json"
+
+      - name: Re-running keeps .workflow/config.env
+        run: |
+          R="$RUNNER_TEMP/fresh repo"
+          echo 'TEST_CMD="my tests"' >> "$R/.workflow/config.env"
+          bash tools/install-into-repo.sh "$R" > /dev/null
+          grep -q 'TEST_CMD="my tests"' "$R/.workflow/config.env"
+
+      - name: Upgrade from the older .cursor/ layout
+        if: ${{ !cancelled() }}
+        run: |
+          U="$RUNNER_TEMP/old repo"; mkdir -p "$U/.cursor" "$U/.workflow/templates" && git -C "$U" init -q
+          printf 'BUILD_CMD="make"\nTEST_CMD="make test"\nMAX_STOP_RUNS=3\n' > "$U/.cursor/workflow.env"
+          out="$(bash tools/install-into-repo.sh "$U" 2>&1)"
+          rc=0
+          grep -q '^TEST_CMD="make test"' "$U/.workflow/config.env" && grep -q '^MAX_STOP_RUNS=3' "$U/.workflow/config.env" \
+            || { echo "::error::upgrade lost settings from .cursor/workflow.env"; rc=1; }
+          grep -q '^MAX_REVIEW_ROUNDS=' "$U/.workflow/config.env" || { echo "::error::upgrade did not add missing settings"; rc=1; }
+          case "$out" in *".cursor/workflow.env"*".workflow/templates"*) ;; *) echo "::error::upgrade did not list old files to delete"; rc=1 ;; esac
+          [ $rc -eq 0 ] || echo "$out"
+          exit $rc
+
+  wf-update:
+    name: /wf-update (offline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build a newer release (v9.9.0) as a local repo and a .zip
+        run: |
+          HOME_DIR="$RUNNER_TEMP/home"; echo "HOME_DIR=$HOME_DIR" >> "$GITHUB_ENV"
+          git config --global user.email ci@example.invalid
+          git config --global user.name ci
+          NEWER="$RUNNER_TEMP/newer"; mkdir -p "$NEWER" && cp -R plugin tools "$NEWER/"
+          echo 9.9.0 > "$NEWER/plugin/skills/wf-start/kit/VERSION"
+          ( cd "$NEWER" && git init -q && git add -A && git commit -qm r && git tag v9.9.0 )
+          ( cd "$NEWER" && git archive --prefix=gated-agent-workflow-9.9.0/ -o "$RUNNER_TEMP/kit.zip" HEAD )
+          LOCAL="$HOME_DIR/.cursor/plugins/local/gated-agent-workflow"; mkdir -p "$(dirname "$LOCAL")" && cp -R plugin "$LOCAL"
+
+      - name: wf-update check finds a newer tag
+        run: |
+          out="$(HOME="$HOME_DIR" bash "$HOME_DIR/.cursor/plugins/local/gated-agent-workflow/skills/wf-update/scripts/wf-update.sh" check --source "file://$RUNNER_TEMP/newer" 2>&1)"
+          case "$out" in *"LAYOUT=cursor-local"*"LATEST=9.9.0"*"STATUS=update-available"*"changed  skills/wf-start/kit/VERSION"*) ;;
+            *) echo "$out"; exit 1 ;; esac
+
+      - name: wf-update apply replaces a local plugin and keeps a backup
+        run: |
+          LOCAL="$HOME_DIR/.cursor/plugins/local/gated-agent-workflow"
+          HOME="$HOME_DIR" bash "$LOCAL/skills/wf-update/scripts/wf-update.sh" apply --source "file://$RUNNER_TEMP/newer"
+          [ "$(cat "$LOCAL/skills/wf-start/kit/VERSION")" = 9.9.0 ]
+          ls "$HOME_DIR/.cache/gated-agent-workflow/backups/"*/skills/wf-update/SKILL.md
+
+      - name: wf-update apply does nothing when up to date
+        run: |
+          out="$(HOME="$HOME_DIR" bash "$HOME_DIR/.cursor/plugins/local/gated-agent-workflow/skills/wf-update/scripts/wf-update.sh" apply --source "file://$RUNNER_TEMP/newer" 2>&1)"
+          case "$out" in *"STATUS=up-to-date"*"Nothing installed"*) ;; *) echo "$out"; exit 1 ;; esac
+
+      - name: wf-update apply --from a .zip updates a copy install
+        if: ${{ !cancelled() }}
+        run: |
+          C="$RUNNER_TEMP/copy repo"; mkdir -p "$C" && git -C "$C" init -q && bash tools/install-into-repo.sh "$C" > /dev/null
+          echo 'TEST_CMD="kept"' >> "$C/.workflow/config.env"
+          HOME="$HOME_DIR" bash "$C/.cursor/skills/wf-update/scripts/wf-update.sh" apply --from "$RUNNER_TEMP/kit.zip"
+          [ "$(cat "$C/.cursor/skills/wf-start/kit/VERSION")" = 9.9.0 ]
+          [ "$(cat "$C/.workflow/kit/VERSION")" = 9.9.0 ]
+          grep -q 'TEST_CMD="kept"' "$C/.workflow/config.env"
+
+      - name: wf-update refuses a source checkout
+        if: ${{ !cancelled() }}
+        run: |
+          if out="$(bash plugin/skills/wf-update/scripts/wf-update.sh check --from "$RUNNER_TEMP/kit.zip" 2>&1)"; then
+            echo "::error::wf-update accepted a source checkout"; echo "$out"; exit 1
+          fi
+          case "$out" in *"ERROR=managed"*"git -C"*) ;; *) echo "$out"; exit 1 ;; esac
+
+      - name: wf-update explains a failed download
+        if: ${{ !cancelled() }}
+        run: |
+          if out="$(HOME="$HOME_DIR" bash "$HOME_DIR/.cursor/plugins/local/gated-agent-workflow/skills/wf-update/scripts/wf-update.sh" check --source "file://$RUNNER_TEMP/nowhere" 2>&1)"; then
+            echo "::error::wf-update did not fail on a missing source"; echo "$out"; exit 1
+          fi
+          case "$out" in *"ERROR=fetch"*"--from"*) ;; *) echo "$out"; exit 1 ;; esac
+
+  manifests:
+    name: Manifests and plugin validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Manifests are valid JSON
+        run: |
+          for f in plugin/.cursor-plugin/plugin.json plugin/.claude-plugin/plugin.json .cursor-plugin/marketplace.json \
+                   .claude-plugin/marketplace.json plugin/hooks/hooks.json plugin/hooks/cursor-hooks.json; do
+            python3 -m json.tool "$f" > /dev/null || { echo "::error file=$f::not valid JSON"; exit 1; }
+          done
+
+      - name: Version strings match kit/VERSION
+        if: ${{ !cancelled() }}
+        run: |
+          python3 - <<'EOF'
+          import json
+          v = open('plugin/skills/wf-start/kit/VERSION').read().strip()
+          found = {
+              'plugin/.cursor-plugin/plugin.json': json.load(open('plugin/.cursor-plugin/plugin.json'))['version'],
+              'plugin/.claude-plugin/plugin.json': json.load(open('plugin/.claude-plugin/plugin.json'))['version'],
+              '.cursor-plugin/marketplace.json': json.load(open('.cursor-plugin/marketplace.json')).get('metadata', {}).get('version', ''),
+          }
+          bad = {k: x for k, x in found.items() if x != v}
+          for k, x in bad.items():
+              print(f"::error file={k}::version {x!r} does not match kit/VERSION {v!r}")
+          raise SystemExit(1 if bad else 0)
+          EOF
+
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 22
+
+      - name: Install Claude Code
+        if: ${{ !cancelled() }}
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: claude plugin validate ./plugin
+        if: ${{ !cancelled() }}
+        run: claude plugin validate ./plugin
+
+      - name: claude plugin validate (marketplace)
+        if: ${{ !cancelled() }}
+        run: claude plugin validate .

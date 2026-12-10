@@ -23,8 +23,8 @@ fixes. Built for regulated (medical-device) software, where traceability and hum
 ### Releasing
 Installed copies only update when the version changes: Claude Code keeps its cached copy until the
 version in `plugin.json` changes, and `/wf-start` refreshes a repo's `.workflow/kit/` when `kit/VERSION`
-changes. `make release VERSION=1.2.0` sets the version in all four places and runs `make ci`; then commit,
-open a PR, merge and tag `v1.2.0`.
+changes. `make release VERSION=1.2.0` sets the version in all four places; then commit, open a PR (GitHub Actions
+runs the checks), merge and tag `v1.2.0`.
 
 **Getting updates:** Cursor team marketplaces re-index on push when Auto Refresh is on, and Cursor picks
 the update up on the next window focus. Claude Code users turn on auto-update for this marketplace in
@@ -32,9 +32,12 @@ the update up on the next window focus. Claude Code users turn on auto-update fo
 and copy installs update with `/wf-update` (see [Updating](#updating)).
 
 ### Checks
-`make ci` runs the stop-hook self-test, the session-start and installer checks (including the upgrade from
-the older `.cursor/` layout), the manifest and version checks and, if Claude Code is installed,
-`claude plugin validate`. GitHub Actions runs it on every pull request.
+The checks live in GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) and run on every
+pull request and push to `main`, or by hand from the Actions tab. Four jobs run in parallel: hooks and skills
+(stop-hook self-test, session-start output, skill and agent structure), the copy installer (fresh install,
+re-run, upgrade from the older `.cursor/` layout), `/wf-update` offline (local tag and `.zip`), and manifests
+(valid JSON, matching versions, `claude plugin validate`). Each check is its own step, so a red step names
+what broke.
 
 ### Editing the docs
 The docs site is plain HTML in [`docs/`](docs). The guide's source is [`docs/guide.md`](docs/guide.md); the slides'
