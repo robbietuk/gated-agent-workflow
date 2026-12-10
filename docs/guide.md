@@ -121,13 +121,13 @@ Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when 
 
 5.  **Build: `/wf-build`** (all slices, in three tiers)
 
-    - Your chat (tier 0) launches one **build-orchestrator** subagent (tier 1) and waits. For each slice the orchestrator launches (tier 2): a **slice-builder** that (a) locks failing tests and commits test(\<slice\>): lock failing tests and (b) implements while the `subagentStop` hook runs build + tests after each run; then fresh **slice-reviewer**(s); then the **acceptance-verifier**. On APPROVE the orchestrator commits the slice and moves on. After the last slice it runs the branch review of `/wf-pr`.
+    - Your chat (tier 0) is the scheduler. It runs the slices in the waves you approved in the outline: slices in one wave do not depend on each other and share no files, so they run in parallel. Each slice gets its own branch (`wf/<work-item>/<slice>`) and git worktree, and its own **slice-orchestrator** subagent (tier 1), which launches (tier 2) a **slice-builder** that (a) locks failing tests and commits test(\<slice\>): lock failing tests and (b) implements while the `subagentStop` hook runs build + tests in that worktree after each run; then fresh **slice-reviewer**(s); then the **acceptance-verifier**. On APPROVE the slice is committed on its branch. At the end of the wave your chat merges the approved branches into your development branch in outline order (`--no-ff`), each only after build + tests pass on the merged code. After the last wave a **pr-orchestrator** runs the branch review of `/wf-pr`.
 
     - You: nothing, unless something escalates. Then your chat shows what happened and runs `/wf-escalate` with you. At the end you read `build-report.md`.
 
-    - Files: `locked-tests.txt`; `slice-<id>-report.md` per slice; `build-report.md`; commits on the branch; `active.env` tracks SLICE and LOCK_SHA.
+    - Files: `locked-tests.txt`; `slices/<id>.env` and `slice-<id>-report.md` per slice; `build-report.md`; one branch and one merge commit per slice; `active.env` tracks `DEV_BRANCH`, `WAVE`, `SLICE` and `LOCK_SHA`.
 
-    - Cursor allows subagents two levels deep (main → orchestrator → workers) in the IDE and CLI. Cursor cloud agents allow one level: set `BUILD_MODE=inline` and your chat becomes the orchestrator, launching the same workers. In Claude Code, whose subagents cannot launch subagents, the chat builds each slice itself and the Stop hook gates its turns.
+    - Cursor allows subagents two levels deep (main → orchestrator → workers) in the IDE and CLI, so your chat schedules and each slice orchestrator sits one level below it. Cursor cloud agents allow one level: set `BUILD_MODE=inline` and your chat runs one slice at a time, still on its own branch, launching the same workers. `PARALLEL_SLICES=off` keeps one slice at a time in nested mode too (use it if your tests cannot run twice at once). In Claude Code, whose subagents cannot launch subagents, the chat builds each slice itself and the Stop hook gates its turns.
 
     - `AUTO_APPROVE`: `true` (default) lets the acceptance verifier approve every slice; `low-risk` sends slices with a high risk flag or hazard IDs to you at a show-me; `false` asks you for every slice. The verifier's check is recorded as a `Verified-by:` commit trailer; a human approval adds `Approved-by:`.
 
@@ -421,7 +421,7 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
     - **Claude Code**: `/plugin marketplace add robbietuk/gated-agent-workflow`, then `/plugin install gated-agent-workflow@gated-agent-workflow`. Skills are typed as `/gated-agent-workflow:wf-start` and so on; a session-start hook adds the guardrails and maps the names, and "new chat" means `/clear`.
     - **Copy into a repo** (no plugins): `bash tools/install-into-repo.sh /path/to/repo` puts the skills, subagents, rule and hook in the repo's `.cursor/` and sets up `.workflow/`.
 
-    The plugin contains the 8 workflow skills, `/wf-update` (which updates the kit itself), 7 subagents (the build-orchestrator and slice-builder, which write; the read-only `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer` and `finding-verifier`), the stop hook and the always-on rule.
+    The plugin contains the 8 workflow skills, `/wf-update` (which updates the kit itself), 8 subagents (the slice-orchestrator, pr-orchestrator and slice-builder, which write; the read-only `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer` and `finding-verifier`), the stop hook and the always-on rule.
 
 2.  **Run `/wf-start` in the repo.** On first use it creates `.workflow/config.env` and `.workflow/kit/` (scaling tiers, CI procedure, templates) and asks for `TEST_CMD`, `BUILD_CMD` and `CI_CMD` (for example `make ci`). Leave the MAX\_\* limits at their defaults to start. After a plugin update it offers to refresh `.workflow/kit/` and never overwrites your settings.
 
@@ -441,11 +441,12 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
 
 - [ ] Typing /wf- in Cursor chat lists the nine skills (the eight stages and `/wf-update`)
 
-- [ ] The seven subagents appear in Cursor
+- [ ] The eight subagents appear in Cursor
 
 - [ ] Pick a Small change; run `/wf-start` and see `.workflow/<YYYY-MM-DD>-<slug>/` and `.workflow/active.env` appear
 
-- [ ] During `/wf-build`, the orchestrator launches its own subagents (its build report lists them), and the hook runs build + tests after each slice-builder run (`last-run.log` updates)
+- [ ] During `/wf-build`, each slice orchestrator launches its own subagents (the build report lists them), and the hook runs build + tests in the slice's worktree after each slice-builder run (`last-run-<slice>.log` updates)
+- [ ] With two independent slices in one wave, both slice orchestrators run at once, each slice gets its own branch and worktree, and both merge back into your branch in outline order
 
 - [ ] Locked tests commit appears as test(\<slice\>): lock failing tests
 
@@ -508,7 +509,7 @@ One page: commands per track, who acts at each gate, and the limits.
 
 - **Hand-offs**: every command ends by asking to continue. Same chat through planning and, in nested mode, through `/wf-build` and the code read; in inline mode a new chat for `/wf-build` and `/wf-pr`, with a proposed title like `feature/foo · /wf-build`.
 
-- **Per slice** (run by the orchestrator's subagents): lock failing tests → implement (hook) → review scaled to the slice → acceptance verifier → commit.
+- **Per slice** (run by that slice's orchestrator, in its own branch and worktree; independent slices in parallel): lock failing tests → implement (hook) → review scaled to the slice → acceptance verifier → commit on the slice branch → merged into your branch once build + tests pass on the merged code.
 
 - **CI checks**: fast ones before each slice is approved, all local ones before the PR (`CI_CMD`, e.g. `make ci`, or found in the Makefile / `.github/workflows/`).
 

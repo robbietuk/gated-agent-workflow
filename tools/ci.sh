@@ -34,19 +34,19 @@ UNTITLED="$(grep -n 'start a new chat' plugin/skills/*/SKILL.md plugin/rules/age
 grep -q '^- \*\*Chat titles\.\*\*' plugin/rules/agentic-workflow.mdc && ok "rule defines chat titles" || bad "rule defines chat titles"
 case "$OUT" in *"/rename <title>"*) ok "session-start maps chat naming to /rename" ;; *) bad "session-start maps chat naming to /rename" ;; esac
 
-# Three-tier build: the agents exist, the hook is registered for subagentStop, the kit has the new settings.
-for a in build-orchestrator slice-builder acceptance-verifier; do
+# Three-tier build with parallel slices: the agents exist, the hook is registered for subagentStop, the kit has the new settings.
+for a in slice-orchestrator pr-orchestrator slice-builder acceptance-verifier; do
   grep -q "^name: $a\$" "plugin/agents/$a.md" 2>/dev/null || bad "agent $a exists with a matching name"
 done
 python3 -c 'import json,sys; h=json.load(open("plugin/hooks/cursor-hooks.json"))["hooks"]; assert "stop-gate.sh" in h["subagentStop"][0]["command"]' 2>/dev/null \
   && ok "cursor hooks register stop-gate for subagentStop" || bad "cursor hooks register stop-gate for subagentStop"
-for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN; do
+for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN PARALLEL_SLICES MAX_PARALLEL_SLICES MAX_CONCURRENT_AGENTS PARALLEL_SHARED_FILES WORKTREE_DIR WORKTREE_SETUP_CMD; do
   grep -q "^$k=" plugin/skills/wf-start/kit/config.env || bad "kit config.env has $k"
 done
 for t in slice-report build-report; do
   [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || bad "kit template $t.md exists"
 done
-for r in build-slice slice-loop; do
+for r in build-slice slice-loop scheduler pr-stage; do
   [ -f "plugin/skills/wf-build/references/$r.md" ] || bad "wf-build reference $r.md exists"
 done
 case "$OUT" in *"BUILD_MODE=nested is not available"*) ok "session-start tells Claude Code to build inline" ;; *) bad "session-start tells Claude Code to build inline" ;; esac

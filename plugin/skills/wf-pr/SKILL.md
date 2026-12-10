@@ -9,8 +9,8 @@ Slice reviews were scoped gates. This is the one broad look at the whole branch 
 through the lenses that matter for device software, before a human reads it.
 
 ## Who runs which step
-- **Nested `/wf-build`** (the default in Cursor): the `build-orchestrator` subagent runs Preconditions, a
-  and b after the last slice, launching the reviewers itself, and the user's chat then does step c. If
+- **Nested `/wf-build`** (the default in Cursor): the `pr-orchestrator` subagent runs Preconditions, a
+  and b after the last slice is merged, launching the reviewers itself, and the user's chat then does step c. If
   `$WORK_DIR/pr-description.md` already has a filled "Branch review" section from that run and nothing has
   been committed since, go straight to step c.
 - **Run directly** (`/wf-pr` typed by the user, or inline mode): this chat runs every step.
@@ -26,7 +26,9 @@ through the lenses that matter for device software, before a human reads it.
 - Base branch: from the user or the branch's upstream; if unsure, ask once.
   `MERGE_BASE=$(git merge-base <base> HEAD)`.
 - **Fresh evidence:** run `BUILD_CMD` and `TEST_CMD` now (the stop hook is silent in this phase) and check
-  `git diff --name-only <LOCK_SHA> -- <locked files>` is empty. Red? Stop: report it, and `/wf-escalate`
+  no locked test changed: for each slice, `git diff --name-only <its Lock SHA> -- <its files>` is empty
+  (`locked-tests.txt` lines are `<SLICE>|<path>`; Lock SHAs are in the outline; a bare `<path>` line from an
+  older kit uses `LOCK_SHA` in active.env). Red? Stop: report it, and `/wf-escalate`
   if it is not a trivial fix.
 - **CI checks:** refresh `.workflow/ci-checks.md` if the CI files changed (see `.workflow/kit/ci-procedure.md`), then
   run `CI_CMD` if set, otherwise every check marked "runs locally", on the whole branch. Failures become
@@ -44,7 +46,8 @@ Read `references/branch-review.md` for the dispatch prompts and ranking rules.
    review plan from `.workflow/kit/scaling.md` (sections 1, 2 and 4), and tell the user in one line
    before dispatching ("tier M: 5 lens reviewers + verifier"). Record it in the PR description.
 1. Invoke the planned **`lens-reviewer` subagents in parallel**: from one combined reviewer (`LENS=all`,
-   tier XS) up to one per lens per file group plus an integration reviewer (tier L, at most
+   tier XS) up to one per lens per file group plus an integration reviewer (tier L; also whenever
+   `/wf-build` ran two or more slices in one wave, to look for slices that each passed alone but clash; at most
    `MAX_REVIEW_AGENTS`). Each prompt is self-contained: lens(es), file group if any, MERGE_BASE, HEAD,
    artifact paths, the req/hazard IDs, parked Minor notes from outline.md, the CI check results and the path
    `.workflow/ci-checks.md`. A dedicated

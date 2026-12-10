@@ -32,7 +32,7 @@ production code changes, and prove it with a test that fails today.
   closest automated proxy plus a scripted manual check, and get agreement before continuing.
 - Commit only the test: `git commit -m "test(S1): lock failing regression test [<bug/req IDs>]"`.
 - In active.env set `SLICE=S1`, `LOCK_SHA=$(git rev-parse HEAD)`. Append the test file path(s) to
-  `$WORK_DIR/locked-tests.txt`. Fill "Regression test" in bug-report.md.
+  `$WORK_DIR/locked-tests.txt` as `S1|<path>` lines. Fill "Regression test" in bug-report.md.
 
 ## 3. Root cause investigation
 Read `references/root-cause-tracing.md` when the error surfaces deep in a call chain or across components.
@@ -66,7 +66,7 @@ approve, change, or rethink?
 - Dated `decisions.md` entry: root cause, approved fix approach, req/hazard IDs.
 - Keep `PHASE=plan` (`/wf-build` switches it to `build` when it starts; setting it here would make the
   stop hook fire on the still-failing regression test at the end of this turn). Then ask. With
-  `BUILD_MODE=nested`: "Continue with `/wf-build` now? It hands the fix to a build orchestrator and
+  `BUILD_MODE=nested`: "Continue with `/wf-build` now? It hands the fix to a slice orchestrator on its own branch and
   comes back with one report." With `BUILD_MODE=inline`:
   "Recommended: start a new chat named `<topic> · /wf-build` and run `/wf-build` (the root cause is in
   bug-report.md). Or continue here now?"

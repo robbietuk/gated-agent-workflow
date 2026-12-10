@@ -6,7 +6,7 @@
 
 - **Work item:** <WORK_DIR>
 - **Req IDs:** <SRS-123, HAZ-045>
-- **Base SHA:** <sha>   **Lock SHA:** <sha>
+- **Base SHA:** <sha>   **Lock SHA:** <sha>   **Branch:** wf/<work-item>/<SLICE>   **Wave:** <n> (with <other slices, or "alone">)
 
 ## In one sentence
 <What the software now does that it did not before, in user or device terms. No file names.>
@@ -38,4 +38,6 @@ Worth reading (2-3 hunks at most):
 <!-- Filled in by the orchestrator after the review and the acceptance check. -->
 - **Review:** tier <XS/S/M>, <N> reviewer(s), <n>/<MAX_REVIEW_ROUNDS> fix rounds
 - **Acceptance:** APPROVE | FIX | ESCALATE by acceptance-verifier (<model if known>), <date>; approved by <user, at a show-me | not needed (AUTO_APPROVE)>
-- **Commit:** <sha> `feat(<SLICE>): <goal> [<req IDs>]`
+- **Commit:** <sha> `feat(<SLICE>): <goal> [<req IDs>]` on the slice branch
+- **Merged:** <merge sha> `merge(<SLICE>)` into <development branch>, <date>; integration tests only (no second
+  review): `<TEST_CMD>` -> <counts> on the merged tree, log `merge-<SLICE>.log`
