@@ -16,9 +16,9 @@
 | S1 | | | low | todo | 0/3 |
 | S2 | | | med | todo | 0/3 |
 
-<!-- Status values: todo | tests-locked | implementing | reviewing | verifying | approved | show-me | done | escalated
+<!-- Status values: todo | tests-locked | resume | implementing | reviewing | verifying | approved | show-me | done | escalated
      (verifying = the acceptance-verifier is checking it; approved = committed on its branch, not merged yet;
-      show-me = waiting for the user, AUTO_APPROVE=false; done = merged into the development branch) -->
+      show-me = waiting for the user, AUTO_APPROVE=false; resume = carry on from its branch after escalation triage; done = merged into the development branch) -->
 
 ---
 
@@ -32,13 +32,14 @@
 - **Files likely touched:** <path>, <path>   <!-- exact file paths: slices that share one never run in parallel -->
 - **Depends on:** none | S<n>   <!-- every slice whose code or tests this one needs -->
 - **Risk flag:** low | med | high - <why (safety, concurrency, config, compatibility)>
+- **Approach:** <optional: how to build it within the design; set by an escalation-triage replan when a restart was needed>
 - **Status:** todo
 - **Review rounds:** 0/3
 - **Base SHA:** <commit before this slice started>
 - **Lock SHA:** <commit "test(S1): lock failing tests">
 - **Branch:** wf/<work-item>/S1   **Merge SHA:** <merge(S1) commit on the development branch>
 - **Verdict:** <APPROVE | FIX | ESCALATE> by <acceptance-verifier (model) | user>, <date> - <report: slice-S1-report.md>
-- **Notes:** <review findings parked, decisions, links to decisions.md>
+- **Notes:** <review findings parked, decisions, links to decisions.md; `Triage <n>: RESUME|REPLAN - <cause>` lines added by /wf-build when escalation-triage resumed or replanned this slice>
 
 ### S2: <goal>
 - **Goal:**

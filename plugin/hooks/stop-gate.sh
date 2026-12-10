@@ -21,7 +21,9 @@
 #      never change.
 #   2. runs BUILD_CMD then TEST_CMD (from .workflow/config.env),
 #   3. on failure, auto-submits a follow-up telling the agent to fix the code,
-#   4. after MAX_STOP_RUNS failing runs, tells the agent to stop and /wf-escalate.
+#   4. after MAX_STOP_RUNS failing runs, tells the agent to stop and /wf-escalate. It stops earlier when the
+#      same failure (same failing lines, numbers ignored) comes back MAX_SAME_FAILURE runs in a row
+#      (default 3): retrying an identical failure does not converge. State: ${COUNT_FILE}.same.
 #
 # Input  (stdin): JSON from Cursor, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]}
 #                 (subagentStop adds "hook_event_name":"subagentStop" and "subagent_type":"slice-builder"),
@@ -116,6 +118,7 @@ mkdir -p "$WORK_DIR" 2>/dev/null || true
 BUILD_CMD=""
 TEST_CMD=""
 MAX_STOP_RUNS=""
+MAX_SAME_FAILURE=""
 BUILD_MODE=""
 LOCK_OVERRIDES=""
 # shellcheck disable=SC1091
@@ -123,6 +126,7 @@ if [ -f ".workflow/config.env" ]; then . ".workflow/config.env"
 elif [ -f ".cursor/workflow.env" ]; then . ".cursor/workflow.env"   # older copy-in installs
 fi
 case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=5 ;; esac
+case "${MAX_SAME_FAILURE:-}" in ''|*[!0-9]*) MAX_SAME_FAILURE=3 ;; esac   # 0 turns the check off
 
 # Which event gates: see the header.
 IS_BUILDER=false
@@ -336,14 +340,15 @@ to ${OVR_LIST}, and list it under \"Lock overrides\" in the slice report. This s
       if [ "$PAST_CAP" = true ]; then
         emit "stop-gate: locked tests are still modified for ${SLICE_LABEL} after the run cap:
 ${CHANGED}
-Restore them with: git ${GIT_IN}checkout ${LOCK_SHA} -- ${FILES% }
+Restore them with (stash first, nothing is thrown away): git ${GIT_IN}stash push -- ${FILES% } && git ${GIT_IN}checkout ${LOCK_SHA} -- ${FILES% }
 Stop now: do not change any more code. ${CAP_LOCK_HOW}" stop
         exit 0
       fi
       emit "Locked tests were modified for ${SLICE_LABEL}:
 ${CHANGED}
 
-Locked tests define done. Restore them now:
+Locked tests define done. Restore them now, keeping your edit in a stash (nothing is thrown away):
+  git ${GIT_IN}stash push -m \"wf: locked-test edit ${SLICE_LABEL}\" -- ${FILES% }
   git ${GIT_IN}checkout ${LOCK_SHA} -- ${FILES% }
 Then fix the production code, not the tests. If a locked test itself seems wrong, stop and ${LOCK_ESCALATE}.${OVR_HOW}"
       exit 0
@@ -387,13 +392,33 @@ echo "# exit ${RC}" >> "$LOG"
 if [ "$RC" -eq 0 ]; then
   # A green run is not a failing run: Cursor subagentStop takes back its count; Claude Code resets.
   if [ "$EVENT" = subagentStop ]; then echo "$LOOP_COUNT" > "$COUNT_FILE" 2>/dev/null; else rm -f "$COUNT_FILE" 2>/dev/null; fi
+  rm -f "${COUNT_FILE}.same" 2>/dev/null
   exit 0
 fi
 
 TAIL="$(tail -n 40 "$LOG")"
 
+# Same failure again? Signature = the failing/error lines with numbers (times, counts, addresses) masked.
+SAME_FILE="${COUNT_FILE}.same"
+SIG="$(grep -v -e '^# ' -e '^\$ ' "$LOG" 2>/dev/null | grep -iE 'fail|error|assert|panic|exception' \
+  | sed -E 's/0x[0-9a-fA-F]+/H/g; s/[0-9]+/N/g' | sort -u | cksum | tr -d ' ')"
+[ -n "$SIG" ] || SIG="none"
+SIG="${FAILED_STEP}:${SIG}"
+SAME_RUNS=1
+if [ "$LOOP_COUNT" -gt 0 ] && [ -f "$SAME_FILE" ]; then
+  read -r PREV_SIG PREV_N < "$SAME_FILE" 2>/dev/null || PREV_SIG=""
+  case "${PREV_N:-}" in ''|*[!0-9]*) PREV_N=0 ;; esac
+  [ "$PREV_SIG" = "$SIG" ] && SAME_RUNS=$((PREV_N + 1))
+fi
+echo "$SIG $SAME_RUNS" > "$SAME_FILE" 2>/dev/null || true
+
 # 3. Failing: retry or escalate.
-if [ "$LOOP_COUNT" -lt $((MAX_STOP_RUNS - 1)) ]; then
+if [ "$MAX_SAME_FAILURE" -gt 0 ] && [ "$SAME_RUNS" -ge "$MAX_SAME_FAILURE" ] && [ "$LOOP_COUNT" -lt $((MAX_STOP_RUNS - 1)) ]; then
+  emit "Same failure ${SAME_RUNS} runs in a row on ${SLICE_LABEL} (MAX_SAME_FAILURE=${MAX_SAME_FAILURE}): retrying the same fix is not converging. Stop changing code now and keep your work as it is (do not revert it). ${ESCALATE_HOW/stop-hook cap/same failure} and include what you tried and the failure below.
+Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
+Last 40 lines:
+${TAIL}"
+elif [ "$LOOP_COUNT" -lt $((MAX_STOP_RUNS - 1)) ]; then
   emit "Build/tests failing (run ${RUN_NO} of ${MAX_STOP_RUNS}). Fix the code, not the tests.
 Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
 Last 40 lines:

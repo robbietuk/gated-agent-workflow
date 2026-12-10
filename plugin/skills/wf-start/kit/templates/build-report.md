@@ -19,11 +19,25 @@
 - <file> - locked by <slice>, overridden by <slice> (<sha>) - <why>
 
 ## Needs you
-<!-- Only when the run stopped for escalation. Otherwise: "Nothing." -->
-- **Trigger:** <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong | locked tests edited | dirty tree | worktree setup | no subagents | integration failure | PR-fix cap | branch review BLOCKER>
-- **Slice:** <SLICE>   **Worktree:** <path, left as it was>
-- **What happened:** <two or three lines with the evidence>
-- **Options:** <the routes /wf-escalate will offer>
+<!-- Only when the run stopped for escalation (escalation-triage said STOP, or the trigger needs a person).
+     Otherwise: "Nothing." This is the escalation brief: the user reads it cold, so plain words, under 15 lines. -->
+- **Question:** <the one question you must answer>?
+- **What stopped:** <SLICE> "<goal>" at <stage>, trigger <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong | locked tests edited | same failure | merge conflict | dirty tree | worktree setup | no subagents | integration failure | PR-fix cap | branch review BLOCKER>
+- **What happened:** <two or three lines, evidence first>
+- **Why the agents cannot fix it:** <triage's reason, or "needs a person: <trigger>">
+- **Already tried:** <review rounds n/N, stop-hook runs n/N, triage RESUME/REPLAN n/N>
+- **Safe so far:** <slices merged>; <SLICE>'s work is kept on <branch> (<wip sha or "no wip">); nothing else runs until you answer.
+- **Options:**
+  1. <option> (recommended) - <what happens next, and the /wf-* command>
+  2. <option> - <what happens next>
+- **To answer:** reply with an option number. `/wf-escalate` then sets the slice aside (you confirm any git command) and takes you to the route you picked.
+
+## Resolved without you
+<!-- Escalations that escalation-triage resolved this run (RESUME or REPLAN). Otherwise: "None."
+     Check plan amendments at your code read: the full Was/Now text is in decisions.md. -->
+| Slice | Trigger | Triage | What changed | decisions.md |
+|---|---|---|---|---|
+| S3 | review-round cap | REPLAN (no restart) | AC2 reworded to match the design's timeout (2 s, not 2000 ticks) | <YYYY-MM-DD> entry |
 
 ## PR stage
 <!-- Only when every slice is done and the orchestrator ran the PR review. -->
@@ -35,3 +49,4 @@
 <!-- Evidence that the work was delegated: one line per slice with the subagents launched. -->
 - S1: slice-orchestrator -> slice-builder, slice-reviewer x1, acceptance-verifier
 - PR stage: pr-orchestrator -> lens-reviewer x<n>, finding-verifier
+- Escalations: escalation-triage x<n> (<slice: verdict>, ...)

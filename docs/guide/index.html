@@ -645,18 +645,24 @@ harder.</p>
 <td>Hook (loop_count)</td>
 </tr>
 <tr class="even">
+<td>Same failure in a row</td>
+<td>3 runs</td>
+<td>Escalate early (triage first)</td>
+<td>Hook (<code>MAX_SAME_FAILURE</code>)</td>
+</tr>
+<tr class="odd">
 <td>Slice review → fix</td>
 <td>3 rounds</td>
 <td>Escalate</td>
 <td>Orchestrator (slice loop), counting acceptance FIX rounds too</td>
 </tr>
-<tr class="odd">
+<tr class="even">
 <td>PR fix → re-run</td>
 <td>2 rounds</td>
 <td>Escalate</td>
 <td>wf-pr skill</td>
 </tr>
-<tr class="even">
+<tr class="odd">
 <td>Brainstorm, planning</td>
 <td>None (you are in it)</td>
 <td>More than 3 planning rounds: revisit the spec</td>
@@ -676,6 +682,70 @@ will hide that.</p>
 <h2 id="9-escalation">9. Escalation</h2>
 <p>Escalation is the planned exit from a loop that is not converging:
 revert, record what you learned, and go back to design or planning.</p>
+<p><strong>Triage first (in <code>/wf-build</code>).</strong> Before
+anything reaches you, a fresh, read-only escalation-triage subagent
+reads the evidence and makes the real call:</p>
+<table>
+<thead>
+<tr class="header">
+<th>Verdict</th>
+<th>When</th>
+<th>What happens</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><strong>RESUME</strong></td>
+<td>The plan is fine; the code has a defect a targeted change can fix,
+or the slice clashed with another (including a test an earlier slice
+locked: the builder overrides it the recorded way, or restores it and
+fixes the code)</td>
+<td>The slice carries on from its own branch, keeping its work, with a
+fix round scoped to the smallest change</td>
+</tr>
+<tr class="even">
+<td><strong>REPLAN</strong></td>
+<td>A small gap in the slice block (a contradictory criterion, wrong
+tests-to-write, wrong order, a slice too big), or an implementation that
+was poorly designed</td>
+<td>A minor plan edit (reword, reorder, split, set the slice's
+<code>Approach:</code>, add a follow-up slice) that keeps every goal,
+req ID, hazard mitigation and design constraint; the slice then resumes.
+Only a poorly designed implementation is restarted from scratch, as part
+of the replan, with an <code>Approach:</code> note on what to do
+differently. Logged in <code>decisions.md</code> with the Was/Now text
+and listed in the build report's "Resolved without you"</td>
+</tr>
+<tr class="odd">
+<td><strong>STOP</strong></td>
+<td>Anything bigger: the design, spec, a requirement, a hazard, a lock
+override that would touch a hazard test or drop coverage (or any
+locked-test conflict with <code>LOCK_OVERRIDES=false</code>), a repeat
+after a resume or replan, or <code>MAX_TRIAGE_ROUNDS</code> (2) used
+up</td>
+<td>You get one escalation brief and the build waits</td>
+</tr>
+</tbody>
+</table>
+<p>Triage only rewords a criterion when the spec or design settles its
+meaning; if it would have to choose between two readings of what you
+want, it stops and gives you both as options. Nothing is thrown away: a
+resume builds on the slice's branch, a restart keeps the old branch as
+<code>wf-backup/...</code>, and restores stash the edit first. A merge
+clash between slices is resumed too: the builder merges the development
+branch into its slice branch and resolves it there, under review. The
+stop hook also escalates early when the same failure comes back
+<code>MAX_SAME_FAILURE</code> (3) runs in a row. At your code read,
+<code>/wf-pr</code> lists every plan change, resume and lock override an
+agent made without you, as a checklist to sign off.</p>
+<p>The <strong>escalation brief</strong> is the only thing you need to
+read: the question you must answer, what stopped, what happened, why the
+agents cannot fix it, what is safe so far, and numbered options with one
+recommended. Reply with a number. Set <code>AUTO_TRIAGE=low-risk</code>
+to allow only resuming high-risk or hazard slices, or <code>off</code>
+to send every escalation straight to you. Some triggers always come to
+you: a dirty tree, no subagents, a worktree or hook setup failure, and
+your own "no" at a show-me or code read.</p>
 <p><strong>When it fires</strong></p>
 <ul>
 <li><p>A loop limit is hit (stop hook 5 runs, slice review 3 rounds, PR
@@ -688,14 +758,17 @@ show-me because the slice is wrong, not just unfinished.</p></li>
 caught.</p></li>
 </ul>
 <p><strong>What <code>/wf-escalate</code> does</strong></p>
-<ol type="1">
+<ol start="0" type="1">
+<li><p>Starts from the escalation brief and the option you picked (or
+writes the brief and asks, if you ran it yourself).</p></li>
 <li><p>Sets <code>PHASE=escalated</code> in
 <code>.workflow/active.env</code>.</p></li>
 <li><p>Proposes the git commands to revert the slice; <strong>you
 confirm</strong> before anything runs.</p></li>
 <li><p>Appends a dated entry to <code>decisions.md</code>.</p></li>
-<li><p>Routes back to <code>/wf-brainstorm</code> (rethink) or
-<code>/wf-plan</code> (replan), as you choose.</p></li>
+<li><p>Routes to the option you picked: resume the slice,
+<code>/wf-brainstorm</code> (rethink) or <code>/wf-plan</code>
+(replan).</p></li>
 </ol>
 <p><strong>Rethink or replan?</strong></p>
 <table>

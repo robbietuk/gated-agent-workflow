@@ -29,7 +29,8 @@ The scheduler is the only writer of `outline.md`, `.workflow/active.env`, `locke
 
 ## 1. Pick the next wave
 First, merge any slice left `approved` by an earlier run (step 4.4), in outline order.
-Candidates: slices in `outline.md` that are `todo` or `tests-locked`, in outline order. Stop picking at the
+Candidates: slices in `outline.md` that are `todo`, `tests-locked` or `resume` (escalation triage said
+RESUME: carry on with the work already on its branch, `triage.md`), in outline order. Stop picking at the
 first that is `escalated` or `show-me` (that slice needs the user first; `/wf-plan` sets a replanned
 slice back to `todo`).
 
@@ -61,6 +62,15 @@ For each slice, from `DEV_BRANCH`'s current `HEAD` (`Base SHA`; the same for eve
   in the main checkout; `WORKTREE` = the repo root.
 - **Tests-locked slice** (from `/wf-debug`): its lock commit is already on `DEV_BRANCH`; take `LOCK_SHA`
   from the slice block.
+- **Resumed slice** (`Status: resume`, after an escalation-triage RESUME): do **not** rename its branch or
+  start from the new `HEAD`; the work so far (including its `wip(...)` commit) is kept and built on.
+  Nested: `git worktree add <repo>/<WORKTREE_DIR>/<work-item>/<SLICE> wf/<work-item>/<SLICE>` (the existing
+  branch). Inline and Claude Code: `git switch wf/<work-item>/<SLICE>`. Keep the slice's `BASE_SHA` and
+  `LOCK_SHA` from its old state file, and keep `slices/<SLICE>.locked` and `slices/<SLICE>.overrides`. If the
+  triage said `Update branch: yes`, add `UPDATE_FROM=<DEV_BRANCH>` to the state file and the prompt: the
+  resumed builder merges it into the slice branch and resolves any conflict in the worktree. Write the
+  state file as below with `RESUME=yes`, `STATUS=implementing` and the old SHAs, and delete only the hook's
+  `.stop-runs-<SLICE>`, `.builder-escalated-<SLICE>` and `last-run-<SLICE>.log`.
 - **State file** `$WORK_DIR/slices/<SLICE>.env` (overwrite):
   ```
   WORKTREE=<absolute path>
@@ -69,8 +79,8 @@ For each slice, from `DEV_BRANCH`'s current `HEAD` (`Base SHA`; the same for eve
   LOCK_SHA=<sha or empty>
   STATUS=todo
   ```
-- Delete stale per-slice files: `.stop-runs-<SLICE>`, `.builder-escalated-<SLICE>`,
-  `last-run-<SLICE>.log`, `slices/<SLICE>.locked`, `slices/<SLICE>.overrides`.
+- Delete stale per-slice files (not for a resumed slice, above): `.stop-runs-<SLICE>`,
+  `.builder-escalated-<SLICE>`, `last-run-<SLICE>.log`, `slices/<SLICE>.locked`, `slices/<SLICE>.overrides`.
 Then set in `active.env`: `WAVE=<S2,S3>` (the hook fails closed on an untagged builder while `WAVE` is
 set), `SLICE=<first slice of the wave>`, `LOCK_SHA=<that slice's Lock SHA, or empty>` (the Claude Code
 hook reads it), and `PHASE=build`.
@@ -87,7 +97,7 @@ hook reads it), and `PHASE=build`.
 Run the slice loop for slice <SLICE> of work item <WORK_DIR abs>.
 Follow <SKILL_DIR>/references/slice-loop.md exactly. You MUST launch subagents (Task tool) for every
 build, review and acceptance step. Work only in WORKTREE.
-SLICE=<S> WORKTREE=<abs> BRANCH=<wf/...> BASE_SHA=<sha> LOCK_SHA=<sha or empty> REVIEW_BUDGET=<n>
+SLICE=<S> WORKTREE=<abs> BRANCH=<wf/...> BASE_SHA=<sha> LOCK_SHA=<sha or empty> REVIEW_BUDGET=<n> RESUME=<yes|no> UPDATE_FROM=<DEV_BRANCH or empty>
 State file: <WORK_DIR abs>/slices/<S>.env   Report: <WORK_DIR abs>/slice-<S>-report.md
 Kit: <repo>/.workflow/kit/   Config: <repo>/.workflow/config.env   CI checks: <repo>/.workflow/ci-checks.md
 Builder steps: <SKILL_DIR>/references/build-slice.md (also review-loop.md, tdd.md, verification.md)
@@ -97,6 +107,9 @@ Slice block (verbatim):
 <paste>
 Binding constraints (verbatim):
 <paste>
+Triage guidance (verbatim: the slice's `Triage <n>:` and `User guidance:` notes and the latest triage's
+builder guidance, only when this slice is resumed or rebuilt after an escalation; pass it to every builder):
+<paste or "none">
 Return only the RESULT block from slice-loop.md.
 ```
 Wait for every slice-orchestrator. Do not interrupt them (a message to this chat can cancel subagents).
@@ -124,8 +137,11 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
    ```
    git merge --no-ff --no-commit wf/<work-item>/<SLICE>
    ```
-   - **Conflict:** `git merge --abort`. Set the slice back to `todo` with a note (its branch is renamed to
-     `wf-backup/...` when it reruns, alone, from the new `HEAD`). Later slices of the wave still merge.
+   - **Conflict:** `git merge --abort` (nothing is lost: the slice's work stays on its branch). The slice
+     escalates with trigger `merge conflict` (name the conflicting files and the slices merged before it);
+     `triage.md` normally resumes it with `Update branch: yes`, so its builder merges `DEV_BRANCH` into the
+     slice branch and resolves the conflict in its worktree, under review. Later slices of the wave still
+     merge.
    - **Clean:** run `BUILD_CMD`, `TEST_CMD` and the locked-test check (see `locked-tests.txt` below; the
      slice being merged may change only the files in its `slices/<SLICE>.overrides`) on the merged tree, saving the output to
      `$WORK_DIR/merge-<SLICE>.log` with a header `# <date> HEAD=<sha> merging <branch> cmd=<...>` and
@@ -148,16 +164,20 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
        criteria, and add the "Merged" line to its report. Keep the branch: it is merged, and the history
        shows the slice as one unit.
      - Red -> `git merge --abort` (nothing was committed, `DEV_BRANCH` is unchanged). The slices are not
-       independent after all. If the failures are locked tests of a slice merged before it in this wave,
-       and this slice has not been rerun for that reason already, set it back to `todo` with a note
-       naming the failing tests: it reruns alone from the new `HEAD`, where its builder sees those locked
-       tests and may override one on a hard conflict, with a note. Otherwise the slice escalates with
-       trigger `integration failure` (name the slices merged before it and the failing tests). Later
+       independent after all. The slice escalates with trigger `integration failure` (name the slices
+       merged before it and the failing tests, and whether they are another slice's locked tests).
+       `triage.md` normally resumes it with `Update branch: yes`: its builder brings in `DEV_BRANCH`, sees
+       those locked tests and fixes the code, or overrides one on a hard conflict with a note. Its work is
+       kept, never rebuilt from scratch. Later
        approved slices of the wave still try to merge.
 5. **Escalated slices** (`RESULT: ESCALATE`, "not what they meant", or an integration failure): once the
-   approved slices are merged, write the dated `decisions.md` entry (trigger, slice, what was tried,
-   evidence, the `wip(...)` commit if any), set the slice `Status: escalated`, keep its branch, clear
-   `WAVE`, and end the run with `RESULT: ESCALATE`. Do not start another wave.
+   approved slices are merged, follow `triage.md`. An `escalation-triage` subagent decides for each
+   one: **RESUME** keeps the slice's work and sets it to `resume` (a targeted fix on the same branch);
+   **REPLAN** applies a minor plan edit logged in `decisions.md` and sets it to `resume`, or to `todo`
+   only when the triage found the implementation poorly designed and the replan restarts it; either way
+   the build carries on with the next wave without the user; **STOP** writes the
+   escalation brief into `build-report.md` "Needs you", sets the slice `Status: escalated`, keeps its
+   branch, clears `WAVE` and ends the run with `RESULT: ESCALATE`. On a STOP do not start another wave.
 6. Clear `WAVE` in `active.env`. Next wave (step 1).
 
 **`locked-tests.txt`**: lines `<SLICE>|<path>` (older kits: a bare `<path>`, owned by the `LOCK_SHA` in
@@ -173,7 +193,8 @@ PR description. `/wf-escalate` removes a line only when the user reverts that sl
 ## 5. After the last wave: the PR stage
 Set `PHASE=pr` and clear `SLICE`. Nested: launch one `pr-orchestrator` subagent (foreground) with the
 paths of `pr-stage.md` and the `wf-pr` skill, `WORK_DIR`, the base branch and the settings; it returns
-`RESULT: DONE | ESCALATE`. Inline: follow `pr-stage.md` yourself.
+`RESULT: DONE | ESCALATE`. Inline: follow `pr-stage.md` yourself. On `RESULT: ESCALATE` follow `triage.md` for the PR stage: a
+RESUME or REPLAN keeps the build going without the user; a STOP ends the run with `RESULT: ESCALATE`.
 
 ## 6. Build report
 Write `$WORK_DIR/build-report.md` from `.workflow/kit/templates/build-report.md` (waves, slices, merges,

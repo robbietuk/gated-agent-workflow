@@ -79,15 +79,17 @@ traceability matters.
              slice its own branch + worktree and launches ONE slice-orchestrator per slice, which runs:
                  slice-builder: lock failing tests -> implement (subagentStop hook: build+test, max 5)
                  -> slice-reviewer (spec, then quality; max 3 rounds)
-                 -> acceptance-verifier: APPROVE -> commit on the slice branch | FIX | ESCALATE -> you
+                 -> acceptance-verifier: APPROVE -> commit on the slice branch | FIX | ESCALATE
              your chat merges approved slice branches in outline order (merged tests must pass)
+             on ESCALATE: escalation-triage decides RESUME (targeted fix, same branch) | REPLAN (minor plan
+                          edit, goals kept) -> build carries on, or STOP -> one escalation brief to you
                          |
              then a pr-orchestrator: pr-description.md -> lens-reviewers (1 to 12) -> finding-verifier
                          -> fix NIT/IMPORTANT (max 2 rounds) -> build-report.md
                          |
   /wf-pr            your code read  <-----------------------------------------------> [you approve]
                          |
-  /wf-escalate  <--- any limit hit / plan issue / you say no:
+  /wf-escalate  <--- triage said STOP / you say no:
                      revert (you confirm) -> decisions.md -> back to /wf-brainstorm or /wf-plan
 
   Bug track:   /wf-start -> /wf-debug (reproduce, lock regression test, root cause) [you approve] -> /wf-build -> /wf-pr
@@ -103,7 +105,7 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
-| `agents/` | Subagents. Writing: `slice-orchestrator` and `pr-orchestrator` (tier 1 of `/wf-build`) and `slice-builder`. Read-only (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` |
+| `agents/` | Subagents. Writing: `slice-orchestrator` and `pr-orchestrator` (tier 1 of `/wf-build`) and `slice-builder`. Read-only (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `acceptance-verifier`, `escalation-triage`, `lens-reviewer`, `finding-verifier` |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
 | `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code): in build phase, guards locked tests and runs build + tests after every slice-builder run (Cursor `subagentStop`, nested mode) or every agent turn (inline mode) |
 | `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Cursor and for Claude Code (`hooks.json` also adds the guardrails at session start) |
@@ -269,8 +271,9 @@ stays clean and you only hear back when there is something to decide:
 
 | Tier | Who | Does |
 |---|---|---|
-| 0 | Your chat (the scheduler) | Picks waves of independent slices, makes a branch and worktree per slice, launches one orchestrator per slice, merges approved slices in outline order, shows `build-report.md`, runs `/wf-escalate` with you |
+| 0 | Your chat (the scheduler) | Picks waves of independent slices, makes a branch and worktree per slice, launches one orchestrator per slice, merges approved slices in outline order, sends escalations to triage, shows `build-report.md`, runs `/wf-escalate` with you when triage stops |
 | 1 | `slice-orchestrator` (one per slice, in parallel), then `pr-orchestrator` | One slice's loop in its worktree: launches workers, re-runs the tests, commits the approved slice on its branch. The PR orchestrator runs the branch review |
+| 1 | `escalation-triage` (only on an escalation, read-only) | Decides RESUME (targeted fix), REPLAN (minor plan edit) or STOP, and writes the escalation brief for you |
 | 2 | `slice-builder`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` | One job each, fresh context, cannot launch further subagents |
 
 Cursor allows subagents two levels below the main agent in the IDE and CLI, which is exactly this; that is
@@ -289,8 +292,9 @@ touch no file in `PARALLEL_SHARED_FILES`; high-risk and hazard-ID slices run alo
    slice in its worktree and commits it on its branch (reviewers share `MAX_CONCURRENT_AGENTS`);
 3. merges each approved branch into the development branch in outline order with `git merge --no-ff
    --no-commit`, runs build + tests on the merged tree, and commits the merge only if they pass
-   (`Integration-log:` trailer). A conflict sends that slice back to run alone; a red merged run escalates
-   (`integration failure`).
+   (`Integration-log:` trailer). A conflict or a red merged run escalates (`merge conflict`,
+   `integration failure`); triage normally resumes the slice so its builder merges the development branch
+   into the slice branch and resolves the clash there, keeping the work already done.
 A slice that has to wait is a wave of one and takes the same path, so every slice appears in history as
 one merge. `PARALLEL_SLICES=off` (for tests that cannot run twice at once) keeps one slice per wave.
 `MAX_PARALLEL_SLICES` (2) caps a wave; `WORKTREE_SETUP_CMD` prepares a fresh worktree (e.g. configure and
@@ -322,8 +326,36 @@ for `/wf-build` and for `/wf-pr` (and for later slices once a chat gets long). E
 stage reads its inputs from `.workflow/`, so a new chat loses nothing and keeps the context small.
 
 ### When something goes wrong
-`/wf-escalate` at any time. The agent runs it itself when a limit is hit. It stops work, proposes how to
-undo the slice (you confirm any git command), logs a dated entry in `decisions.md`, and routes back to
+Inside `/wf-build`, a slice or the PR stage that cannot finish (a limit hit, a plan issue, an acceptance
+ESCALATE, merged slices failing together) first goes to a fresh, read-only `escalation-triage` subagent.
+It reads the evidence and makes the call:
+- **RESUME**: the plan is fine; the slice carries on from its own branch, keeping its work, with a fix
+  round scoped to the smallest change that resolves the problem.
+- **REPLAN**: a minor plan edit fixes it (reword a contradictory acceptance criterion, change the slice's
+  tests-to-write, run it alone or later, split it in two, set its `Approach:`, add a follow-up slice for PR
+  findings). Every goal, req ID, hazard mitigation and design constraint stays as you approved it. The
+  slice then resumes on its branch. Only when triage finds the implementation itself poorly designed does
+  the replan restart it from scratch (old branch kept as `wf-backup/...`), with an `Approach:` note saying
+  what to do differently. The Was/Now text goes in `decisions.md` and the build report's "Resolved without
+  you", so you can check it at your code read.
+- **STOP**: anything bigger, missing information about what you want (triage only rewords a criterion
+  when the spec or design settles it; two reasonable readings come to you as options), anything on hazards, a lock override that would touch a hazard test or drop
+  coverage (or any locked-test conflict with `LOCK_OVERRIDES=false`), a problem that came back after a
+  resume or replan, or `MAX_TRIAGE_ROUNDS` (2) used up. Your chat then shows one **escalation brief**: the question
+  you must answer, what stopped, what happened, why the agents cannot fix it, and numbered options with
+  one recommended. Reply with a number; nothing runs until you do.
+`AUTO_TRIAGE=low-risk` limits triage to resuming high-risk or hazard slices; `off` sends every
+escalation straight to you. Some triggers always come to you (a dirty tree, no subagents, a worktree or
+hook setup failure, your own "no" at a show-me or code read). For a test locked by an earlier slice,
+triage can resume the slice with guidance to override it the recorded way (#21's lock overrides) or to restore it and fix
+the code, but never amends a merged slice.
+
+**Nothing is thrown away**: a resume builds on the slice's branch, a restart keeps the old branch as
+`wf-backup/...`, and restores stash the edit first. At your code read, `/wf-pr` lists every plan change,
+resume and lock override an agent made without you as a checklist to sign off.
+
+`/wf-escalate` (also usable at any time) then stops work, proposes how to undo the slice (you confirm any
+git command), logs your decision in `decisions.md`, and routes to the option you picked: resume the slice,
 `/wf-brainstorm` (rethink) or `/wf-plan` (replan).
 
 ## Where artifacts live
@@ -354,11 +386,13 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 
 | Loop | Limit | On limit | Enforced by |
 |---|---|---|---|
-| Implement (stop hook build+test runs) | 5 runs (`MAX_STOP_RUNS`) | `/wf-escalate` "stop-hook cap" | hook (`loop_count`) |
-| Slice review / acceptance -> fix | 3 rounds (`MAX_REVIEW_ROUNDS`) | `/wf-escalate` | slice orchestrator (counter in `slices/<slice>.env`, synced to outline.md) |
+| Implement (stop hook build+test runs) | 5 runs (`MAX_STOP_RUNS`) | escalate "stop-hook cap" (triage first) | hook (`loop_count`) |
+| Slice review / acceptance -> fix | 3 rounds (`MAX_REVIEW_ROUNDS`) | escalate (triage first) | slice orchestrator (counter in `slices/<slice>.env`, synced to outline.md) |
 | Slices per `/wf-build` run | 6 (`MAX_SLICES_PER_RUN`) | pauses at a wave boundary; `/wf-build` again resumes | your chat |
 | Slices per wave | 2 (`MAX_PARALLEL_SLICES`) | the rest wait for a later wave | your chat |
-| PR fix -> re-run | 2 rounds (`MAX_PR_FIX_ROUNDS`) | `/wf-escalate` | wf-pr skill |
+| PR fix -> re-run | 2 rounds (`MAX_PR_FIX_ROUNDS`) | escalate (triage first) | wf-pr skill |
+| Same failure in a row (stop hook) | 3 runs (`MAX_SAME_FAILURE`, 0 = off) | escalate "same failure" (triage first), before `MAX_STOP_RUNS` | hook (`.stop-runs-<slice>.same`) |
+| Escalation triage (RESUME or REPLAN) | 2 per slice, 2 for the PR stage (`MAX_TRIAGE_ROUNDS`) | STOP: the escalation brief comes to you | your chat (`Triage <n>:` notes in outline.md) |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 
 Never: keep going past a limit, or edit/loosen a locked test without a recorded override. The hook detects

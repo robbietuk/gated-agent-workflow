@@ -1,14 +1,15 @@
 ---
 name: wf-build
-description: Build stage of the agentic workflow. Use when the user runs /wf-build after the outline is approved (PHASE=plan with an approved outline, or PHASE=build). This chat schedules the build in waves - slices that do not depend on each other run in parallel - gives each slice its own branch (and git worktree), launches one slice-orchestrator subagent per slice, which builds it test-first through slice-builder, slice-reviewer and acceptance-verifier subagents, then merges each approved slice branch into the development branch in outline order, runs the PR review and shows the user one build report. The user is asked only when something escalates.
+description: Build stage of the agentic workflow. Use when the user runs /wf-build after the outline is approved (PHASE=plan with an approved outline, or PHASE=build). This chat schedules the build in waves - slices that do not depend on each other run in parallel - gives each slice its own branch (and git worktree), launches one slice-orchestrator subagent per slice, which builds it test-first through slice-builder, slice-reviewer and acceptance-verifier subagents, then merges each approved slice branch into the development branch in outline order, runs the PR review and shows the user one build report. An escalation first goes to an escalation-triage subagent, which resumes the slice with a targeted fix on the same branch, makes a minor replan that keeps every goal (restarting the slice only if its implementation was poorly designed), or stops; the user is asked only when it stops.
 ---
 
 # wf-build: schedule the slices, one branch each, come back with a report
 
 The user owns the what; the agents own the how; tests decide when a slice is done, and an independent
 acceptance verifier decides when it is approved. This chat stays small: it schedules waves of slices,
-launches one orchestrator per slice, merges what they finish and shows one report. The user is pulled in
-only when an agent escalates.
+launches one orchestrator per slice, merges what they finish and shows one report. When an agent
+escalates, an `escalation-triage` subagent decides whether the agents can fix it (resume the slice with
+a targeted fix, or a minor replan that keeps every goal) or the user must decide. The user is pulled in only in that last case.
 
 ```
 Tier 0  this chat = scheduler: picks a wave, makes a branch + worktree per slice, merges in outline order
@@ -18,6 +19,8 @@ Tier 1  slice-orchestrator S2        slice-orchestrator S3        ... (then one 
           |                             |
           v                             v
 Tier 2  slice-builder -> slice-reviewer(s) -> acceptance-verifier, in that slice's worktree
+
+On ESCALATE: this chat -> escalation-triage (Tier 1, read-only) -> RESUME | REPLAN (build carries on) | STOP (ask the user)
 ```
 Slices that depend on each other, or that touch the same files, run in separate waves, one after the
 other. A slice that runs alone is a wave of one and takes the same path: its own branch, merged back.
@@ -42,6 +45,9 @@ other. A slice that runs alone is a wave of one and takes the same path: its own
   the defaults from the `wf-start` skill's `kit/config.env` and tell the user to add them (`/wf-update`).
   If `PARALLEL_SLICES` is missing, ask once whether the repo's tests can run twice at the same time
   (separate worktrees, no shared port, database, temp path or hardware); write `auto` or `off`.
+- Settings added in v2.1 (`AUTO_TRIAGE`, `MAX_TRIAGE_ROUNDS`) missing: treat `AUTO_TRIAGE` as `off` (every
+  escalation comes to the user, as before) and tell the user in one line that `/wf-update` adds escalation
+  triage.
 - Name this chat for this stage (rule: **Chat titles**) unless it already has the `/wf-build` title.
 - Only now set `PHASE=build` if it was `plan`.
 
@@ -77,8 +83,20 @@ Show `$WORK_DIR/build-report.md` to the user as it is (it is short on purpose), 
 - **PAUSED**: `MAX_SLICES_PER_RUN` slices were done this run (counted at wave boundaries). Ask: "Continue
   with `/wf-build` for the remaining slices now?" On a yes, carry on from the next wave (the state is on disk).
 - **SHOW-ME** slices are handled at the end of their wave (`references/scheduler.md` step 4.2).
-- **ESCALATE**: tell the user in two or three lines what escalated and why (from the report's "Needs
-  you"), then run `/wf-escalate` with that trigger. This is the one place the user is pulled in.
+- **ESCALATE** (triage said STOP, or the trigger needs a person): this is the one place the user is
+  pulled in, so make the ask unmissable. Do exactly this, in this order:
+  1. First line: `Build stopped: <slice> needs your decision.`
+  2. The escalation brief from the report's "Needs you", as written (question, what stopped, what
+     happened, why the agents cannot fix it, numbered options with one recommended).
+  3. One line on what is safe: which slices are merged, that the escalated slice's work is kept on its
+     branch, and that nothing more runs until they answer.
+  4. Last line, the question again: `Reply with an option number (recommended: <n>).`
+  Then stop and wait. Do not run `/wf-escalate`, change files or start another wave before the user
+  answers. On their answer, run `/wf-escalate` with the trigger and their chosen option.
+- **Resolved without you**: if the report lists slices that triage resumed or replanned, say so in one
+  line per slice ("S3 was resumed with a fix for <cause>" / "S3 was replanned: <what>, see decisions.md",
+  and "restarted because <why>" when it was built again) with the
+  DONE or PAUSED message, so the user can check the amendment at the code read.
 - **A slice-orchestrator returned no RESULT block**: show what it returned, read its `slices/<SLICE>.env`
   for how far it got, and recommend `BUILD_MODE=inline` if it did not launch subagents.
 
@@ -94,10 +112,15 @@ to run it (rule: **Hand-off**), then ask whether to continue. Continue only on a
   (The commit trailer `Verified-by: acceptance-verifier` records the agent check; a human approval is
   `Approved-by: <name>`, at a show-me or at the final code read.)
 - Merge a slice branch before it is approved, merge with a red merged test run, or resolve a merge
-  conflict by hand (abort and rerun the slice). Only this chat merges, and only `wf/*` slice branches into
+  conflict in this chat (abort; the slice escalates to triage, which normally resumes it so its builder
+  resolves the conflict in the slice's worktree, under review).
+- Throw work away. A slice that is replanned, restarted or undone keeps its work on its branch, a
+  `wf-backup/...` branch, a `wip(...)` commit or a stash. Only this chat merges, and only `wf/*` slice branches into
   the development branch, locally.
 - Push, or merge anything else (never into the base branch).
-- Fix a plan issue by improvising a new plan.
+- Fix a plan issue by improvising a new plan. A plan amendment comes only from the `escalation-triage`
+  subagent, within its limits, and is logged in `decisions.md` (`references/triage.md`). Never throw a
+  slice's work away and start it again outside such a replan.
 
 Adapted from obra/superpowers subagent-driven-development, test-driven-development and
 verification-before-completion (MIT).
