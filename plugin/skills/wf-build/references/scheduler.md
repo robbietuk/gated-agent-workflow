@@ -97,6 +97,9 @@ Slice block (verbatim):
 <paste>
 Binding constraints (verbatim):
 <paste>
+Triage guidance (verbatim: the slice's `Triage <n>:` and `User guidance:` notes and the latest triage's
+builder guidance, only when this slice reruns after an escalation; pass it to every builder):
+<paste or "none">
 Return only the RESULT block from slice-loop.md.
 ```
 Wait for every slice-orchestrator. Do not interrupt them (a message to this chat can cancel subagents).
@@ -155,9 +158,11 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
        trigger `integration failure` (name the slices merged before it and the failing tests). Later
        approved slices of the wave still try to merge.
 5. **Escalated slices** (`RESULT: ESCALATE`, "not what they meant", or an integration failure): once the
-   approved slices are merged, write the dated `decisions.md` entry (trigger, slice, what was tried,
-   evidence, the `wip(...)` commit if any), set the slice `Status: escalated`, keep its branch, clear
-   `WAVE`, and end the run with `RESULT: ESCALATE`. Do not start another wave.
+   approved slices are merged, follow `triage.md`. An `escalation-triage` subagent decides for each
+   one: **RETRY** or **AMEND** puts the slice back to `todo` (plan amended if needed, logged in
+   `decisions.md`) and the build carries on with the next wave without the user; **STOP** writes the
+   escalation brief into `build-report.md` "Needs you", sets the slice `Status: escalated`, keeps its
+   branch, clears `WAVE` and ends the run with `RESULT: ESCALATE`. On a STOP do not start another wave.
 6. Clear `WAVE` in `active.env`. Next wave (step 1).
 
 **`locked-tests.txt`**: lines `<SLICE>|<path>` (older kits: a bare `<path>`, owned by the `LOCK_SHA` in
@@ -173,7 +178,8 @@ PR description. `/wf-escalate` removes a line only when the user reverts that sl
 ## 5. After the last wave: the PR stage
 Set `PHASE=pr` and clear `SLICE`. Nested: launch one `pr-orchestrator` subagent (foreground) with the
 paths of `pr-stage.md` and the `wf-pr` skill, `WORK_DIR`, the base branch and the settings; it returns
-`RESULT: DONE | ESCALATE`. Inline: follow `pr-stage.md` yourself.
+`RESULT: DONE | ESCALATE`. Inline: follow `pr-stage.md` yourself. On `RESULT: ESCALATE` follow `triage.md` for the PR stage: a
+RETRY or AMEND keeps the build going without the user; a STOP ends the run with `RESULT: ESCALATE`.
 
 ## 6. Build report
 Write `$WORK_DIR/build-report.md` from `.workflow/kit/templates/build-report.md` (waves, slices, merges,

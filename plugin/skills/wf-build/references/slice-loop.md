@@ -108,8 +108,14 @@ Triggers: `stop-hook cap`, `review-round cap`, `plan issue from review`, `accept
 `locked test wrong`, `locked tests edited` (unrecorded, or this slice's own), `dirty tree`, `worktree setup`, `no subagents`.
 Before you return `RESULT: ESCALATE`: stop changing code, set `STATUS=escalated` and
 `ESCALATION=<trigger>: <one line>` in the state file, write what was tried and the evidence into the slice
-report's "Assumptions and parked items", and leave the worktree as it is. Do not revert anything:
-`/wf-escalate` proposes that to the user. The scheduler writes the `decisions.md` entry.
+report's "Assumptions and parked items", and leave the worktree as it is. Do not revert anything.
+Make the one-line reason concrete (the failing test or finding, file:line), because an
+`escalation-triage` agent reads it next and decides whether to rerun the slice, amend its plan, or stop
+for the user (`triage.md`). The scheduler writes the `decisions.md` entry.
+
+**Triage guidance.** If your prompt carries `Triage guidance` (this slice is a rerun after triage), pass
+it verbatim to every `slice-builder` you launch, under the same heading, and to the reviewers as context:
+it says what the last attempt tried and what not to repeat.
 
 ## Return
 End with exactly:

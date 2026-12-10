@@ -21,9 +21,13 @@ slice is done.
   `<path>|<owning slice>|<why>` in `$WORK_DIR/slices/<SLICE>.overrides` and in the slice report. The slice
   review, the acceptance verifier and the final branch review each check every override.
 - **Respect the limits** in `.workflow/config.env`: stop-hook runs `MAX_STOP_RUNS` (5), slice review rounds
-  `MAX_REVIEW_ROUNDS` (3), PR fix rounds `MAX_PR_FIX_ROUNDS` (2). On a limit: `/wf-escalate`. Never "one more try".
+  `MAX_REVIEW_ROUNDS` (3), PR fix rounds `MAX_PR_FIX_ROUNDS` (2), escalation triage `MAX_TRIAGE_ROUNDS` (2).
+  On a limit: escalate (inside `/wf-build` a worker returns `RESULT: ESCALATE`; elsewhere run `/wf-escalate`).
+  Never "one more try".
 - **Plan issues escalate; code issues get fixed.** If the outline, design or a requirement is wrong, do not
-  improvise a new plan inside a build or PR loop: run `/wf-escalate`.
+  improvise a new plan inside a build or PR loop: escalate. In `/wf-build` only the `escalation-triage`
+  subagent may amend the plan, and only in minor ways that keep every goal, req ID and hazard mitigation
+  (logged in `decisions.md`); anything bigger stops for the user.
 - **The repo's CI defines passing.** Before a slice is approved and before the PR, run the repo's own CI checks locally
   (`CI_CMD`, e.g. `make ci`, or the checks found in the Makefile / `.github/workflows/`, cached in
   `.workflow/ci-checks.md`; see `.workflow/kit/ci-procedure.md`). Never silence or weaken a check to get green.
@@ -38,8 +42,10 @@ slice is done.
   `build-report.md`. The chat does no building itself. With `BUILD_MODE=inline` the chat runs one slice at
   a time, each on its own branch, and launches the same workers. Slice agents work only in their worktree.
 - **Slices are approved by evidence, not by a typed "approve".** With `AUTO_APPROVE=true` a slice is
-  committed only on the acceptance verifier's APPROVE; FIX is another fix round; ESCALATE goes to the
-  user through `/wf-escalate`. The user is asked only on an escalation and at the final code read.
+  committed only on the acceptance verifier's APPROVE; FIX is another fix round; ESCALATE goes to an
+  `escalation-triage` subagent (`AUTO_TRIAGE`), which reruns the slice, amends the plan in a minor way, or
+  stops. The user is asked only when triage stops (one escalation brief: what stopped, why, numbered
+  options; they reply with a number, then `/wf-escalate`) and at the final code read.
 - **Stay inside the current slice.** Touch only what its acceptance criteria need; no drive-by refactors.
 - **Traceability.** Keep requirement / hazard IDs on slices, tests, commits and the PR description.
 - **Never** merge, push, force-push, `reset --hard`, `clean`, or delete branches without the user asking

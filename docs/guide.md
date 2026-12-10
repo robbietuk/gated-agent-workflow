@@ -304,6 +304,16 @@ The numbers live in `.workflow/config.env` as MAX_STOP_RUNS=5, MAX_REVIEW_ROUNDS
 
 Escalation is the planned exit from a loop that is not converging: revert, record what you learned, and go back to design or planning.
 
+**Triage first (in `/wf-build`).** Before anything reaches you, a fresh, read-only escalation-triage subagent reads the evidence and makes the real call:
+
+| Verdict | When | What happens |
+|---|---|---|
+| **RETRY** | The plan is fine; the code or the approach was wrong, or the slice clashed with another | The slice reruns from a fresh branch, with guidance on what not to repeat |
+| **AMEND** | A small gap in the slice block: a contradictory criterion, wrong tests-to-write, wrong order, a slice too big | A minor plan edit (reword, reorder, split, add a follow-up slice) that keeps every goal, req ID, hazard mitigation and design constraint. Logged in `decisions.md` with the Was/Now text and listed in the build report's "Resolved without you" |
+| **STOP** | Anything bigger: the design, spec, a requirement, a hazard, a merged slice's locked test, a repeat after a retry, or `MAX_TRIAGE_ROUNDS` (2) used up | You get one escalation brief and the build waits |
+
+The **escalation brief** is the only thing you need to read: the question you must answer, what stopped, what happened, why the agents cannot fix it, what is safe so far, and numbered options with one recommended. Reply with a number. Set `AUTO_TRIAGE=low-risk` to allow only reruns on high-risk or hazard slices, or `off` to send every escalation straight to you. Some triggers always come to you: a dirty tree, no subagents, a worktree or hook setup failure, edited locked tests, and your own "no" at a show-me or code read.
+
 **When it fires**
 
 - A loop limit is hit (stop hook 5 runs, slice review 3 rounds, PR fixes 2 rounds).
@@ -318,13 +328,15 @@ Escalation is the planned exit from a loop that is not converging: revert, recor
 
 **What `/wf-escalate` does**
 
+0.  Starts from the escalation brief and the option you picked (or writes the brief and asks, if you ran it yourself).
+
 1.  Sets `PHASE=escalated` in `.workflow/active.env`.
 
 2.  Proposes the git commands to revert the slice; **you confirm** before anything runs.
 
 3.  Appends a dated entry to `decisions.md`.
 
-4.  Routes back to `/wf-brainstorm` (rethink) or `/wf-plan` (replan), as you choose.
+4.  Routes to the option you picked: rerun the slice as is, `/wf-brainstorm` (rethink) or `/wf-plan` (replan).
 
 **Rethink or replan?**
 

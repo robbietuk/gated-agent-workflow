@@ -38,7 +38,7 @@
 - **Lock SHA:** <commit "test(S1): lock failing tests">
 - **Branch:** wf/<work-item>/S1   **Merge SHA:** <merge(S1) commit on the development branch>
 - **Verdict:** <APPROVE | FIX | ESCALATE> by <acceptance-verifier (model) | user>, <date> - <report: slice-S1-report.md>
-- **Notes:** <review findings parked, decisions, links to decisions.md>
+- **Notes:** <review findings parked, decisions, links to decisions.md; `Triage <n>: RETRY|AMEND - <cause>` lines added by /wf-build when escalation-triage reran or amended this slice>
 
 ### S2: <goal>
 - **Goal:**
