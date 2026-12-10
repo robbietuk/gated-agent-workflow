@@ -34,7 +34,9 @@ claim; and commit the approved slice on `BRANCH` with the message in `slice-loop
 ## Never
 - Write `outline.md`, `.workflow/active.env`, `locked-tests.txt` or `decisions.md` (the scheduler syncs
   them when the wave ends).
-- Edit, skip or loosen a locked test, or ask a worker to.
+- Edit, skip or loosen a locked test yourself, or ask a worker to. (A builder may override an earlier
+  slice's locked test on a hard conflict, recorded in `slices/<SLICE>.overrides`; check it in step 3 and
+  commit it on its own in step 6.)
 - Commit a slice the acceptance verifier (or the user) has not approved.
 - Merge, push, rebase, force anything, `reset --hard`, `clean`, or delete branches.
 - Keep going past a limit (`MAX_STOP_RUNS`, `MAX_REVIEW_ROUNDS`) or improvise a new plan when the outline

@@ -15,7 +15,10 @@
 #   TEST_CMD inside that slice's worktree. While a wave runs (WAVE=... in active.env) a builder stop it
 #   cannot tie to a slice and its worktree fails closed: the builder is told to escalate.
 # When it gates it:
-#   1. refuses edits to locked tests (asks the agent to restore them),
+#   1. refuses edits to locked tests (asks the agent to restore them). One exception (LOCK_OVERRIDES=true,
+#      the default): a test locked by ANOTHER slice may change when the builder recorded the override as
+#      "<path>|<owning slice>|<reason>" in $WORK_DIR/slices/<SLICE>.overrides. A slice's own locked tests
+#      never change.
 #   2. runs BUILD_CMD then TEST_CMD (from .workflow/config.env),
 #   3. on failure, auto-submits a follow-up telling the agent to fix the code,
 #   4. after MAX_STOP_RUNS failing runs, tells the agent to stop and /wf-escalate.
@@ -114,6 +117,7 @@ BUILD_CMD=""
 TEST_CMD=""
 MAX_STOP_RUNS=""
 BUILD_MODE=""
+LOCK_OVERRIDES=""
 # shellcheck disable=SC1091
 if [ -f ".workflow/config.env" ]; then . ".workflow/config.env"
 elif [ -f ".cursor/workflow.env" ]; then . ".cursor/workflow.env"   # older copy-in installs
@@ -252,20 +256,50 @@ SLICE_LABEL="${SLICE:-current slice}"
 # Lines are "<SLICE>|<path>" (v2) or a bare "<path>" (older kits). Every merged slice's tests, plus this
 # slice's own (written to slices/<SLICE>.locked until the slice is merged), are checked against this
 # slice's lock commit: its branch starts from the development branch, which holds every merged lock.
+# Overrides: a test locked by another slice may change only when this slice recorded it, with a reason, in
+# slices/<SLICE>.overrides ("<path>|<owning slice>|<reason>"). This slice's own locked tests never change.
+SAFE_LOCK_SLICE="$(printf '%s' "${SLICE:-}" | tr -cd 'A-Za-z0-9_.-')"
 LOCK_LIST="$WORK_DIR/locked-tests.txt"
-OWN_LIST="$WORK_DIR/slices/$(printf '%s' "${SLICE:-}" | tr -cd 'A-Za-z0-9_.-').locked"
+OWN_LIST="$WORK_DIR/slices/${SAFE_LOCK_SLICE}.locked"
+OVR_LIST="$WORK_DIR/slices/${SAFE_LOCK_SLICE}.overrides"
+trim() { printf '%s' "$1" | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//'; }
 if [ -n "$LOCK_SHA" ] && { [ -f "$LOCK_LIST" ] || [ -f "$OWN_LIST" ]; }; then
   LOCKED=()
+  OWN_PATHS=""
   for f in "$LOCK_LIST" "$OWN_LIST"; do
     [ -f "$f" ] || continue
     while IFS= read -r line || [ -n "$line" ]; do
-      line="$(printf '%s' "$line" | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+      line="$(trim "$line")"
       case "$line" in ''|'#'*) continue ;; esac
-      case "$line" in *'|'*) line="${line#*|}" ;; esac
-      line="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//')"
-      [ -n "$line" ] && LOCKED+=("$line")
+      owner=""
+      case "$line" in *'|'*) owner="$(trim "${line%%|*}")"; line="${line#*|}" ;; esac
+      line="$(trim "$line")"
+      [ -n "$line" ] || continue
+      LOCKED+=("$line")
+      if [ "$f" = "$OWN_LIST" ] || { [ -n "$owner" ] && [ "$owner" = "${SLICE:-}" ]; }; then
+        OWN_PATHS="${OWN_PATHS}${line}
+"
+      fi
     done < "$f"
   done
+  # Recorded overrides (path, owner and a reason all present; never one of this slice's own tests).
+  OVR_PATHS=""
+  if [ "${LOCK_OVERRIDES:-true}" != false ] && [ -f "$OVR_LIST" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="$(trim "$line")"
+      case "$line" in ''|'#'*) continue ;; esac
+      opath="$(trim "${line%%|*}")"; rest="${line#*|}"
+      [ "$rest" != "$line" ] || continue
+      oowner="$(trim "${rest%%|*}")"; oreason="${rest#*|}"
+      [ "$oreason" != "$rest" ] || continue
+      oreason="$(trim "$oreason")"
+      { [ -n "$opath" ] && [ -n "$oowner" ] && [ -n "$oreason" ]; } || continue
+      [ "$oowner" != "${SLICE:-}" ] || continue
+      printf '%s' "$OWN_PATHS" | grep -Fxq -- "$opath" && continue
+      OVR_PATHS="${OVR_PATHS}${opath}
+"
+    done < "$OVR_LIST"
+  fi
   if [ "${#LOCKED[@]}" -gt 0 ]; then
     if ! git -C "$RUN_DIR" rev-parse -q --verify "${LOCK_SHA}^{commit}" >/dev/null 2>&1; then
       emit "stop-gate: LOCK_SHA=${LOCK_SHA} in ${LOCK_SRC} is not a commit in this repo, so locked tests cannot be checked. Stop and tell the user; do not edit tests. Fix ${LOCK_SRC} (LOCK_SHA = the 'test(<slice>): lock failing tests' commit) or run /wf-escalate."
@@ -273,9 +307,32 @@ if [ -n "$LOCK_SHA" ] && { [ -f "$LOCK_LIST" ] || [ -f "$OWN_LIST" ]; }; then
     fi
     GIT_IN=""
     [ "$RUN_DIR" = "$ROOT" ] || GIT_IN="-C \"${RUN_DIR}\" "
-    CHANGED="$(git -C "$RUN_DIR" diff --name-only "$LOCK_SHA" -- "${LOCKED[@]}" 2>&1)"
+    ALL_CHANGED="$(git -C "$RUN_DIR" diff --name-only "$LOCK_SHA" -- "${LOCKED[@]}" 2>&1)"
+    # Drop the recorded overrides of other slices' tests; whatever is left must be restored.
+    CHANGED=""
+    BLOCKED=()
+    while IFS= read -r cf; do
+      [ -n "$cf" ] || continue
+      if [ -n "$OVR_PATHS" ] && printf '%s' "$OVR_PATHS" | grep -Fxq -- "$cf"; then continue; fi
+      CHANGED="${CHANGED}${cf}
+"
+      BLOCKED+=("$cf")
+    done <<EOF_CHANGED
+$ALL_CHANGED
+EOF_CHANGED
+    CHANGED="${CHANGED%
+}"
     if [ -n "$CHANGED" ]; then
-      FILES="$(printf '%s ' "${LOCKED[@]}")"
+      FILES="$(printf '%s ' "${BLOCKED[@]}")"
+      if [ "${LOCK_OVERRIDES:-true}" != false ]; then
+        OVR_HOW="
+If a test locked by an EARLIER slice truly conflicts with this slice's acceptance criteria (both cannot hold),
+you may override it instead: keep the change minimal, never delete or skip the test, add the line
+  <path>|<owning slice>|<why both cannot hold>
+to ${OVR_LIST}, and list it under \"Lock overrides\" in the slice report. This slice's own locked tests can never be overridden."
+      else
+        OVR_HOW=""
+      fi
       if [ "$PAST_CAP" = true ]; then
         emit "stop-gate: locked tests are still modified for ${SLICE_LABEL} after the run cap:
 ${CHANGED}
@@ -286,9 +343,9 @@ Stop now: do not change any more code. ${CAP_LOCK_HOW}" stop
       emit "Locked tests were modified for ${SLICE_LABEL}:
 ${CHANGED}
 
-Locked tests define done; they must not be edited. Restore them now:
+Locked tests define done. Restore them now:
   git ${GIT_IN}checkout ${LOCK_SHA} -- ${FILES% }
-Then fix the production code, not the tests. If a locked test itself seems wrong, stop and ${LOCK_ESCALATE}."
+Then fix the production code, not the tests. If a locked test itself seems wrong, stop and ${LOCK_ESCALATE}.${OVR_HOW}"
       exit 0
     fi
   fi

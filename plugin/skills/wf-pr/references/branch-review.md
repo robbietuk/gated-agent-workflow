@@ -34,14 +34,14 @@ IMPORTANT / NIT. Drop or merge the rest with reasons.
 ## Ranking (finding-verifier decides; these are the definitions)
 | Rank | Meaning | Action in wf-pr |
 |---|---|---|
-| BLOCKER | unsafe or wrong on a realistic path; needs a design/outline change; touches a locked test | `/wf-escalate` |
+| BLOCKER | unsafe or wrong on a realistic path; needs a design/outline change; touches a locked test (other than a justified, recorded lock override) | `/wf-escalate` |
 | IMPORTANT | real defect or test gap on a req/hazard ID, fixable in code | fix; max 2 rounds |
 | NIT | local, no behaviour risk | fix |
 
 ## Fix round mechanics
 1. Record `FIX_BASE=$(git rev-parse HEAD)`.
 2. Fix every open IMPORTANT and NIT finding. No new features, no unrelated cleanups.
-3. Run `BUILD_CMD` and `TEST_CMD`; read the output; check locked tests unchanged.
+3. Run `BUILD_CMD` and `TEST_CMD`; read the output; check locked tests unchanged (overridden paths against their `OVERRIDE_SHA`).
 4. Commit `fix(review): ...`.
 5. Re-run only the lenses that raised findings, scoped: pass the open findings and `FIX_BASE..HEAD`. They
    answer ADDRESSED / NOT ADDRESSED and flag new breakage in the fix diff only. New observations outside

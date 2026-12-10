@@ -32,9 +32,22 @@ Read `tdd.md` first.
 ## b. Implement (green)
 - Write the minimal production code that makes the locked tests pass. Stay inside the slice: no extra
   features, no drive-by refactors. Follow the patterns named in the design.
-- Never edit, delete, skip, or weaken a file in `locked-tests.txt` or `slices/<SLICE>.locked`. If a locked
-  test looks wrong, stop and report ESCALATE (reason "locked test wrong"). You may add *extra* tests in new
-  files.
+- **Your own locked tests** (`slices/<SLICE>.locked`, or `<SLICE>|...` lines in `locked-tests.txt`): never
+  edit, delete, skip or weaken them. If one looks wrong, stop and report ESCALATE (reason "locked test
+  wrong"). You may add *extra* tests in new files.
+- **Tests locked by earlier slices** (the other lines of `locked-tests.txt`): leave them alone wherever you
+  can; fix production code first. Override one only on a **hard conflict**: this slice's acceptance criteria
+  (or binding constraints) and that test cannot both hold, whatever the production code does. Not for a
+  test that is merely inconvenient, flaky or slow to satisfy. Only when `LOCK_OVERRIDES` is not `false`
+  (otherwise ESCALATE, reason "locked test wrong"). To override:
+  1. Make the smallest change that resolves the conflict. Never delete or skip the test, and keep every
+     assertion the conflict does not touch. If the change would drop a requirement or hazard ID's
+     coverage, or the conflict means the outline or design is wrong, ESCALATE ("plan issue") instead.
+  2. Add one line per file to `$WORK_DIR/slices/<SLICE>.overrides`:
+     `<path>|<owning slice>|<why both cannot hold, with the criterion IDs>`. The hook only accepts a
+     change that is recorded there.
+  3. List it under "Lock overrides" in the slice report: the file, the owning slice, the old and new
+     assertion, why, and what still covers the owning slice's criterion.
 - **Escalating:** before you return `RESULT: ESCALATE` for any reason, create the empty file
   `$WORK_DIR/.builder-escalated-<SLICE>`. It tells the hook not to send you back to fixing.
 - When you end your run the **hook** runs `BUILD_CMD` + `TEST_CMD` in your worktree (Cursor's
@@ -57,7 +70,7 @@ Read `tdd.md` first.
 Fill `$WORK_DIR/slice-<SLICE>-report.md` from `.workflow/kit/templates/slice-report.md` (leave its
 "Review and verdict" section for the orchestrator). Write it for a reader who has not seen the code:
 the one sentence first, every acceptance criterion with its test and result, the 2-3 hunks worth
-reading, the exact commands and counts, and anything you assumed. On a fix round, update the report.
+reading, the exact commands and counts, any lock overrides, and anything you assumed. On a fix round, update the report.
 
 Do **not** commit the production code: the slice is committed only after it is approved. Set
 `STATUS=reviewing` in the state file.
@@ -70,5 +83,6 @@ Slice: <SLICE>
 Report: <WORK_DIR>/slice-<SLICE>-report.md
 Tests: <TEST_CMD> -> <N passed, M failed>
 Stop-hook runs: <n>/<MAX_STOP_RUNS>
+Lock overrides: <none | n, listed in slices/<SLICE>.overrides>
 Escalation reason: <only when ESCALATE: stop-hook cap | locked test wrong | plan issue: <one line>>
 ```

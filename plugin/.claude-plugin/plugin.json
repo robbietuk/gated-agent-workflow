@@ -1,6 +1,6 @@
 {
   "name": "gated-agent-workflow",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Gated, mostly agentic workflow for features and bug fixes: spec, research, brainstorm, plan, test-first slices, scaled reviews and a PR, with human approval at each gate.",
   "author": {
     "name": "Robert Twyman Skelly"

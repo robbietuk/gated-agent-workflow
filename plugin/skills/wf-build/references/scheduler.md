@@ -10,7 +10,7 @@ path, so serial and parallel slices leave the same history.
 was checked out when `/wf-build` first ran; stored as `DEV_BRANCH` in `active.env`). Never the base branch.
 
 The scheduler is the only writer of `outline.md`, `.workflow/active.env`, `locked-tests.txt`,
-`decisions.md` and `build-report.md` during a build, and the only agent that merges.
+`lock-overrides.txt`, `decisions.md` and `build-report.md` during a build, and the only agent that merges.
 
 ## 0. Before the first wave
 - `DEV_BRANCH`: if `active.env` has none, set it to `git branch --show-current` (refuse a detached HEAD or
@@ -70,7 +70,7 @@ For each slice, from `DEV_BRANCH`'s current `HEAD` (`Base SHA`; the same for eve
   STATUS=todo
   ```
 - Delete stale per-slice files: `.stop-runs-<SLICE>`, `.builder-escalated-<SLICE>`,
-  `last-run-<SLICE>.log`, `slices/<SLICE>.locked`.
+  `last-run-<SLICE>.log`, `slices/<SLICE>.locked`, `slices/<SLICE>.overrides`.
 Then set in `active.env`: `WAVE=<S2,S3>` (the hook fails closed on an untagged builder while `WAVE` is
 set), `SLICE=<first slice of the wave>`, `LOCK_SHA=<that slice's Lock SHA, or empty>` (the Claude Code
 hook reads it), and `PHASE=build`.
@@ -126,8 +126,8 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
    ```
    - **Conflict:** `git merge --abort`. Set the slice back to `todo` with a note (its branch is renamed to
      `wf-backup/...` when it reruns, alone, from the new `HEAD`). Later slices of the wave still merge.
-   - **Clean:** run `BUILD_CMD`, `TEST_CMD` and the locked-test check (each slice's files against its own
-     Lock SHA, see `locked-tests.txt` below) on the merged tree, saving the output to
+   - **Clean:** run `BUILD_CMD`, `TEST_CMD` and the locked-test check (see `locked-tests.txt` below; the
+     slice being merged may change only the files in its `slices/<SLICE>.overrides`) on the merged tree, saving the output to
      `$WORK_DIR/merge-<SLICE>.log` with a header `# <date> HEAD=<sha> merging <branch> cmd=<...>` and
      `# exit <code>`.
      - Green -> commit the merge:
@@ -137,14 +137,23 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
        Verified-by: acceptance-verifier (<model>), verified tree committed as <FEAT_SHA>   (or Approved-by: <user>)
        Integration-tests: <TEST_CMD> -> <counts> on the merged tree (tests only; no second review)
        Integration-log: <WORK_DIR>/merge-<SLICE>.log
+       Lock-overrides: <path (locked by <slice>), ... | none>
        ```
        Append the slice's locked test paths to `locked-tests.txt` as `<SLICE>|<path>` lines (from
-       `slices/<SLICE>.locked`), set the slice `Status: done`, fill `Merge SHA`, tick its acceptance
+       `slices/<SLICE>.locked`). For each line of `slices/<SLICE>.overrides`, append
+       `<path>|<owning slice>|<SLICE>|<OVERRIDE_SHA>|<why>` to `lock-overrides.txt` and write a dated
+       `decisions.md` entry (trigger `lock override`: the file, both slices, why, decided by the builder,
+       checked by the slice review and the acceptance verifier; the branch review checks it again). Set
+       the slice `Status: done`, fill `Merge SHA`, tick its acceptance
        criteria, and add the "Merged" line to its report. Keep the branch: it is merged, and the history
        shows the slice as one unit.
      - Red -> `git merge --abort` (nothing was committed, `DEV_BRANCH` is unchanged). The slices are not
-       independent after all: the slice escalates with trigger `integration failure` (name the slices
-       merged before it and the failing tests). Later approved slices of the wave still try to merge.
+       independent after all. If the failures are locked tests of a slice merged before it in this wave,
+       and this slice has not been rerun for that reason already, set it back to `todo` with a note
+       naming the failing tests: it reruns alone from the new `HEAD`, where its builder sees those locked
+       tests and may override one on a hard conflict, with a note. Otherwise the slice escalates with
+       trigger `integration failure` (name the slices merged before it and the failing tests). Later
+       approved slices of the wave still try to merge.
 5. **Escalated slices** (`RESULT: ESCALATE`, "not what they meant", or an integration failure): once the
    approved slices are merged, write the dated `decisions.md` entry (trigger, slice, what was tried,
    evidence, the `wip(...)` commit if any), set the slice `Status: escalated`, keep its branch, clear
@@ -153,7 +162,13 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
 
 **`locked-tests.txt`**: lines `<SLICE>|<path>` (older kits: a bare `<path>`, owned by the `LOCK_SHA` in
 `active.env`). To check that no locked test changed, for each slice compare its own files against its own
-Lock SHA: `git diff --name-only <Lock SHA of S> -- <paths of S>` must be empty.
+Lock SHA: `git diff --name-only <Lock SHA of S> -- <paths of S>` must be empty. A path in
+`lock-overrides.txt` is compared against its latest override commit instead (the override re-locks it):
+`git diff --name-only <OVERRIDE_SHA> -- <path>` must be empty.
+
+**`lock-overrides.txt`**: lines `<path>|<owning slice>|<overriding slice>|<OVERRIDE_SHA>|<why>`, appended
+when the overriding slice merges. Read by the locked-test checks and the branch review, and listed in the
+PR description. `/wf-escalate` removes a line only when the user reverts that slice.
 
 ## 5. After the last wave: the PR stage
 Set `PHASE=pr` and clear `SLICE`. Nested: launch one `pr-orchestrator` subagent (foreground) with the
@@ -162,5 +177,5 @@ paths of `pr-stage.md` and the `wf-pr` skill, `WORK_DIR`, the base branch and th
 
 ## 6. Build report
 Write `$WORK_DIR/build-report.md` from `.workflow/kit/templates/build-report.md` (waves, slices, merges,
-anything that needs the user) and end the run with one of: `DONE` (every slice merged and the branch
+lock overrides, anything that needs the user) and end the run with one of: `DONE` (every slice merged and the branch
 review has run), `PAUSED`, `ESCALATE`. The `/wf-build` skill says what to do with each.

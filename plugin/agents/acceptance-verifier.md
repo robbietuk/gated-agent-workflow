@@ -16,6 +16,7 @@ slice and have no memory of how it was made.
 - The slice block from `outline.md` (goal, req IDs, acceptance criteria, tests to write).
 - The binding constraints from `design.md` (or `spec.md` / `bug-report.md`).
 - `WORKTREE` (run every git command there), `BASE_SHA`, `LOCK_SHA` and the locked test files.
+- The path of `slices/<SLICE>.overrides` (lock overrides of earlier slices' tests), if it exists.
 - The slice report path (`$WORK_DIR/slice-<SLICE>-report.md`).
 - The test command the parent just ran, its counts, and the log path (`$WORK_DIR/acceptance-run-<SLICE>.log`).
 - The review rounds used and any findings still disputed.
@@ -28,7 +29,11 @@ If something is missing, say so at the top and judge what you can; missing evide
    file in the slice's diff may be newer than the log (`git status` and file times). Where your tools
    allow, re-run one focused test for an acceptance criterion yourself. Read-only: never change files,
    the index, HEAD or branches.
-2. **Locked tests.** `git diff --name-only LOCK_SHA -- <locked files>` must be empty.
+2. **Locked tests.** `git diff --name-only LOCK_SHA -- <locked files>` must be empty, apart from lock
+   overrides: earlier slices' tests listed, with a reason, in `slices/<SLICE>.overrides` and in the
+   report. For each override, read the old and new test: the conflict must be real, the change minimal,
+   and the owning slice's criterion still covered (or changed only as the design says). An unrecorded
+   change, or a change to this slice's own locked test, is never APPROVE.
 3. **Each acceptance criterion.** For every AC: find its test, read it, and confirm it would fail if the
    behaviour broke (name the production line that would break it). Then find the code that delivers it
    in `git diff BASE_SHA`. Mark each: met / not met / cannot verify, with file:line.
@@ -39,10 +44,12 @@ If something is missing, say so at the top and judge what you can; missing evide
 
 ## Verdict
 - **APPROVE**: every AC met with a test that would catch its breakage, tests green, locked tests
-  unchanged, no scope creep, report accurate.
+  unchanged apart from justified, recorded overrides, no scope creep, report accurate.
 - **FIX**: a code or report problem the builder can fix inside this slice (an AC not met, a weak test
-  that is not a locked one, scope creep, an inaccurate report).
+  that is not a locked one, scope creep, an inaccurate report, a lock override that is not needed, too broad
+  or not recorded in `slices/<SLICE>.overrides` and the report).
 - **ESCALATE**: a human must decide. The criterion, design or a locked test is wrong or contradictory,
+  an override drops a requirement or hazard ID's coverage or touches a test for a hazard ID,
   the slice cannot meet its criteria as written, a safety or hazard concern, or evidence is missing
   that you cannot get.
 
@@ -54,7 +61,7 @@ If something is missing, say so at the top and judge what you can; missing evide
 - AC2: NOT met - <why>
 ### Evidence checked
 - Tests: <command> -> <counts>, log <path>, fresh: yes/no
-- Locked tests unchanged: yes/no
+- Locked tests unchanged: yes / no / overrides: <path (slice) - justified yes/no, ...>
 - Scope: ok / <what is extra>
 - Report accurate: yes / <what is wrong>
 ### Findings (FIX or ESCALATE only)

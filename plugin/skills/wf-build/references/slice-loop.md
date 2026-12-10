@@ -30,15 +30,17 @@ and `REVIEW_BUDGET` (how many reviewers you may run at once).
   constraints, SHAs, absolute paths including `WORKTREE`) and never your conversation.
 - **Keep your context small.** Ask workers for their short result block only; read details from disk.
 - **You cannot ask the user anything.** Anything that needs the user ends the run with `RESULT: ESCALATE`.
-- **Never** push, merge, rebase, `reset --hard`, `clean`, delete branches, or edit a locked test. Never
-  weaken a check. Merging is the scheduler's job.
+- **Never** push, merge, rebase, `reset --hard`, `clean`, delete branches, or edit a locked test yourself.
+  Never weaken a check. Merging is the scheduler's job. The builder may override a test locked by an
+  earlier slice on a hard conflict, recorded in `$WORK_DIR/slices/<SLICE>.overrides` (`build-slice.md`
+  step b); this slice's own locked tests never change.
 
 ## State file
 `$WORK_DIR/slices/<SLICE>.env`, created by the scheduler with `WORKTREE`, `BRANCH`, `BASE_SHA` and
 (if any) `LOCK_SHA`. You and the builder add or update: `STATUS` (tests-locked | implementing | reviewing |
 verifying | approved | show-me | escalated), `LOCK_SHA`, `REVIEW_ROUNDS` (`n/<MAX_REVIEW_ROUNDS>`),
-`VERDICT` (`APPROVE by acceptance-verifier (<model>), <date>`), `FEAT_SHA`, `ESCALATION` (trigger and one
-line). The stop hook reads `WORKTREE` and `LOCK_SHA` from it.
+`VERDICT` (`APPROVE by acceptance-verifier (<model>), <date>`), `OVERRIDE_SHA` (only with lock overrides),
+`FEAT_SHA`, `ESCALATION` (trigger and one line). The stop hook reads `WORKTREE` and `LOCK_SHA` from it.
 
 ## Steps
 1. **Start.** `git -C "$WORKTREE" status --porcelain` must be empty apart from `.workflow/`; the
@@ -55,7 +57,10 @@ line). The stop hook reads `WORKTREE` and `LOCK_SHA` from it.
      `RESULT: ESCALATE` and the builder's reason.
 3. **Check, do not trust.** In `WORKTREE`, run `TEST_CMD` yourself and read the counts. Run
    `git diff --name-only $LOCK_SHA -- <locked files>` (every path in `locked-tests.txt` plus
-   `slices/<SLICE>.locked`): it must be empty. Red or changed -> launch the builder again with the output
+   `slices/<SLICE>.locked`): it must be empty, apart from tests of **earlier** slices recorded with a
+   reason in `slices/<SLICE>.overrides` (never this slice's own). An override must also be listed in the
+   slice report. Red, an unrecorded change, or an override of this slice's own test -> launch the builder
+   again with the output
    (this counts as a review round), or ESCALATE if the cap is reached. The hook counts failing
    build/test runs per slice (`$WORK_DIR/.stop-runs-<SLICE>`), across every builder you launch for it: if
    that count has reached `MAX_STOP_RUNS`, ESCALATE ("stop-hook cap") instead of launching another builder.
@@ -69,7 +74,7 @@ line). The stop hook reads `WORKTREE` and `LOCK_SHA` from it.
    with `# exit <code>` (the verifier reads it). Then:
    - `AUTO_APPROVE=true` (the default), or `low-risk` for a slice with `Risk flag: low|med` and no hazard
      IDs: launch `acceptance-verifier` with the slice block, the binding constraints, `WORKTREE`,
-     `Base SHA`, `LOCK_SHA`, the locked files, the report path, the `TEST_CMD` you ran with its counts and
+     `Base SHA`, `LOCK_SHA`, the locked files, the path of `slices/<SLICE>.overrides`, the report path, the `TEST_CMD` you ran with its counts and
      the log path, and the review rounds used.
      - **APPROVE** -> step 6.
      - **FIX** -> one fix round as in step 4 (it counts toward `MAX_REVIEW_ROUNDS`), then step 5 again.
@@ -78,8 +83,16 @@ line). The stop hook reads `WORKTREE` and `LOCK_SHA` from it.
      `acceptance-verifier` as above (its verdict goes in the report to help the user), then set
      `STATUS=show-me` and end the run with `RESULT: SHOW-ME`; the user's chat shows the slice report at
      the end of the wave and asks for approval. A FIX or ESCALATE verdict is handled first, as above.
-6. **Commit on the slice branch.** In `WORKTREE`, `git add` the slice's files (never anything under
-   `.workflow/`) and commit on `BRANCH`:
+6. **Commit on the slice branch.** In `WORKTREE`, first, if `slices/<SLICE>.overrides` has lines, commit
+   only the overridden test files, on their own, so the history shows each override:
+   ```
+   test(<SLICE>): override locked tests of <owning slices> [<req IDs>]
+
+   Lock-override: <path> (locked by <slice>) - <why>      (one line per file)
+   Verified-by: acceptance-verifier (<model if known>)
+   ```
+   and record `OVERRIDE_SHA` in the state file. Then `git add` the rest of the slice's files (never
+   anything under `.workflow/`) and commit on `BRANCH`:
    ```
    feat(<SLICE>): <goal> [<req IDs>]
 
@@ -92,7 +105,7 @@ line). The stop hook reads `WORKTREE` and `LOCK_SHA` from it.
 
 ## Escalating
 Triggers: `stop-hook cap`, `review-round cap`, `plan issue from review`, `acceptance verifier`,
-`locked test wrong`, `locked tests edited`, `dirty tree`, `worktree setup`, `no subagents`.
+`locked test wrong`, `locked tests edited` (unrecorded, or this slice's own), `dirty tree`, `worktree setup`, `no subagents`.
 Before you return `RESULT: ESCALATE`: stop changing code, set `STATUS=escalated` and
 `ESCALATION=<trigger>: <one line>` in the state file, write what was tried and the evidence into the slice
 report's "Assumptions and parked items", and leave the worktree as it is. Do not revert anything:
@@ -106,6 +119,7 @@ Slice: <SLICE>
 Branch: <BRANCH> at <FEAT_SHA or HEAD>
 Report: <WORK_DIR>/slice-<SLICE>-report.md
 Rounds: review <n>/<MAX_REVIEW_ROUNDS>, stop-hook <n>/<MAX_STOP_RUNS>
+Lock overrides: <none | <path> (locked by <slice>), ...>
 Subagents: <e.g. slice-builder x2, slice-reviewer x1, acceptance-verifier>
 Escalation: <trigger> - <one line>   (only for ESCALATE)
 ```

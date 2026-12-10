@@ -24,7 +24,8 @@ You verify code review findings. Reviewers over-report; your job is to keep only
    - **DROP** - speculative, already handled, wrong about the code, or pure preference. Give the reason.
    - **MERGE** - duplicate of another finding (name which).
 4. Final rank for kept findings:
-   - **BLOCKER** - unsafe or incorrect on a realistic path, a locked test was changed, or the fix needs a
+   - **BLOCKER** - unsafe or incorrect on a realistic path, a locked test was changed without a recorded
+     override in `lock-overrides.txt` or an override is not justified, or the fix needs a
      design/outline change (plan issue).
    - **IMPORTANT** - real defect, missing error handling, or a test gap on a req/hazard ID; fixable in code.
    - **NIT** - small, local, no behaviour risk.

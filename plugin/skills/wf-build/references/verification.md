@@ -15,7 +15,8 @@ Before saying anything is done, fixed, passing or ready:
 | Build succeeds | build command exit 0 | linter clean |
 | Bug fixed | the regression test that failed now passes | code changed |
 | Regression test works | red then green observed | it passes once |
-| Locked tests untouched | `git diff --name-only $LOCK_SHA -- <files>` empty | "I didn't touch them" |
+| Locked tests untouched | `git diff --name-only $LOCK_SHA -- <files>` empty, apart from recorded overrides | "I didn't touch them" |
+| Override justified | the old and new assertion, and the criterion that conflicts, side by side | "it was in the way" |
 | Subagent did X | the diff shows X | the subagent says so |
 | Slice meets criteria | each AC checked against code + test | tests green |
 

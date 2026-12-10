@@ -19,7 +19,7 @@ you and what is in the repository. This is a slice-scoped gate, not a merge revi
 - The relevant constraints from `design.md` (or `spec.md` / `bug-report.md`).
 - `WORKTREE` (the slice's git worktree: run every git command there), `BASE_SHA` (commit before the
   slice) and `HEAD` or "working tree".
-- The locked test files and `LOCK_SHA`.
+- The locked test files and `LOCK_SHA`, and the lock overrides (`slices/<SLICE>.overrides`), if any.
 - The implementer's short summary and latest test output.
 
 If something is missing, list it at the top of your report and review what you can.
@@ -30,7 +30,14 @@ If something is missing, list it at the top of your report and review what you c
 - Read-only. Never change files, the index, HEAD or branches. Do not spawn subagents.
 - Do not trust the summary. Claims and rationales ("kept simple per YAGNI") are not evidence; the diff is.
 - Do not re-run the full suite. Run one focused test only if the code raises a specific doubt.
-- Check `git diff --name-only LOCK_SHA -- <locked files>` is empty. Any change to a locked test is Critical.
+- Check `git diff --name-only LOCK_SHA -- <locked files>` is empty, apart from **lock overrides**: tests of
+  an earlier slice listed in `slices/<SLICE>.overrides`. Any other change to a locked test, or a change to
+  this slice's own locked test, is Critical. For each override check: the conflict is real (this slice's
+  criterion and the old assertion cannot both hold; name both), the change is the smallest that resolves
+  it (no deleted or skipped test, no unrelated assertion loosened), the owning slice's criterion is still
+  covered or its change follows from the design, and the slice report lists it. A needless or oversized
+  override is Important (code: restore or narrow it); one that drops a requirement or hazard ID's coverage,
+  or shows the outline or design is wrong, is a plan finding.
 
 ## Stage 1: Spec compliance (do this first)
 For each acceptance criterion: met / not met / cannot verify, with file:line.

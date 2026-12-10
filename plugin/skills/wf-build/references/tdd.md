@@ -42,4 +42,5 @@ Only while green. Remove duplication, improve names. Do not add behaviour. Re-ru
 | "Too simple to test" | Simple code breaks; the test takes a minute. |
 | "I'll test after" | Tests written after pass immediately and prove nothing. |
 | "Already checked manually" | Not repeatable, not recorded, not evidence. |
-| "The test is wrong, I'll tweak it" | After the lock commit, that is `/wf-escalate`, never an edit. |
+| "The test is wrong, I'll tweak it" | After the lock commit, your own slice's test is `/wf-escalate`, never an edit. An earlier slice's test changes only on a hard conflict, recorded as an override. |
+| "That old test is in the way" | Fix the production code first. Override only when both cannot hold, and say why. |

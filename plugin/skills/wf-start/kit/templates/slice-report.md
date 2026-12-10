@@ -27,8 +27,13 @@ Worth reading (2-3 hunks at most):
 ## Evidence
 - **Tests:** `<TEST_CMD>` -> <N passed, 0 failed> (<date time>)
 - **CI checks (fast, local):** <check -> result, each; or "none apply">
-- **Locked tests unchanged:** `git diff --name-only <Lock SHA> -- <files>` -> empty
+- **Locked tests unchanged:** `git diff --name-only <Lock SHA> -- <files>` -> empty (apart from the lock overrides below)
 - **Stop-hook runs used:** <n>/<MAX_STOP_RUNS>
+
+## Lock overrides
+<!-- "None." unless this slice changed a test locked by an earlier slice (also listed in slices/<SLICE>.overrides). -->
+| File | Locked by | Old assertion | New assertion | Why both cannot hold | Still covers the owner's AC by |
+|---|---|---|---|---|---|
 
 ## Assumptions and parked items
 - <anything the builder had to guess, with why; or "none">

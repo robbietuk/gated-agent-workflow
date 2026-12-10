@@ -350,14 +350,24 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 | PR fix -> re-run | 2 rounds (`MAX_PR_FIX_ROUNDS`) | `/wf-escalate` | wf-pr skill |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 
-Never: keep going past a limit, or edit/loosen a locked test. The hook detects locked-test edits
-(committed or not) against `LOCK_SHA` and tells the agent to restore them.
+Never: keep going past a limit, or edit/loosen a locked test without a recorded override. The hook detects
+locked-test edits (committed or not) against `LOCK_SHA` and tells the agent to restore them.
 
 ## How it enforces things
 
 - **Locked tests.** `/wf-build` (or `/wf-debug` for bugs) writes the slice's tests first, runs them, confirms
   they fail for the right reason, commits `test(<slice>): lock failing tests`, records `LOCK_SHA` in
   `active.env` and the files in `locked-tests.txt`. After that the hook rejects any change to those files.
+- **Lock overrides (on a hard conflict, with a note).** Agents should leave earlier slices' locked tests
+  alone and fix production code. When a later slice's acceptance criteria and an earlier slice's locked
+  test truly cannot both hold, the builder may override that test: the smallest change, never a delete or
+  skip, recorded as `<path>|<owning slice>|<why>` in `slices/<slice>.overrides` and in the slice report.
+  The hook lets only recorded overrides through; a slice's own locked tests never change. The slice
+  reviewer and acceptance verifier check each override, the override is committed on its own
+  (`test(<slice>): override locked tests of ...`), the scheduler logs it in `lock-overrides.txt` and
+  `decisions.md`, and the final branch review assesses every override across the merged branch (owning
+  slice still covered, whole suite green; an unjustified one is a BLOCKER). Set `LOCK_OVERRIDES=false` in
+  `.workflow/config.env` for no exceptions.
 - **Stop hook.** After each slice-builder run (nested mode, Cursor's `subagentStop`) or each agent turn (inline mode) in build phase: locked-test check, then `BUILD_CMD` and `TEST_CMD`.
   Pass: silent. Fail: auto-submits "Build/tests failing (run N of 5). Fix the code, not the tests." with the
   last 40 lines of output. On the 5th failing run: "stop changing code; run /wf-escalate". Cursor's own
