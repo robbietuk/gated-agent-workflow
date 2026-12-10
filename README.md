@@ -39,6 +39,14 @@ re-run, upgrade from the older `.cursor/` layout), `/wf-update` offline (local t
 (valid JSON, matching versions, `claude plugin validate`). Each check is its own step, so a red step names
 what broke.
 
+### Automated reviews
+[`.github/workflows/claude-code-review.yml`](.github/workflows/claude-code-review.yml) has Claude review
+every non-draft pull request from a branch in this repo, using the official `code-review` plugin. It posts
+inline comments on what it finds, or one summary comment when it finds nothing. It needs the
+[Claude GitHub App](https://github.com/apps/claude) installed and one repository secret,
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`; without a secret the job
+skips itself.
+
 ### Editing the docs
 The docs site is plain HTML in [`docs/`](docs). The guide's source is [`docs/guide.md`](docs/guide.md); the slides'
 sources are in [`docs/src/slides/`](docs/src/slides) (one HTML file per slide). After editing either, run
