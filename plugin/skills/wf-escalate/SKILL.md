@@ -9,7 +9,7 @@ Escalation is the normal, designed exit from a loop that is not converging. It i
 to stop the churn, keep what was learned, and send the work back to the person who owns the "what".
 
 Inside `/wf-build`, most escalations never reach this skill: an `escalation-triage` subagent first decides
-whether the agents can rerun the slice or make a minor plan amendment that keeps every goal
+whether the agents can resume the slice with a targeted fix or make a minor replan that keeps every goal
 (`wf-build/references/triage.md`). This skill runs when triage said STOP (or the trigger needs a person),
 the user has read the escalation brief and answered it, or the user ran `/wf-escalate` themselves.
 
@@ -39,15 +39,15 @@ One of: `stop-hook cap` | `review-round cap` | `PR-fix cap` | `plan issue from r
   Question: <the one question the user must answer>?
   What stopped: <slice and goal> at <stage>, trigger <trigger>
   What happened: <failing test names and key error lines, open findings, or the user's objection>
-  Already tried: <each run/round, and any triage RETRY/AMEND>
+  Already tried: <each run/round, and any triage RESUME/REPLAN>
   Why it did not converge: <your reading, marked as opinion>
   Options:
     1. <option> (recommended) - <what happens next, and the /wf-* command it leads to>
     2. <option> - <what happens next>
   Reply with an option number.
   ```
-The options are the routes of step 5 (rethink, replan, spec change), plus "rerun the slice as is" when
-the user believes it was bad luck: say which you recommend and why in one line.
+The options are the routes of step 5 (rethink, replan, spec change), plus "resume the slice" (keep its
+work and carry on, with the user's hint) when the user believes it is close: say which you recommend and why in one line.
 
 ## 3. Propose how to undo the slice (the user confirms)
 Show `git status --short` and `git log --oneline <Base SHA>..<BRANCH>` (and `git diff --stat <Base SHA>
@@ -88,21 +88,22 @@ Append to `$WORK_DIR/decisions.md`, using the template's fields:
 - Trigger: <trigger>
 - Context: <slice, stage, runs/rounds used>
 - What we learned: <facts with evidence: file:line, test output, findings>
-- Triage: <RETRY | AMEND | STOP | not run (<why>)>
+- Triage: <RESUME | REPLAN | STOP | not run (<why>)>
 - Decision: <option the user picked, in their words; revert option taken>
 - Affected req / hazard IDs: <IDs>
 - Route: /wf-brainstorm (rethink) | /wf-plan (replan)
 ```
 Mark the slice `Status: escalated` in outline.md with a pointer to the entry, and set the outline's
 `Status: draft` so `/wf-build` cannot resume until the replanned outline is approved again (not for
-"rerun as is", below).
+"resume", below).
 
 ## 5. Route (the user decides)
 Carry out the option the user picked from the brief. If they have not picked one, recommend one with a
 one-line reason and let them choose:
-- **Rerun as is:** the plan holds and the user thinks a fresh attempt will work (optionally with their
-  hint, which goes into the slice's `Notes` as `User guidance: ...` and is passed to the builder like
-  triage guidance). Set the slice `Status: todo`, keep the outline `approved`, set `PHASE=build`. Ask:
+- **Resume:** the plan holds and the user thinks the slice is close (optionally with their hint, which
+  goes into the slice's `Notes` as `User guidance: ...` and is passed to the builder like triage
+  guidance). Skip step 3 (keep the branch and its work), set the slice `Status: resume`, keep the outline
+  `approved`, set `PHASE=build`. Ask:
   "Continue with `/wf-build` now?"
 - **Rethink -> brainstorm:** the design, an approach, a requirement or a hazard mitigation is wrong, or
   the fix keeps revealing new coupling. Set `PHASE=brainstorm`. Ask: "Continue with `/wf-brainstorm` now?"

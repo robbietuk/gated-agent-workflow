@@ -689,29 +689,34 @@ reads the evidence and makes the real call:</p>
 </thead>
 <tbody>
 <tr class="odd">
-<td><strong>RETRY</strong></td>
-<td>The plan is fine; the code or the approach was wrong, or the slice
-clashed with another (including a test an earlier slice locked: the
-rerun overrides it the recorded way, or restores it and fixes the
-code)</td>
-<td>The slice reruns from a fresh branch, with guidance on what not to
-repeat</td>
+<td><strong>RESUME</strong></td>
+<td>The plan is fine; the code has a defect a targeted change can fix,
+or the slice clashed with another (including a test an earlier slice
+locked: the builder overrides it the recorded way, or restores it and
+fixes the code)</td>
+<td>The slice carries on from its own branch, keeping its work, with a
+fix round scoped to the smallest change</td>
 </tr>
 <tr class="even">
-<td><strong>AMEND</strong></td>
-<td>A small gap in the slice block: a contradictory criterion, wrong
-tests-to-write, wrong order, a slice too big</td>
-<td>A minor plan edit (reword, reorder, split, add a follow-up slice)
-that keeps every goal, req ID, hazard mitigation and design constraint.
-Logged in <code>decisions.md</code> with the Was/Now text and listed in
-the build report's "Resolved without you"</td>
+<td><strong>REPLAN</strong></td>
+<td>A small gap in the slice block (a contradictory criterion, wrong
+tests-to-write, wrong order, a slice too big), or an implementation that
+was poorly designed</td>
+<td>A minor plan edit (reword, reorder, split, set the slice's
+<code>Approach:</code>, add a follow-up slice) that keeps every goal,
+req ID, hazard mitigation and design constraint; the slice then resumes.
+Only a poorly designed implementation is restarted from scratch, as part
+of the replan, with an <code>Approach:</code> note on what to do
+differently. Logged in <code>decisions.md</code> with the Was/Now text
+and listed in the build report's "Resolved without you"</td>
 </tr>
 <tr class="odd">
 <td><strong>STOP</strong></td>
 <td>Anything bigger: the design, spec, a requirement, a hazard, a lock
 override that would touch a hazard test or drop coverage (or any
 locked-test conflict with <code>LOCK_OVERRIDES=false</code>), a repeat
-after a retry, or <code>MAX_TRIAGE_ROUNDS</code> (2) used up</td>
+after a resume or replan, or <code>MAX_TRIAGE_ROUNDS</code> (2) used
+up</td>
 <td>You get one escalation brief and the build waits</td>
 </tr>
 </tbody>
@@ -720,7 +725,7 @@ after a retry, or <code>MAX_TRIAGE_ROUNDS</code> (2) used up</td>
 read: the question you must answer, what stopped, what happened, why the
 agents cannot fix it, what is safe so far, and numbered options with one
 recommended. Reply with a number. Set <code>AUTO_TRIAGE=low-risk</code>
-to allow only reruns on high-risk or hazard slices, or <code>off</code>
+to allow only resuming high-risk or hazard slices, or <code>off</code>
 to send every escalation straight to you. Some triggers always come to
 you: a dirty tree, no subagents, a worktree or hook setup failure, and
 your own "no" at a show-me or code read.</p>
@@ -744,7 +749,7 @@ writes the brief and asks, if you ran it yourself).</p></li>
 <li><p>Proposes the git commands to revert the slice; <strong>you
 confirm</strong> before anything runs.</p></li>
 <li><p>Appends a dated entry to <code>decisions.md</code>.</p></li>
-<li><p>Routes to the option you picked: rerun the slice as is,
+<li><p>Routes to the option you picked: resume the slice,
 <code>/wf-brainstorm</code> (rethink) or <code>/wf-plan</code>
 (replan).</p></li>
 </ol>

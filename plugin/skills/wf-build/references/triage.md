@@ -3,7 +3,8 @@
 The agent running `/wf-build` (the scheduler, in the user's chat) follows this file whenever a slice or
 the PR stage comes back with `RESULT: ESCALATE`, or a merge fails its integration tests. It is the only
 place in the build where the user can be pulled in, so it has two jobs:
-1. let an `escalation-triage` subagent make the real call (rerun, small plan fix, or stop), so a
+1. let an `escalation-triage` subagent make the real call (resume with a targeted fix, a minor replan, or
+   stop), so a
    problem the agents can safely fix does not wait hours for the user;
 2. when the user is needed, tell them in one short brief exactly what stopped, why, and what to answer.
 
@@ -12,8 +13,8 @@ For each escalated slice of the wave (after the approved slices were merged, `sc
 for the PR stage, note: the trigger and one-line reason from the `RESULT` block (or `integration
 failure`), who escalated, the slice report, `slices/<SLICE>.env`, the logs, the branch and its `wip(...)`
 commit if any. `TRIAGE_ROUNDS` for this slice = the number of `Triage <n>:` lines in its `Notes` in
-`outline.md` (they survive reruns; the state file is rewritten for every attempt). For the PR stage, count
-the `decisions.md` entries titled `Escalation: PR stage` whose `Triage:` is RETRY or AMEND.
+`outline.md` (they survive every attempt; the state file is rewritten for every attempt). For the PR stage, count
+the `decisions.md` entries titled `Escalation: PR stage` whose `Triage:` is RESUME or REPLAN.
 
 ## 2. Does it go to triage?
 Go straight to step 4 (STOP), without triage, when any of these holds:
@@ -27,38 +28,49 @@ Otherwise launch one `escalation-triage` subagent (foreground, read-only) per es
 the PR stage, with everything its "Input" section lists, verbatim and with absolute paths. Several may
 run at once within `MAX_CONCURRENT_AGENTS`. Include `LOCK_OVERRIDES` and the lock-override paths
 (`slices/<SLICE>.overrides`, `lock-overrides.txt`, `locked-tests.txt`): many escalations are about a test
-an earlier slice locked, and the triage decides whether the rerun should override it the recorded way
+an earlier slice locked, and the triage decides whether the resumed builder should override it the recorded way
 (`build-slice.md`), restore it, or stop.
 
 ## 3. Act on the verdict
-Every RETRY or AMEND adds one `Triage <n>: <verdict> - <cause>` line to the slice's `Notes` (that line
-is the count).
-- **RETRY** (plan unchanged):
-  - Set the slice `Status: todo` in `outline.md` and add to its `Notes`: `Triage <n>: RETRY - <cause>,
-    guidance: <one line>`. The next attempt starts from a fresh branch (`scheduler.md` step 2 renames
-    the old one to `wf-backup/...`).
-  - Append a `decisions.md` entry (format below), `Decision: rerun unchanged`.
-  - Pass the triage's "Builder guidance" verbatim (its "Lock overrides" line included) to the next slice-orchestrator for this slice, under
-    `Triage guidance (verbatim):` in its prompt; it hands it to the builder.
-  - If the cause was another slice (a merge conflict or integration failure), the slice reruns alone,
-    in a later wave than the slices it clashed with.
-- **AMEND** (minor plan edit, goals unchanged):
-  - Check the amendment against the limits in `escalation-triage.md` yourself: every req ID, hazard ID
+Keep the work already done wherever possible. A slice is only built again from scratch when the triage
+found its implementation poorly designed, and then only as part of a REPLAN that records why and which
+approach to take instead. Every RESUME or REPLAN adds one `Triage <n>: <verdict> - <cause>` line to the
+slice's `Notes` (that line is the count).
+- **RESUME** (plan unchanged, work kept):
+  - Set the slice `Status: resume` in `outline.md` and add to its `Notes`: `Triage <n>: RESUME - <cause>,
+    guidance: <one line>`. Its branch, its locked tests and its `wip(...)` commit stay as they are;
+    `scheduler.md` step 2 re-attaches a worktree to the same branch (and first merges `DEV_BRANCH` into it
+    if the triage said `Update branch: yes`).
+  - Append a `decisions.md` entry (format below), `Decision: resume on the same branch with a targeted fix`.
+  - Pass the triage's "Builder guidance" verbatim (its "Lock overrides" line included) to the next
+    slice-orchestrator for this slice, under `Triage guidance (verbatim):` in its prompt, with `RESUME=yes`;
+    it hands the guidance to the builder as a fix round.
+  - A slice that clashed with another (merge conflict or integration failure) resumes in a later wave than
+    the slices it clashed with.
+- **REPLAN** (minor plan edit, goals unchanged):
+  - Check the replan against the limits in `escalation-triage.md` yourself: every req ID, hazard ID
     and AC still present on exactly one slice, no goal or design change, no risk flag lowered, no slices
-    grouped into a wave the user did not approve, no merged slice's block or locked tests changed. If any check fails, treat the verdict as STOP.
-  - Apply it to `outline.md` exactly as written ("Was" -> "Now"). The outline stays `approved`. Set the
-    slice(s) `Status: todo` and add to `Notes`: `Triage <n>: AMEND <date> - <cause> (decisions.md)`.
-  - Append a `decisions.md` entry (format below) with the triage's cause, evidence and the full
+    grouped into a wave the user did not approve, no merged slice's block or locked tests changed, and
+    with `Restart: yes` an `Approach:` note that names the poorly designed part (file:line) and the
+    approach to take instead. If any check fails, treat the verdict as STOP.
+  - Apply it to `outline.md` exactly as written ("Was" -> "Now"). The outline stays `approved`. Add to the
+    slice's `Notes`: `Triage <n>: REPLAN <date> - <cause> (decisions.md)`.
+  - `Restart: no` -> set the slice `Status: resume`: it carries on from its branch as for RESUME, now
+    against the amended block.
+  - `Restart: yes` -> set the slice `Status: todo`: `scheduler.md` step 2 renames its branch to
+    `wf-backup/...` (nothing is deleted) and builds it again from the development branch, following the
+    new `Approach:` note.
+  - Append a `decisions.md` entry (format below) with the triage's cause, evidence, `Restart`, and the full
     Was/Now text, `Decision: plan amended by escalation-triage, not reviewed by the user`.
-  - Pass the builder guidance on as for RETRY.
-- Both RETRY and AMEND: clear the hook's per-slice files for the slice (`.stop-runs-<SLICE>`,
-  `.builder-escalated-<SLICE>`, `last-run-<SLICE>.log`) so the new attempt gets its full budget, keep the
-  slice's branch (step 2 renames it), add the slice to the report's "Resolved without you" list, and
-  carry on with the next wave (`scheduler.md` step 1). Do not ask the user anything.
-- **PR stage, RETRY or AMEND**: an AMEND adds the follow-up slice(s) to `outline.md` (and the `Waves:`
-  line, as a wave of their own after the last one); build them through `scheduler.md` steps 1-4, then run
-  the PR stage again (step 5). A RETRY launches the `pr-orchestrator` again with the guidance under
-  `Triage guidance (verbatim):`. Write the `decisions.md` entry as for a slice.
+  - Pass the builder guidance on as for RESUME.
+- Both RESUME and REPLAN: clear the hook's per-slice files for the slice (`.stop-runs-<SLICE>`,
+  `.builder-escalated-<SLICE>`, `last-run-<SLICE>.log`) so the next attempt gets its full budget, add the
+  slice to the report's "Resolved without you" list, and carry on with the next wave (`scheduler.md`
+  step 1). Do not ask the user anything.
+- **PR stage**: a REPLAN adds the follow-up slice(s) to `outline.md` (and the `Waves:` line, as a wave of
+  their own after the last one); build them through `scheduler.md` steps 1-4, then run the PR stage again
+  (step 5). A RESUME launches the `pr-orchestrator` again on the same development branch with the guidance
+  under `Triage guidance (verbatim):`. Write the `decisions.md` entry as for a slice.
 - **STOP**: step 4.
 
 ## 4. Stop and tell the user what to do
@@ -80,8 +92,8 @@ is the count).
 - Trigger: <trigger>, from <who escalated>
 - Context: <slice, wave, review rounds n/N, stop-hook runs n/N, triage rounds n/N>
 - What we learned: <cause and evidence, from the triage when it ran: file:line, test output>
-- Triage: <RETRY | AMEND | STOP | not run (<why>)>
-- Decision: <rerun unchanged | plan amended by escalation-triage, not reviewed by the user: Was/Now below | waiting for the user>
+- Triage: <RESUME | REPLAN (restart: no|yes) | STOP | not run (<why>)>
+- Decision: <resume on the same branch with a targeted fix | plan amended by escalation-triage, not reviewed by the user: Was/Now below | waiting for the user>
 - Affected req / hazard IDs: <IDs>
 - Route: <continue /wf-build | the user decides (see build-report.md "Needs you")>
 ```

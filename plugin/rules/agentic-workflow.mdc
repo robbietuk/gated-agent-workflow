@@ -43,8 +43,8 @@ slice is done.
   a time, each on its own branch, and launches the same workers. Slice agents work only in their worktree.
 - **Slices are approved by evidence, not by a typed "approve".** With `AUTO_APPROVE=true` a slice is
   committed only on the acceptance verifier's APPROVE; FIX is another fix round; ESCALATE goes to an
-  `escalation-triage` subagent (`AUTO_TRIAGE`), which reruns the slice, amends the plan in a minor way, or
-  stops. The user is asked only when triage stops (one escalation brief: what stopped, why, numbered
+  `escalation-triage` subagent (`AUTO_TRIAGE`), which resumes the slice with a targeted fix on its branch,
+  replans it in a minor way (restarting it only if the implementation was poorly designed), or stops. The user is asked only when triage stops (one escalation brief: what stopped, why, numbered
   options; they reply with a number, then `/wf-escalate`) and at the final code read.
 - **Stay inside the current slice.** Touch only what its acceptance criteria need; no drive-by refactors.
 - **Traceability.** Keep requirement / hazard IDs on slices, tests, commits and the PR description.

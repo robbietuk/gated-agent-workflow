@@ -46,6 +46,11 @@ verifying | approved | show-me | escalated), `LOCK_SHA`, `REVIEW_ROUNDS` (`n/<MA
 1. **Start.** `git -C "$WORKTREE" status --porcelain` must be empty apart from `.workflow/`; the
    worktree's `HEAD` must be on `BRANCH` and equal `Base SHA` (or `LOCK_SHA` for a `tests-locked`
    slice). If not, ESCALATE (reason "dirty tree").
+   **Resumed slice** (`RESUME=yes`, after escalation triage): `HEAD` is the tip of `BRANCH`, which already
+   holds the slice's locked tests and its work so far (ending in a `wip(...)` commit). Do not start
+   again: run the setup command below, then go to step 3 and launch the builder as a fix round scoped to
+   the `Triage guidance` (the smallest change that resolves it). The review and stop-hook budgets start
+   again for this attempt; the triage round cap limits how often that can happen.
    If `WORKTREE_SETUP_CMD` is set (configure and first build of a fresh worktree), run it in `WORKTREE`
    now, before any builder: it is not counted by the stop hook. A failure is ESCALATE ("worktree setup").
 2. **Build.** Launch `slice-builder` with a prompt that starts with the tag `[slice-builder <SLICE>]`
@@ -110,10 +115,10 @@ Before you return `RESULT: ESCALATE`: stop changing code, set `STATUS=escalated`
 `ESCALATION=<trigger>: <one line>` in the state file, write what was tried and the evidence into the slice
 report's "Assumptions and parked items", and leave the worktree as it is. Do not revert anything.
 Make the one-line reason concrete (the failing test or finding, file:line), because an
-`escalation-triage` agent reads it next and decides whether to rerun the slice, amend its plan, or stop
-for the user (`triage.md`). The scheduler writes the `decisions.md` entry.
+`escalation-triage` agent reads it next and decides whether to resume the slice with a targeted fix,
+replan it in a minor way, or stop for the user (`triage.md`). The scheduler writes the `decisions.md` entry.
 
-**Triage guidance.** If your prompt carries `Triage guidance` (this slice is a rerun after triage), pass
+**Triage guidance.** If your prompt carries `Triage guidance` (this slice is resumed or rebuilt after triage), pass
 it verbatim to every `slice-builder` you launch, under the same heading, and to the reviewers as context:
 it says what the last attempt tried and what not to repeat.
 

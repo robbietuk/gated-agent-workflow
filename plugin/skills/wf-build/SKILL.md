@@ -1,6 +1,6 @@
 ---
 name: wf-build
-description: Build stage of the agentic workflow. Use when the user runs /wf-build after the outline is approved (PHASE=plan with an approved outline, or PHASE=build). This chat schedules the build in waves - slices that do not depend on each other run in parallel - gives each slice its own branch (and git worktree), launches one slice-orchestrator subagent per slice, which builds it test-first through slice-builder, slice-reviewer and acceptance-verifier subagents, then merges each approved slice branch into the development branch in outline order, runs the PR review and shows the user one build report. An escalation first goes to an escalation-triage subagent, which reruns the slice, makes a minor plan amendment that keeps every goal, or stops; the user is asked only when it stops.
+description: Build stage of the agentic workflow. Use when the user runs /wf-build after the outline is approved (PHASE=plan with an approved outline, or PHASE=build). This chat schedules the build in waves - slices that do not depend on each other run in parallel - gives each slice its own branch (and git worktree), launches one slice-orchestrator subagent per slice, which builds it test-first through slice-builder, slice-reviewer and acceptance-verifier subagents, then merges each approved slice branch into the development branch in outline order, runs the PR review and shows the user one build report. An escalation first goes to an escalation-triage subagent, which resumes the slice with a targeted fix on the same branch, makes a minor replan that keeps every goal (restarting the slice only if its implementation was poorly designed), or stops; the user is asked only when it stops.
 ---
 
 # wf-build: schedule the slices, one branch each, come back with a report
@@ -8,8 +8,8 @@ description: Build stage of the agentic workflow. Use when the user runs /wf-bui
 The user owns the what; the agents own the how; tests decide when a slice is done, and an independent
 acceptance verifier decides when it is approved. This chat stays small: it schedules waves of slices,
 launches one orchestrator per slice, merges what they finish and shows one report. When an agent
-escalates, an `escalation-triage` subagent decides whether the agents can fix it (rerun, or a minor plan
-amendment that keeps every goal) or the user must decide. The user is pulled in only in that last case.
+escalates, an `escalation-triage` subagent decides whether the agents can fix it (resume the slice with
+a targeted fix, or a minor replan that keeps every goal) or the user must decide. The user is pulled in only in that last case.
 
 ```
 Tier 0  this chat = scheduler: picks a wave, makes a branch + worktree per slice, merges in outline order
@@ -20,7 +20,7 @@ Tier 1  slice-orchestrator S2        slice-orchestrator S3        ... (then one 
           v                             v
 Tier 2  slice-builder -> slice-reviewer(s) -> acceptance-verifier, in that slice's worktree
 
-On ESCALATE: this chat -> escalation-triage (Tier 1, read-only) -> RETRY | AMEND (build carries on) | STOP (ask the user)
+On ESCALATE: this chat -> escalation-triage (Tier 1, read-only) -> RESUME | REPLAN (build carries on) | STOP (ask the user)
 ```
 Slices that depend on each other, or that touch the same files, run in separate waves, one after the
 other. A slice that runs alone is a wave of one and takes the same path: its own branch, merged back.
@@ -93,8 +93,9 @@ Show `$WORK_DIR/build-report.md` to the user as it is (it is short on purpose), 
   4. Last line, the question again: `Reply with an option number (recommended: <n>).`
   Then stop and wait. Do not run `/wf-escalate`, change files or start another wave before the user
   answers. On their answer, run `/wf-escalate` with the trigger and their chosen option.
-- **Resolved without you**: if the report lists slices that triage reran or amended, say so in one line
-  per slice ("S3 was rerun after <cause>" / "S3's plan was amended: <what>, see decisions.md") with the
+- **Resolved without you**: if the report lists slices that triage resumed or replanned, say so in one
+  line per slice ("S3 was resumed with a fix for <cause>" / "S3 was replanned: <what>, see decisions.md",
+  and "restarted because <why>" when it was built again) with the
   DONE or PAUSED message, so the user can check the amendment at the code read.
 - **A slice-orchestrator returned no RESULT block**: show what it returned, read its `slices/<SLICE>.env`
   for how far it got, and recommend `BUILD_MODE=inline` if it did not launch subagents.
@@ -115,7 +116,8 @@ to run it (rule: **Hand-off**), then ask whether to continue. Continue only on a
   the development branch, locally.
 - Push, or merge anything else (never into the base branch).
 - Fix a plan issue by improvising a new plan. A plan amendment comes only from the `escalation-triage`
-  subagent, within its limits, and is logged in `decisions.md` (`references/triage.md`).
+  subagent, within its limits, and is logged in `decisions.md` (`references/triage.md`). Never throw a
+  slice's work away and start it again outside such a replan.
 
 Adapted from obra/superpowers subagent-driven-development, test-driven-development and
 verification-before-completion (MIT).

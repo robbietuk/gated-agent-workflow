@@ -308,11 +308,11 @@ Escalation is the planned exit from a loop that is not converging: revert, recor
 
 | Verdict | When | What happens |
 |---|---|---|
-| **RETRY** | The plan is fine; the code or the approach was wrong, or the slice clashed with another (including a test an earlier slice locked: the rerun overrides it the recorded way, or restores it and fixes the code) | The slice reruns from a fresh branch, with guidance on what not to repeat |
-| **AMEND** | A small gap in the slice block: a contradictory criterion, wrong tests-to-write, wrong order, a slice too big | A minor plan edit (reword, reorder, split, add a follow-up slice) that keeps every goal, req ID, hazard mitigation and design constraint. Logged in `decisions.md` with the Was/Now text and listed in the build report's "Resolved without you" |
-| **STOP** | Anything bigger: the design, spec, a requirement, a hazard, a lock override that would touch a hazard test or drop coverage (or any locked-test conflict with `LOCK_OVERRIDES=false`), a repeat after a retry, or `MAX_TRIAGE_ROUNDS` (2) used up | You get one escalation brief and the build waits |
+| **RESUME** | The plan is fine; the code has a defect a targeted change can fix, or the slice clashed with another (including a test an earlier slice locked: the builder overrides it the recorded way, or restores it and fixes the code) | The slice carries on from its own branch, keeping its work, with a fix round scoped to the smallest change |
+| **REPLAN** | A small gap in the slice block (a contradictory criterion, wrong tests-to-write, wrong order, a slice too big), or an implementation that was poorly designed | A minor plan edit (reword, reorder, split, set the slice's `Approach:`, add a follow-up slice) that keeps every goal, req ID, hazard mitigation and design constraint; the slice then resumes. Only a poorly designed implementation is restarted from scratch, as part of the replan, with an `Approach:` note on what to do differently. Logged in `decisions.md` with the Was/Now text and listed in the build report's "Resolved without you" |
+| **STOP** | Anything bigger: the design, spec, a requirement, a hazard, a lock override that would touch a hazard test or drop coverage (or any locked-test conflict with `LOCK_OVERRIDES=false`), a repeat after a resume or replan, or `MAX_TRIAGE_ROUNDS` (2) used up | You get one escalation brief and the build waits |
 
-The **escalation brief** is the only thing you need to read: the question you must answer, what stopped, what happened, why the agents cannot fix it, what is safe so far, and numbered options with one recommended. Reply with a number. Set `AUTO_TRIAGE=low-risk` to allow only reruns on high-risk or hazard slices, or `off` to send every escalation straight to you. Some triggers always come to you: a dirty tree, no subagents, a worktree or hook setup failure, and your own "no" at a show-me or code read.
+The **escalation brief** is the only thing you need to read: the question you must answer, what stopped, what happened, why the agents cannot fix it, what is safe so far, and numbered options with one recommended. Reply with a number. Set `AUTO_TRIAGE=low-risk` to allow only resuming high-risk or hazard slices, or `off` to send every escalation straight to you. Some triggers always come to you: a dirty tree, no subagents, a worktree or hook setup failure, and your own "no" at a show-me or code read.
 
 **When it fires**
 
@@ -336,7 +336,7 @@ The **escalation brief** is the only thing you need to read: the question you mu
 
 3.  Appends a dated entry to `decisions.md`.
 
-4.  Routes to the option you picked: rerun the slice as is, `/wf-brainstorm` (rethink) or `/wf-plan` (replan).
+4.  Routes to the option you picked: resume the slice, `/wf-brainstorm` (rethink) or `/wf-plan` (replan).
 
 **Rethink or replan?**
 

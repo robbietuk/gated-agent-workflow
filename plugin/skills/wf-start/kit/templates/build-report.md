@@ -25,7 +25,7 @@
 - **What stopped:** <SLICE> "<goal>" at <stage>, trigger <stop-hook cap | review-round cap | plan issue from review | acceptance verifier | locked test wrong | locked tests edited | dirty tree | worktree setup | no subagents | integration failure | PR-fix cap | branch review BLOCKER>
 - **What happened:** <two or three lines, evidence first>
 - **Why the agents cannot fix it:** <triage's reason, or "needs a person: <trigger>">
-- **Already tried:** <review rounds n/N, stop-hook runs n/N, triage RETRY/AMEND n/N>
+- **Already tried:** <review rounds n/N, stop-hook runs n/N, triage RESUME/REPLAN n/N>
 - **Safe so far:** <slices merged>; <SLICE>'s work is kept on <branch> (<wip sha or "no wip">); nothing else runs until you answer.
 - **Options:**
   1. <option> (recommended) - <what happens next, and the /wf-* command>
@@ -33,11 +33,11 @@
 - **To answer:** reply with an option number. `/wf-escalate` then sets the slice aside (you confirm any git command) and takes you to the route you picked.
 
 ## Resolved without you
-<!-- Escalations that escalation-triage resolved this run (RETRY or AMEND). Otherwise: "None."
+<!-- Escalations that escalation-triage resolved this run (RESUME or REPLAN). Otherwise: "None."
      Check plan amendments at your code read: the full Was/Now text is in decisions.md. -->
 | Slice | Trigger | Triage | What changed | decisions.md |
 |---|---|---|---|---|
-| S3 | review-round cap | AMEND | AC2 reworded to match the design's timeout (2 s, not 2000 ticks) | <YYYY-MM-DD> entry |
+| S3 | review-round cap | REPLAN (no restart) | AC2 reworded to match the design's timeout (2 s, not 2000 ticks) | <YYYY-MM-DD> entry |
 
 ## PR stage
 <!-- Only when every slice is done and the orchestrator ran the PR review. -->
