@@ -333,13 +333,16 @@ It reads the evidence and makes the call:
   tests-to-write, run it alone or later, split it in two, add a follow-up slice for PR findings). Every
   goal, req ID, hazard mitigation and design constraint stays as you approved it. The Was/Now text goes in
   `decisions.md` and the build report's "Resolved without you", so you can check it at your code read.
-- **STOP**: anything bigger, anything on hazards or merged locked tests, a problem that came back after a
+- **STOP**: anything bigger, anything on hazards, a lock override that would touch a hazard test or drop
+  coverage (or any locked-test conflict with `LOCK_OVERRIDES=false`), a problem that came back after a
   retry, or `MAX_TRIAGE_ROUNDS` (2) used up. Your chat then shows one **escalation brief**: the question
   you must answer, what stopped, what happened, why the agents cannot fix it, and numbered options with
   one recommended. Reply with a number; nothing runs until you do.
 `AUTO_TRIAGE=low-risk` limits triage to reruns on high-risk or hazard slices; `off` sends every
 escalation straight to you. Some triggers always come to you (a dirty tree, no subagents, a worktree or
-hook setup failure, edited locked tests, your own "no" at a show-me or code read).
+hook setup failure, your own "no" at a show-me or code read). For a test locked by an earlier slice,
+triage can send the rerun to override it the recorded way (#21's lock overrides) or to restore it and fix
+the code, but never amends a merged slice.
 
 `/wf-escalate` (also usable at any time) then stops work, proposes how to undo the slice (you confirm any
 git command), logs your decision in `decisions.md`, and routes to the option you picked: rerun as is,

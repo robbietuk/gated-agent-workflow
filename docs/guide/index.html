@@ -691,7 +691,9 @@ reads the evidence and makes the real call:</p>
 <tr class="odd">
 <td><strong>RETRY</strong></td>
 <td>The plan is fine; the code or the approach was wrong, or the slice
-clashed with another</td>
+clashed with another (including a test an earlier slice locked: the
+rerun overrides it the recorded way, or restores it and fixes the
+code)</td>
 <td>The slice reruns from a fresh branch, with guidance on what not to
 repeat</td>
 </tr>
@@ -706,9 +708,10 @@ the build report's "Resolved without you"</td>
 </tr>
 <tr class="odd">
 <td><strong>STOP</strong></td>
-<td>Anything bigger: the design, spec, a requirement, a hazard, a merged
-slice's locked test, a repeat after a retry, or
-<code>MAX_TRIAGE_ROUNDS</code> (2) used up</td>
+<td>Anything bigger: the design, spec, a requirement, a hazard, a lock
+override that would touch a hazard test or drop coverage (or any
+locked-test conflict with <code>LOCK_OVERRIDES=false</code>), a repeat
+after a retry, or <code>MAX_TRIAGE_ROUNDS</code> (2) used up</td>
 <td>You get one escalation brief and the build waits</td>
 </tr>
 </tbody>
@@ -719,8 +722,8 @@ agents cannot fix it, what is safe so far, and numbered options with one
 recommended. Reply with a number. Set <code>AUTO_TRIAGE=low-risk</code>
 to allow only reruns on high-risk or hazard slices, or <code>off</code>
 to send every escalation straight to you. Some triggers always come to
-you: a dirty tree, no subagents, a worktree or hook setup failure,
-edited locked tests, and your own "no" at a show-me or code read.</p>
+you: a dirty tree, no subagents, a worktree or hook setup failure, and
+your own "no" at a show-me or code read.</p>
 <p><strong>When it fires</strong></p>
 <ul>
 <li><p>A loop limit is hit (stop hook 5 runs, slice review 3 rounds, PR

@@ -19,13 +19,16 @@ the `decisions.md` entries titled `Escalation: PR stage` whose `Triage:` is RETR
 Go straight to step 4 (STOP), without triage, when any of these holds:
 - `AUTO_TRIAGE=off` (or the key is missing in an older config: treat as `off` and say so in the brief).
 - The trigger needs a person or a fix outside the repo: `dirty tree`, `no subagents`, `worktree setup`,
-  `hook cannot find worktree`, `hook cannot identify slice`, `hook cannot count runs`, `locked tests
-  edited`, `show-me` (the user said "not what I meant"), `code read`, `other (user)`.
+  `hook cannot find worktree`, `hook cannot identify slice`, `hook cannot count runs`, `show-me` (the user
+  said "not what I meant"), `code read`, `other (user)`.
 - `TRIAGE_ROUNDS` has reached `MAX_TRIAGE_ROUNDS` for this slice (the agents already had their chances).
 
 Otherwise launch one `escalation-triage` subagent (foreground, read-only) per escalated slice, or one for
 the PR stage, with everything its "Input" section lists, verbatim and with absolute paths. Several may
-run at once within `MAX_CONCURRENT_AGENTS`.
+run at once within `MAX_CONCURRENT_AGENTS`. Include `LOCK_OVERRIDES` and the lock-override paths
+(`slices/<SLICE>.overrides`, `lock-overrides.txt`, `locked-tests.txt`): many escalations are about a test
+an earlier slice locked, and the triage decides whether the rerun should override it the recorded way
+(`build-slice.md`), restore it, or stop.
 
 ## 3. Act on the verdict
 Every RETRY or AMEND adds one `Triage <n>: <verdict> - <cause>` line to the slice's `Notes` (that line
@@ -35,14 +38,14 @@ is the count).
     guidance: <one line>`. The next attempt starts from a fresh branch (`scheduler.md` step 2 renames
     the old one to `wf-backup/...`).
   - Append a `decisions.md` entry (format below), `Decision: rerun unchanged`.
-  - Pass the triage's "Builder guidance" verbatim to the next slice-orchestrator for this slice, under
+  - Pass the triage's "Builder guidance" verbatim (its "Lock overrides" line included) to the next slice-orchestrator for this slice, under
     `Triage guidance (verbatim):` in its prompt; it hands it to the builder.
   - If the cause was another slice (a merge conflict or integration failure), the slice reruns alone,
     in a later wave than the slices it clashed with.
 - **AMEND** (minor plan edit, goals unchanged):
   - Check the amendment against the limits in `escalation-triage.md` yourself: every req ID, hazard ID
     and AC still present on exactly one slice, no goal or design change, no risk flag lowered, no slices
-    grouped into a wave the user did not approve. If any check fails, treat the verdict as STOP.
+    grouped into a wave the user did not approve, no merged slice's block or locked tests changed. If any check fails, treat the verdict as STOP.
   - Apply it to `outline.md` exactly as written ("Was" -> "Now"). The outline stays `approved`. Set the
     slice(s) `Status: todo` and add to `Notes`: `Triage <n>: AMEND <date> - <cause> (decisions.md)`.
   - Append a `decisions.md` entry (format below) with the triage's cause, evidence and the full

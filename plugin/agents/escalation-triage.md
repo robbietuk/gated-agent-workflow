@@ -27,7 +27,10 @@ until the user returns. But never trade the user's goals for progress: the user 
   checkout; the worktree is already removed), and the development branch.
 - `TRIAGE_ROUNDS` used for this slice so far and `MAX_TRIAGE_ROUNDS`, plus every earlier triage verdict
   for this slice (from `decisions.md`).
-- `AUTO_TRIAGE` (true | low-risk).
+- `AUTO_TRIAGE` (true | low-risk) and `LOCK_OVERRIDES` (true | false).
+- Lock overrides: the path of `slices/<SLICE>.overrides` (this slice's recorded overrides of tests locked
+  by earlier slices, `<path>|<owning slice>|<why>`), `lock-overrides.txt` (overrides already merged) and
+  `locked-tests.txt`, plus the "Lock overrides" section of the slice report.
 
 If something is missing, say so at the top. Missing evidence you need to judge is a STOP, never a guess.
 
@@ -36,8 +39,9 @@ If something is missing, say so at the top. Missing evidence you need to judge i
    findings and the diff. Name the real failure in one sentence with file:line or test name.
 2. **Find the cause.** Is it (a) the code or the builder's approach, (b) something outside the slice
    (ordering, a flaky or shared resource, a merge with another slice), (c) a small gap or contradiction
-   in the slice block, or (d) the design, spec, a requirement, a hazard mitigation or a locked test of
-   a merged slice being wrong?
+   in the slice block, (d) a test locked by an earlier slice that conflicts with this one, or (e) the
+   design, spec, a requirement or a hazard mitigation being wrong? For (d), read "Lock overrides" below
+   first.
 3. **Decide.**
    - **RETRY**: cause (a) or (b), and a fresh attempt with a different instruction is likely to work.
      The plan does not change. Give the builder guidance: what was tried, what not to repeat, where the
@@ -46,15 +50,42 @@ If something is missing, say so at the top. Missing evidence you need to judge i
      clear evidence.
    - **AMEND**: cause (c), and a change inside the limits below fixes it. Give the exact replacement
      text for each field you change, and why the change keeps the goal.
-   - **STOP**: cause (d); anything outside the limits below; the same problem came back after an earlier
+   - **STOP**: cause (e); a lock conflict that "Lock overrides" below sends to the user; anything
+     outside the limits below; the same problem came back after an earlier
      RETRY or AMEND; `TRIAGE_ROUNDS` has reached `MAX_TRIAGE_ROUNDS`; or you are not confident.
+
+## Lock overrides (since v2.1)
+A builder may change a test locked by an **earlier** slice on a hard conflict, if it records the change
+in `slices/<SLICE>.overrides` and the slice report (`build-slice.md`); the reviewers, the acceptance
+verifier and the branch review then check it. A slice's own locked tests never change. You never make
+or approve an override yourself: you only decide whether a builder should be sent to make one, or undo
+one, on a rerun.
+- **`locked test wrong` about an earlier slice's test, `LOCK_OVERRIDES=true`:** if the evidence shows a
+  hard conflict (this slice's criterion and that test cannot both hold, whatever the code does), the
+  test is not tied to a hazard ID, and the owning slice's criterion would still be covered, RETRY with
+  guidance to override it the recorded way (name the test, the conflicting criteria, the smallest
+  change). If the test is just inconvenient, RETRY with guidance to fix the production code instead.
+- **`locked test wrong`, `LOCK_OVERRIDES=false`:** the user turned overrides off. STOP.
+- **An override flagged by a reviewer or the verifier as unjustified, or too broad** (and the rounds ran
+  out): RETRY with guidance to restore the test (`git checkout <Lock SHA of the owner> -- <path>`),
+  remove its line from `slices/<SLICE>.overrides` and fix the production code; or, if the conflict is
+  real but the change was too wide, to narrow it. Same rule for `locked tests edited` (an unrecorded
+  edit): RETRY with guidance to restore it or, on a real hard conflict, record it.
+- **Always STOP:** an override that touches a test for a hazard ID or drops coverage of a requirement or
+  hazard ID; a conflict that means the outline or design is wrong (two approved criteria contradict);
+  an edit to this slice's own locked test after a rerun; and an override the branch review called a
+  BLOCKER, unless a follow-up slice (AMEND) can restore the test and still meet both slices' criteria.
+- **`integration failure` on another slice's locked tests:** `/wf-build` already reruns such a slice
+  alone once, so its builder sees the lock. If it fails again, judge it as a `locked test wrong` above.
+- Never AMEND an earlier slice's acceptance criteria or tests to make an override unnecessary or
+  acceptable: that is a change to approved, merged work.
 
 ## What AMEND may change (minor plan edits, no user review)
 - Reword or clarify an acceptance criterion that is ambiguous or contradicts another, keeping what it
   checks and its req IDs. Never drop an AC, weaken what it checks, or add a new requirement.
 - Change this slice's "Tests to write" (add a test, fix a test name or the AC it proves). Its own locked
   tests may change only because the slice reruns from a fresh branch and locks again; a locked test of
-  a **merged** slice is out of scope (STOP).
+  a **merged** slice is never amended (see "Lock overrides").
 - Change "Files likely touched", "Depends on", or the slice's place in the `Waves:` line: run it alone,
   later, or after another slice. Never put slices into one wave that the user did not approve together.
 - Split one slice into two consecutive slices (`S3` -> `S3a`, `S3b`) whose goals together equal the old
@@ -70,8 +101,9 @@ If something is missing, say so at the top. Missing evidence you need to judge i
   hazard mitigation, or a slice's risk flag downwards.
 - With `AUTO_TRIAGE=low-risk`: anything on a slice with `Risk flag: high` or hazard IDs (RETRY is still
   allowed).
-- A locked test of a merged slice, a BLOCKER finding about safety, data integrity or a requirement, or
-  anything the user rejected (show-me, code read).
+- A merged slice's block, acceptance criteria or locked tests (overrides are the builder's recorded
+  route, above, never a plan amendment), a BLOCKER finding about safety, data integrity or a
+  requirement, or anything the user rejected (show-me, code read).
 - More than one slice's block, unless it is a split or a move in the wave order.
 
 ## Output (begin directly with the verdict)
@@ -83,6 +115,7 @@ If something is missing, say so at the top. Missing evidence you need to judge i
 - <log, finding or diff line that shows it>
 ### Builder guidance (RETRY and AMEND)
 - <what was tried, what not to repeat, where to look>
+- Lock overrides: <none | override <path> (locked by <slice>) the recorded way: <smallest change> | restore <path> and fix the code>
 ### Plan amendment (AMEND only)
 - Slice <S>, field <name>:
   - Was: <verbatim>

@@ -308,11 +308,11 @@ Escalation is the planned exit from a loop that is not converging: revert, recor
 
 | Verdict | When | What happens |
 |---|---|---|
-| **RETRY** | The plan is fine; the code or the approach was wrong, or the slice clashed with another | The slice reruns from a fresh branch, with guidance on what not to repeat |
+| **RETRY** | The plan is fine; the code or the approach was wrong, or the slice clashed with another (including a test an earlier slice locked: the rerun overrides it the recorded way, or restores it and fixes the code) | The slice reruns from a fresh branch, with guidance on what not to repeat |
 | **AMEND** | A small gap in the slice block: a contradictory criterion, wrong tests-to-write, wrong order, a slice too big | A minor plan edit (reword, reorder, split, add a follow-up slice) that keeps every goal, req ID, hazard mitigation and design constraint. Logged in `decisions.md` with the Was/Now text and listed in the build report's "Resolved without you" |
-| **STOP** | Anything bigger: the design, spec, a requirement, a hazard, a merged slice's locked test, a repeat after a retry, or `MAX_TRIAGE_ROUNDS` (2) used up | You get one escalation brief and the build waits |
+| **STOP** | Anything bigger: the design, spec, a requirement, a hazard, a lock override that would touch a hazard test or drop coverage (or any locked-test conflict with `LOCK_OVERRIDES=false`), a repeat after a retry, or `MAX_TRIAGE_ROUNDS` (2) used up | You get one escalation brief and the build waits |
 
-The **escalation brief** is the only thing you need to read: the question you must answer, what stopped, what happened, why the agents cannot fix it, what is safe so far, and numbered options with one recommended. Reply with a number. Set `AUTO_TRIAGE=low-risk` to allow only reruns on high-risk or hazard slices, or `off` to send every escalation straight to you. Some triggers always come to you: a dirty tree, no subagents, a worktree or hook setup failure, edited locked tests, and your own "no" at a show-me or code read.
+The **escalation brief** is the only thing you need to read: the question you must answer, what stopped, what happened, why the agents cannot fix it, what is safe so far, and numbered options with one recommended. Reply with a number. Set `AUTO_TRIAGE=low-risk` to allow only reruns on high-risk or hazard slices, or `off` to send every escalation straight to you. Some triggers always come to you: a dirty tree, no subagents, a worktree or hook setup failure, and your own "no" at a show-me or code read.
 
 **When it fires**
 
