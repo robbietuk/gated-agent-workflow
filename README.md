@@ -287,9 +287,11 @@ build) before its builder starts.
 
 **Not yet verified live in Cursor:** that two slice orchestrators launched together can each launch their
 own subagents, that `subagentStop` fires for each builder with its `[slice-builder <slice>]` tag, and how
-Cursor's limit of about 4 concurrent subagents applies across them. While a wave runs, the hook fails
-closed (tells the builder to escalate) if it cannot tie a builder to its slice and worktree. Set
-`PARALLEL_SLICES=off` until a first real run has shown this works. Claude Code subagents cannot launch subagents, so
+Cursor's limit of about 4 concurrent subagents applies across them. Parallel slices are on by default; the
+safety net is that while a wave runs the hook fails closed (tells the builder to escalate) if it cannot
+tie a builder to its slice and worktree, so a Cursor that does not pass the tag stops the build rather
+than letting it through ungated. Watch the first parallel build with `AUTO_APPROVE=false`; if builders
+escalate with "hook cannot identify slice", set `PARALLEL_SLICES=off` and report it. Claude Code subagents cannot launch subagents, so
 there the chat builds each slice itself and the Stop hook gates its turns. `AUTO_APPROVE=true` (default)
 lets the acceptance verifier approve slices; `low-risk` sends slices with a high risk flag or hazard IDs
 to you at a show-me; `false` brings back a show-me for every slice. The hook caps failing build/test runs

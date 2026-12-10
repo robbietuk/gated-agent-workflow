@@ -62,6 +62,10 @@ you revise. Responses:
 
 ## 5. Hand off (on approval only)
 - Outline `Status: approved <date>`; dated entry in `decisions.md`.
+- **Replanned after an escalation:** set every slice that was `escalated`, or that you changed, back to
+  `Status: todo` (bug track: `tests-locked` if its locked regression test still stands) and clear its
+  `Lock SHA` (unless kept), `Branch`, `Merge SHA`, `Verdict` and `Review rounds`. Leave `done` slices as
+  they are. Its old branch stays as history; `/wf-build` renames it to `wf-backup/...` when the slice reruns.
 - In `.workflow/active.env`: keep `PHASE=plan`, set `SLICE=S1`, `LOCK_SHA=` (empty until wf-build locks
   tests; on the bug track keep the LOCK_SHA from /wf-debug and keep S1 as `tests-locked`). Do **not** set
   `PHASE=build` here: `/wf-build` does that when it starts, so the stop hook never fires at the end of a

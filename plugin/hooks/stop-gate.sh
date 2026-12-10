@@ -130,6 +130,7 @@ if [ "$IS_BUILDER" = false ] && [ "$EVENT" = subagentStop ]; then
 fi
 # The slice this builder ran, from its prompt tag [slice-builder <SLICE>], and where it ran.
 TAG_SLICE=""
+LOCK_SRC=".workflow/active.env"
 WAVE="$(active_get WAVE)"
 RUN_DIR="$ROOT"
 SLICE_TAGGED=false
@@ -195,6 +196,11 @@ if [ "$EVENT" = subagentStop ]; then
   if [ "$SLICE_TAGGED" = true ] && [ -f "$SLICE_ENV" ]; then
     WT="$(sed -n 's/^[[:space:]]*WORKTREE=//p' "$SLICE_ENV" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e 's/[[:space:]]*$//')"
     SL="$(sed -n 's/^[[:space:]]*LOCK_SHA=//p' "$SLICE_ENV" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e 's/[[:space:]]*$//')"
+    SB="$(sed -n 's/^[[:space:]]*BASE_SHA=//p' "$SLICE_ENV" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e 's/[[:space:]]*$//')"
+    if [ -z "$WT" ] && [ -n "$WAVE" ]; then
+      emit "stop-gate: ${SLICE_ENV} has no WORKTREE while a wave of slices is running (WAVE=${WAVE}), so the build cannot be checked in the right folder. Stop changing code and return RESULT: ESCALATE with reason \"hook cannot find worktree\"."
+      exit 0
+    fi
     if [ -n "$WT" ]; then
       if [ -d "$WT" ]; then RUN_DIR="$(cd "$WT" && pwd)"
       else
@@ -202,7 +208,9 @@ if [ "$EVENT" = subagentStop ]; then
         exit 0
       fi
     fi
-    LOCK_SHA="$SL"
+    # Before this slice locks its tests, check the merged slices' locked tests against its base commit.
+    LOCK_SHA="${SL:-$SB}"
+    LOCK_SRC="$SLICE_ENV"
   elif [ -n "$WAVE" ]; then
     emit "stop-gate: a wave of slices is running (WAVE=${WAVE}) but this builder cannot be tied to one: its prompt must start with [slice-builder <SLICE>] and ${WORK_DIR}/slices/<SLICE>.env must exist. The build was not checked. Stop changing code and return RESULT: ESCALATE with reason \"hook cannot identify slice\"."
     exit 0
@@ -260,7 +268,7 @@ if [ -n "$LOCK_SHA" ] && { [ -f "$LOCK_LIST" ] || [ -f "$OWN_LIST" ]; }; then
   done
   if [ "${#LOCKED[@]}" -gt 0 ]; then
     if ! git -C "$RUN_DIR" rev-parse -q --verify "${LOCK_SHA}^{commit}" >/dev/null 2>&1; then
-      emit "stop-gate: LOCK_SHA=${LOCK_SHA} in .workflow/active.env is not a commit in this repo, so locked tests cannot be checked. Stop and tell the user; do not edit tests. Fix active.env (LOCK_SHA = the 'test(<slice>): lock failing tests' commit) or run /wf-escalate."
+      emit "stop-gate: LOCK_SHA=${LOCK_SHA} in ${LOCK_SRC} is not a commit in this repo, so locked tests cannot be checked. Stop and tell the user; do not edit tests. Fix ${LOCK_SRC} (LOCK_SHA = the 'test(<slice>): lock failing tests' commit) or run /wf-escalate."
       exit 0
     fi
     GIT_IN=""

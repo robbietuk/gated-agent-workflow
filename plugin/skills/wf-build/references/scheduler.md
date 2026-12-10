@@ -17,17 +17,24 @@ The scheduler is the only writer of `outline.md`, `.workflow/active.env`, `locke
   the base branch: ask the user to create a feature branch). Check it out if it is not.
 - `git status --porcelain` on `DEV_BRANCH` must be empty apart from `.workflow/` and the worktree folder.
 - Worktree folder: `WORKTREE_DIR` from config (default `.wf-worktrees`, inside the repo so it stays in
-  Cursor's workspace). It must be git-ignored: if `git check-ignore -q <WORKTREE_DIR>` fails, append
-  `<WORKTREE_DIR>/` to `.gitignore`, tell the user, and commit nothing else with it.
+  Cursor's workspace). It must be git-ignored without dirtying the tree: if `git check-ignore -q
+  <WORKTREE_DIR>` fails, add `<WORKTREE_DIR>/` to `$(git rev-parse --git-common-dir)/info/exclude` (not
+  `.gitignore`) and tell the user. Worktrees exist only while their wave runs (step 4 removes them all before
+  merging), so the merged test runs never see another slice's copy of the code. If the repo's own build or
+  tests scan every folder (CMake `GLOB_RECURSE`, MSBuild default globs, jest) and a slice's run picks up
+  another worktree's files, set `WORKTREE_DIR` to a folder outside the repo.
 - Absolute paths: every prompt and state file uses absolute paths (`<repo>/<WORK_DIR>`, `<repo>/.workflow/kit/`,
   `<repo>/.workflow/config.env`, `<repo>/.workflow/ci-checks.md`): worktrees hold only tracked files.
 - `mkdir -p $WORK_DIR/slices`.
 
 ## 1. Pick the next wave
+First, merge any slice left `approved` by an earlier run (step 4.4), in outline order.
 Candidates: slices in `outline.md` that are `todo` or `tests-locked`, in outline order. Stop picking at the
-first that is `escalated` or `show-me` (that slice needs the user first).
+first that is `escalated` or `show-me` (that slice needs the user first; `/wf-plan` sets a replanned
+slice back to `todo`).
 
-Parallel is off (every wave is one slice) when `PARALLEL_SLICES=off`, `BUILD_MODE=inline`, in Claude
+A wave never has more than `MAX_PARALLEL_SLICES` slices, and has fewer than `MAX_CONCURRENT_AGENTS`
+(each slice-orchestrator holds a slot too). Parallel is off (every wave is one slice) when `PARALLEL_SLICES=off`, `BUILD_MODE=inline`, in Claude
 Code, or when the outline has no approved `Waves:` line. Otherwise a wave is the first candidate plus the
 next candidates, up to `MAX_PARALLEL_SLICES`, where every slice in the wave:
 1. is in the **same approved wave** on the outline's `Waves:` line (the scheduler may run an approved wave
@@ -46,7 +53,9 @@ Stop with `RESULT: PAUSED` instead of starting a wave if this run has already fi
 For each slice, from `DEV_BRANCH`'s current `HEAD` (`Base SHA`; the same for every slice of the wave):
 - **Branch** `wf/<work-item>/<SLICE>` (`<work-item>` = the `WORK_DIR` folder name). If that branch
   already exists from an earlier attempt, rename it first to `wf-backup/<work-item>/<SLICE>-<n>` (never
-  delete it: regulated history keeps the abandoned lock commit).
+  delete it: regulated history keeps the abandoned lock commit). If an old worktree for the slice is
+  still registered (`git worktree list`), remove it first (`git worktree remove`; its work is on the
+  renamed branch).
 - **Nested mode:** `git worktree add <repo>/<WORKTREE_DIR>/<work-item>/<SLICE> -b wf/<work-item>/<SLICE> <Base SHA>`.
   **Inline mode and Claude Code** (one slice at a time, no worktree): `git switch -c wf/<work-item>/<SLICE>`
   in the main checkout; `WORKTREE` = the repo root.
@@ -60,15 +69,18 @@ For each slice, from `DEV_BRANCH`'s current `HEAD` (`Base SHA`; the same for eve
   LOCK_SHA=<sha or empty>
   STATUS=todo
   ```
-- Delete stale per-slice hook files: `.stop-runs-<SLICE>`, `.builder-escalated-<SLICE>`,
-  `last-run-<SLICE>.log`.
-Then set `WAVE=<S2,S3>` and `SLICE=<first slice of the wave>` in `active.env` (the hook fails closed on
-an untagged builder while `WAVE` is set), and `PHASE=build`.
+- Delete stale per-slice files: `.stop-runs-<SLICE>`, `.builder-escalated-<SLICE>`,
+  `last-run-<SLICE>.log`, `slices/<SLICE>.locked`.
+Then set in `active.env`: `WAVE=<S2,S3>` (the hook fails closed on an untagged builder while `WAVE` is
+set), `SLICE=<first slice of the wave>`, `LOCK_SHA=<that slice's Lock SHA, or empty>` (the Claude Code
+hook reads it), and `PHASE=build`.
 
 ## 3. Launch the wave
 - **Nested:** launch one `slice-orchestrator` per slice **in a single message** (foreground, so the hook's
   `subagentStop` fires for their builders), each with the prompt below. `REVIEW_BUDGET` =
-  `MAX_CONCURRENT_AGENTS` divided by the number of slices in the wave, at least 1.
+  (`MAX_CONCURRENT_AGENTS` minus the slices in the wave) divided by the slices in the wave, at least 1
+  (the orchestrators hold slots too: 4 agents and 2 slices give each slice 1 reviewer at a time; a wave
+  of one gets 3).
 - **Inline / Claude Code:** run `slice-loop.md` yourself for the one slice (Claude Code also follows
   `build-slice.md` itself).
 ```
@@ -97,15 +109,23 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
    - Approve -> commit in its worktree as in `slice-loop.md` step 6 with `Approved-by: <user>` added, then
      treat it as APPROVED below.
    - Small change -> launch a `slice-builder` (prompt tagged `[slice-builder <SLICE>]`, with `WORKTREE`,
-     `PHASE` still `build`) for the change, then show again.
+     `PHASE` still `build`) for the change, then a `slice-reviewer` (`MODE=light`, the change's diff) and
+     the `acceptance-verifier` again, as in `slice-loop.md` steps 4-5, then show again.
    - Not what they meant -> leave it for `/wf-escalate` (reason "show-me").
-3. **Merge** each APPROVED slice, in outline order, into `DEV_BRANCH` (in the main checkout; inline
-   and Claude Code: `git switch <DEV_BRANCH>` first):
+3. **Close the worktrees.** For every slice of the wave that is not APPROVED (escalated, or "not what
+   they meant"), save its state on its own branch so nothing is lost and no worktree is left behind:
+   `git -C <WORKTREE> add -A -- . ':!.workflow'` and `git -C <WORKTREE> commit -m "wip(<SLICE>): not
+   approved, kept for /wf-escalate [no review]"` (skip if clean). Then remove every worktree of the wave
+   (`git worktree remove <WORKTREE>`; approved slices' work is already committed on their branches).
+   Inline and Claude Code: the same commit on the slice branch, then `git switch <DEV_BRANCH>`.
+   `wip(...)` commits are never merged.
+4. **Merge** every APPROVED slice of the wave, in outline order, into `DEV_BRANCH` (in the main
+   checkout), even if another slice of the wave escalated (they are independent by construction):
    ```
    git merge --no-ff --no-commit wf/<work-item>/<SLICE>
    ```
    - **Conflict:** `git merge --abort`. Set the slice back to `todo` with a note (its branch is renamed to
-     `wf-backup/...` when it reruns from the new `HEAD`). Later slices of the wave still merge.
+     `wf-backup/...` when it reruns, alone, from the new `HEAD`). Later slices of the wave still merge.
    - **Clean:** run `BUILD_CMD`, `TEST_CMD` and the locked-test check (each slice's files against its own
      Lock SHA, see `locked-tests.txt` below) on the merged tree, saving the output to
      `$WORK_DIR/merge-<SLICE>.log` with a header `# <date> HEAD=<sha> merging <branch> cmd=<...>` and
@@ -114,22 +134,22 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
        ```
        merge(<SLICE>): <goal> [<req IDs>]
 
-       Verified-by: acceptance-verifier (<model>) on <FEAT_SHA>   (or Approved-by: <user>)
+       Verified-by: acceptance-verifier (<model>), verified tree committed as <FEAT_SHA>   (or Approved-by: <user>)
        Integration-tests: <TEST_CMD> -> <counts> on the merged tree (tests only; no second review)
        Integration-log: <WORK_DIR>/merge-<SLICE>.log
        ```
        Append the slice's locked test paths to `locked-tests.txt` as `<SLICE>|<path>` lines (from
        `slices/<SLICE>.locked`), set the slice `Status: done`, fill `Merge SHA`, tick its acceptance
-       criteria, and add the "Merged" line to its report. Remove its worktree (`git worktree remove`).
-       Keep the branch: it is merged, and the history shows the slice as one unit.
+       criteria, and add the "Merged" line to its report. Keep the branch: it is merged, and the history
+       shows the slice as one unit.
      - Red -> `git merge --abort` (nothing was committed, `DEV_BRANCH` is unchanged). The slices are not
-       independent after all: end the run with `RESULT: ESCALATE`, trigger `integration failure`, naming
-       the slice, the slices merged before it and the failing tests.
-4. **Escalated slices** (`RESULT: ESCALATE` or an integration failure): after merging the approved slices
-   that come before them, write the dated `decisions.md` entry (trigger, slice, what was tried, evidence),
-   set the slice `Status: escalated`, leave its worktree and branch untouched, clear `WAVE`, and end the
-   run with `RESULT: ESCALATE`. Do not start another wave.
-5. Clear `WAVE` in `active.env`. Next wave (step 1).
+       independent after all: the slice escalates with trigger `integration failure` (name the slices
+       merged before it and the failing tests). Later approved slices of the wave still try to merge.
+5. **Escalated slices** (`RESULT: ESCALATE`, "not what they meant", or an integration failure): once the
+   approved slices are merged, write the dated `decisions.md` entry (trigger, slice, what was tried,
+   evidence, the `wip(...)` commit if any), set the slice `Status: escalated`, keep its branch, clear
+   `WAVE`, and end the run with `RESULT: ESCALATE`. Do not start another wave.
+6. Clear `WAVE` in `active.env`. Next wave (step 1).
 
 **`locked-tests.txt`**: lines `<SLICE>|<path>` (older kits: a bare `<path>`, owned by the `LOCK_SHA` in
 `active.env`). To check that no locked test changed, for each slice compare its own files against its own

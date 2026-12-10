@@ -423,6 +423,16 @@ OUT="$(run_untyped '[slice-builder S3] Build slice S3')"
 expect_followup "parallel: worktree missing -> fail closed" "$OUT" "hook cannot find worktree"
 OUT="$(run_sub slice-reviewer completed 0)"
 expect_silent "parallel: reviewers are never gated, even in a wave" "$OUT"
+printf 'WORKTREE=\nLOCK_SHA=%s\n' "$LOCK" > .workflow/2026-01-01-demo/slices/S3.env
+OUT="$(run_untyped '[slice-builder S3] Build slice S3')"
+expect_followup "parallel: wave running, slice env without WORKTREE -> fail closed" "$OUT" "has no WORKTREE"
+WT3="$TMP_BASE/wt S3"
+git worktree add -q -b wf/demo/S3 "$WT3" "$LOCK" >/dev/null 2>&1
+printf 'WORKTREE=%s\nBASE_SHA=%s\nLOCK_SHA=\n' "$WT3" "$LOCK" > .workflow/2026-01-01-demo/slices/S3.env
+printf 'x\n' >> "$WT3/tests/test_dose.py"
+OUT="$(run_untyped '[slice-builder S3] Build slice S3')"
+expect_followup "parallel: no LOCK_SHA yet -> merged locked tests checked against BASE_SHA" "$OUT" "checkout $LOCK -- tests/test_dose.py"
+git worktree remove --force "$WT3" >/dev/null 2>&1
 write_active build "$LOCK"
 rm -rf .workflow/2026-01-01-demo/slices
 git worktree remove --force "$WT" >/dev/null 2>&1

@@ -46,7 +46,8 @@ Read `references/branch-review.md` for the dispatch prompts and ranking rules.
    review plan from `.workflow/kit/scaling.md` (sections 1, 2 and 4), and tell the user in one line
    before dispatching ("tier M: 5 lens reviewers + verifier"). Record it in the PR description.
 1. Invoke the planned **`lens-reviewer` subagents in parallel**: from one combined reviewer (`LENS=all`,
-   tier XS) up to one per lens per file group plus an integration reviewer (tier L, at most
+   tier XS) up to one per lens per file group plus an integration reviewer (tier L; also whenever
+   `/wf-build` ran two or more slices in one wave, to look for slices that each passed alone but clash; at most
    `MAX_REVIEW_AGENTS`). Each prompt is self-contained: lens(es), file group if any, MERGE_BASE, HEAD,
    artifact paths, the req/hazard IDs, parked Minor notes from outline.md, the CI check results and the path
    `.workflow/ci-checks.md`. A dedicated

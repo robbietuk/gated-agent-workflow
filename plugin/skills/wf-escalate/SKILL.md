@@ -14,10 +14,11 @@ to stop the churn, keep what was learned, and send the work back to the person w
 - Read `active.env`, `outline.md` (the escalated slice's block: Base SHA, Lock SHA, Branch, status, review
   rounds), `decisions.md`, `$WORK_DIR/slices/<SLICE>.env` (its `WORKTREE`, `BRANCH`, `ESCALATION`) and its
   logs (`last-run-<SLICE>.log`, older kits `last-run.log`; `merge-<SLICE>.log` for an integration failure).
-- **Where the slice lives.** Since v2 each slice is built on its own branch `wf/<work-item>/<SLICE>`, in its
-  own worktree (nested mode) or in the main checkout (inline, Claude Code). Run every git command below
-  for the slice with `git -C <WORKTREE>`. The development branch (`DEV_BRANCH`) already holds every slice
-  merged before it: never reset or rewrite it to undo one slice.
+- **Where the slice lives.** Since v2 each slice is built on its own branch `wf/<work-item>/<SLICE>`. When
+  its wave ended, `/wf-build` committed any unapproved work there as `wip(<SLICE>): ...`, removed the
+  worktree and switched the main checkout back to the development branch (`DEV_BRANCH`). So the escalated
+  slice is entirely on its branch, and `DEV_BRANCH` holds every slice merged so far: never reset or
+  rewrite `DEV_BRANCH` to undo one slice.
 
 ## 2. State the trigger and the evidence
 One of: `stop-hook cap` | `review-round cap` | `PR-fix cap` | `plan issue from review` | `locked test wrong`
@@ -30,16 +31,15 @@ error lines, open review findings, or the user's objection), what was tried in e
 best reading of **why** it did not converge, separating evidence from opinion.
 
 ## 3. Propose how to undo the slice (the user confirms)
-Show `git -C <WORKTREE> status --short` and `git -C <WORKTREE> log --oneline <Base SHA>..<BRANCH>`. Then
-propose, without running, the smallest safe option, for example:
-- **Keep everything, change nothing** (route back with the code in place) - often right for `show-me`.
-- **Discard uncommitted slice changes, keep the locked tests:**
-  `git -C <WORKTREE> stash push -u -m "wf-escalate <SLICE>"` (recoverable).
-- **Set the slice aside entirely** (the usual choice for an unmerged slice): keep its work as a backup
-  branch and remove the worktree. `git branch -m <BRANCH> wf-backup/<work-item>/<SLICE>-<n>` (run it in the
-  main checkout), then `git worktree remove <WORKTREE>` (add `--force` only if the user confirms losing
-  uncommitted changes; stash them first). The development branch is untouched; a replanned slice starts
-  again from it.
+Show `git status --short` and `git log --oneline <Base SHA>..<BRANCH>` (and `git diff --stat <Base SHA>
+<BRANCH>`). If a worktree for the slice is still registered (`git worktree list`, e.g. a run that stopped
+mid-wave), show `git -C <WORKTREE> status --short` too. Then propose, without running, the smallest safe
+option, for example:
+- **Keep everything, change nothing** (route back with the branch as it is) - often right for `show-me`.
+- **Set the slice aside** (the usual choice for an unmerged slice): `git branch -m <BRANCH>
+  wf-backup/<work-item>/<SLICE>-<n>`. Nothing is deleted; `DEV_BRANCH` is untouched; a replanned slice
+  starts again from it on a fresh branch. (A leftover worktree: commit its changes on the branch as
+  `wip(...)` first, then `git worktree remove <WORKTREE>`.)
 - **Integration failure** (the merge was aborted, nothing was committed): the slice branch is intact.
   Usually replan the slice (or its order), or rerun it alone after the others.
 - **Undo a slice that was already merged:** `git revert -m 1 <merge sha>` on the development branch
