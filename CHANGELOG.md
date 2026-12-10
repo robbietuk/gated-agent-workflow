@@ -7,12 +7,51 @@ diff between one release tag and the one before it. The format follows
 
 ## [Unreleased]
 
-The manifests on `main` already say 2.1.0, but the `v2.1.0` tag has not been
-pushed yet.
+Nothing yet.
+
+## [2.2.0] - not yet tagged
+
+On `main`, but the `v2.2.0` tag has not been pushed yet.
 
 ### Added
 
-- **Lock overrides (2.1.0).** When a later slice's acceptance criteria and a
+- **Escalation triage.** An escalation in `/wf-build` goes first to a
+  read-only escalation-triage subagent, launched by the scheduler. It decides:
+  - **RESUME**: the slice keeps its branch and work and gets a fix round
+    scoped to the smallest change.
+  - **REPLAN**: a minor plan edit that keeps every goal, requirement ID and
+    hazard mitigation, logged in `decisions.md`. A slice is rebuilt from
+    scratch only when triage finds its implementation poorly designed, as part
+    of a replan with `Restart: yes` and a note on what to do differently.
+  - **STOP**: the only outcome that reaches you, as one escalation brief with a
+    question and numbered options. Two readings of your intent is always a STOP.
+- Settings: `AUTO_TRIAGE` and `MAX_TRIAGE_ROUNDS` (default 2).
+- Triage takes lock overrides into account. For a test locked by an earlier
+  slice it can resume with guidance to override it the recorded way or to
+  restore it and fix the code. It stops for hazard-linked or coverage-dropping
+  overrides or when `LOCK_OVERRIDES=false`, and never amends a merged slice.
+- The stop hook escalates early when the same failure (failing lines, numbers
+  masked) repeats `MAX_SAME_FAILURE` runs in a row (default 3).
+- The `/wf-pr` code read lists every agent plan change, resume and lock
+  override as a checklist for you to sign off.
+- CI checks for the escalation-triage agent, its reference and the new
+  settings.
+
+### Changed
+
+- Work is never thrown away. Locked-test restores stash the edit first,
+  restarts keep `wf-backup` branches, and merge conflicts and integration
+  failures go to triage, which resumes the slice so its builder merges the
+  development branch and resolves the clash under review.
+- Unrecorded locked-test edits now go through triage.
+
+## [2.1.0] - not yet tagged
+
+On `main`, but the `v2.1.0` tag has not been pushed yet.
+
+### Added
+
+- **Lock overrides.** When a later slice's acceptance criteria and a
   test locked by an earlier slice truly cannot both hold, the builder may make
   the smallest change to that test and record it as
   `<path>|<owning slice>|<why>` in `slices/<SLICE>.overrides` and the slice
@@ -189,7 +228,9 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.5.0...v2.0.0
 [1.5.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.3.0...v1.4.0
