@@ -1,0 +1,239 @@
+# Changelog
+
+All notable changes to the gated agent workflow kit. Each section covers the
+diff between one release tag and the one before it. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+Nothing yet.
+
+## [2.2.0] - not yet tagged
+
+On `main`, but the `v2.2.0` tag has not been pushed yet.
+
+### Added
+
+- **Escalation triage.** An escalation in `/wf-build` goes first to a
+  read-only escalation-triage subagent, launched by the scheduler. It decides:
+  - **RESUME**: the slice keeps its branch and work and gets a fix round
+    scoped to the smallest change.
+  - **REPLAN**: a minor plan edit that keeps every goal, requirement ID and
+    hazard mitigation, logged in `decisions.md`. A slice is rebuilt from
+    scratch only when triage finds its implementation poorly designed, as part
+    of a replan with `Restart: yes` and a note on what to do differently.
+  - **STOP**: the only outcome that reaches you, as one escalation brief with a
+    question and numbered options. Two readings of your intent is always a STOP.
+- Settings: `AUTO_TRIAGE` and `MAX_TRIAGE_ROUNDS` (default 2).
+- Triage takes lock overrides into account. For a test locked by an earlier
+  slice it can resume with guidance to override it the recorded way or to
+  restore it and fix the code. It stops for hazard-linked or coverage-dropping
+  overrides or when `LOCK_OVERRIDES=false`, and never amends a merged slice.
+- The stop hook escalates early when the same failure (failing lines, numbers
+  masked) repeats `MAX_SAME_FAILURE` runs in a row (default 3).
+- The `/wf-pr` code read lists every agent plan change, resume and lock
+  override as a checklist for you to sign off.
+- CI checks for the escalation-triage agent, its reference and the new
+  settings.
+
+### Changed
+
+- Work is never thrown away. Locked-test restores stash the edit first,
+  restarts keep `wf-backup` branches, and merge conflicts and integration
+  failures go to triage, which resumes the slice so its builder merges the
+  development branch and resolves the clash under review.
+- Unrecorded locked-test edits now go through triage.
+
+## [2.1.0] - not yet tagged
+
+On `main`, but the `v2.1.0` tag has not been pushed yet.
+
+### Added
+
+- **Lock overrides.** When a later slice's acceptance criteria and a
+  test locked by an earlier slice truly cannot both hold, the builder may make
+  the smallest change to that test and record it as
+  `<path>|<owning slice>|<why>` in `slices/<SLICE>.overrides` and the slice
+  report. A slice's own locked tests never change. Set `LOCK_OVERRIDES=false`
+  for the old strict behaviour.
+- slice-reviewer and acceptance-verifier check every override. The
+  orchestrator commits overrides on their own, and the scheduler logs them in
+  `lock-overrides.txt` and `decisions.md` and re-locks the path.
+- The final branch review assesses every override (real conflict, minimal
+  change, owner still covered, whole suite green). An unjustified one is a
+  blocker.
+- A merge that fails on a same-wave slice's locked tests reruns that slice
+  alone once, so its builder can see the lock and override it with a note.
+- Automated Claude PR reviews in `.github/workflows/claude-code-review.yml`,
+  separate from `ci.yml`. The job skips itself until a
+  `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY` secret is set.
+
+### Changed
+
+- The repo's own checks now run as steps in `.github/workflows/ci.yml`, in
+  four parallel jobs (hooks and skills, copy installer, `/wf-update` offline,
+  manifests and `claude plugin validate`).
+- `tools/release.sh` only bumps versions; the PR's Actions run does the checks.
+
+### Removed
+
+- `tools/ci.sh` and the `make ci` target.
+
+## [2.0.0] - 2026-12-09
+
+### Changed (breaking)
+
+- **Independent slices run in parallel by default.** `/wf-build`'s chat is now
+  the scheduler. It picks waves of slices from the approved outline's Waves
+  line (no unmet dependencies, no shared files or build files, high-risk slices
+  alone) and launches one slice-orchestrator per slice in one message.
+- Every slice gets its own branch `wf/<work-item>/<slice>` and git worktree,
+  and commits there. The chat merges approved branches into the development
+  branch in outline order with `--no-ff`, commits the merge only when build
+  and tests pass on the merged tree, and escalates an integration failure.
+- build-orchestrator is replaced by **slice-orchestrator** and
+  **pr-orchestrator**, which keeps Cursor's main, L1, L2 nesting depth.
+- Stop hook reads the slice from the `[slice-builder <slice>]` tag, runs the
+  locked-test check and build/test in that slice's worktree from
+  `slices/<slice>.env`, keeps per-slice logs and escalation markers, accepts
+  `<slice>|<path>` lines in `locked-tests.txt`, and fails closed during a wave
+  if it cannot tie a builder to its slice. Hook timeout is now 1800 s.
+
+### Added
+
+- Config keys: `PARALLEL_SLICES`, `MAX_PARALLEL_SLICES`,
+  `MAX_CONCURRENT_AGENTS`, `PARALLEL_SHARED_FILES`, `PARALLEL_HIGH_RISK`,
+  `WORKTREE_DIR`, `WORKTREE_SETUP_CMD`.
+- Per-slice state files, with a single writer for `outline.md`, `active.env`
+  and `locked-tests.txt`.
+- Worktree-aware `/wf-escalate` and per-slice lock checks in `/wf-pr`.
+- An integration review lens after each parallel wave.
+- 14 new hook tests.
+
+### Fixed
+
+- Every approved slice in a wave is merged even if another slice escalates,
+  and leftover approved slices merge before the next wave.
+- `/wf-plan` resets replanned or escalated slices to todo, so `/wf-build` can
+  resume.
+- Worktrees close at the end of each wave (unapproved work kept as a wip
+  commit on its branch), so merged test runs never see another slice's copy.
+- Rerunning a slice removes its old worktree and stale `.locked` file.
+- Hook checks merged locked tests against `BASE_SHA` when there is no
+  `LOCK_SHA` yet, and `LOCK_SHA` resets per slice.
+- Uses `.git/info/exclude` instead of `.gitignore` for kit files.
+
+## [1.5.0] - 2026-12-08
+
+### Added
+
+- **Three-tier `/wf-build` with agent acceptance.** Your chat launches one
+  build-orchestrator, which launches a slice-builder, slice-reviewer(s) and an
+  acceptance-verifier per slice, commits approved slices and runs the branch
+  review. You are asked only on escalation.
+- Fixed-format slice and build reports.
+- Settings: `BUILD_MODE` (`nested` or `inline`), `AUTO_APPROVE` (`true`,
+  `low-risk` or `false`), `MAX_SLICES_PER_RUN`.
+- Acceptance evidence in `acceptance-run.log` with a HEAD and time header, and
+  a `Verified-by` trailer for agent checks.
+
+### Changed
+
+- The build and test gate moves to Cursor's `subagentStop` for the
+  slice-builder, counting failing runs per slice across builders. At the cap a
+  subagent is told to escalate rather than ask the user.
+- Review fixes at the PR stage go through a slice-builder. The base branch is
+  resolved by `/wf-build` (`BASE_BRANCH`, or ask once).
+
+### Fixed
+
+- `/wf-build` writes `BUILD_MODE=inline` when the key is missing, so repos set
+  up before 1.5 keep working.
+- Builder prompts carry a `[slice-builder]` tag, and the hook falls back to it
+  when Cursor reports no or a generic `subagent_type`.
+
+## [1.4.0] - 2026-12-08
+
+### Added
+
+- **`/wf-update`** checks the installed `kit/VERSION` against the latest `v*`
+  tag, lists the files that would change, and on your yes backs up the old copy
+  and installs the new one. It downloads with git, then plain HTTPS from
+  GitHub, or takes a `.zip` or folder you downloaded yourself with `--from`.
+
+## [1.3.0] - 2026-11-23
+
+### Added
+
+- Chats are named `<topic> · /wf-<stage>` when a stage starts. The topic is
+  the feature branch, else the work-item folder, else a few words. Cursor uses
+  `rename_chat` where it can; Claude Code uses `/rename`.
+- Hand-offs that recommend a new chat propose its title with the stage.
+- CI fails if a "start a new chat" hand-off has no proposed title.
+
+### Fixed
+
+- `/wf-<stage>` in a title is the running skill, not the phase, so
+  `/wf-debug` and `/wf-escalate` get their own names.
+- `/wf-start` names the chat after the branch is created.
+
+## [1.2.0] - 2026-11-20
+
+### Added
+
+- **Claude Code support.** The same `plugin/` folder installs in Claude Code,
+  with `.claude-plugin/plugin.json`, a marketplace file, Stop and SessionStart
+  hooks, and a session-start script that adds the rule file's guardrails.
+- `make release VERSION=X.Y.Z` sets the version in both manifests, the Cursor
+  marketplace and `kit/VERSION`.
+- An upgrade path from the older `.cursor/` copy-in layout that keeps settings.
+- Repo CI (`make ci`) and a GitHub Actions workflow that runs it.
+
+### Fixed
+
+- The Cursor plugin stop hook was never found, because Cursor runs it from the
+  workspace root. It now runs via `${CURSOR_PLUGIN_ROOT}`.
+- The locked-test check runs before the stop-count cap, so a locked edit is
+  still caught past the cap.
+- Project discovery walks up from `CLAUDE_PROJECT_DIR`, every Cursor workspace
+  root, then cwd, and stops at the outermost git repo.
+- Cursor multi-root workspace paths split portably (macOS).
+
+### Changed
+
+- Local Cursor plugins must be copied, not symlinked, into
+  `~/.cursor/plugins/local`.
+- Agents disallow Write and Edit.
+
+## [1.1.0] - 2026-11-20
+
+First tagged release.
+
+### Added
+
+- The agentic workflow kit for Cursor: `/wf-*` skills, read-only subagents,
+  the stop hook, templates, guide and slides.
+- Packaged as a Cursor plugin under `plugin/`, importable as a team
+  marketplace. Per-repo files live in `.workflow/config.env` and
+  `.workflow/kit/`, set up by `/wf-start`.
+- `tools/install-into-repo.sh` for copy installs without plugins.
+- Research and review subagents scale with the size of the work (tiers XS to
+  L by changed lines and files). A safety-hazard reviewer always runs when
+  hazard IDs are in scope.
+- Skills run and review the repo's own CI checks (optional `CI_CMD`, or read
+  from the Makefile and CI config and cached in `.workflow/ci-checks.md`).
+- Every skill ends by asking whether to continue to the next stage, and
+  hand-offs say when to start a new chat.
+- Guide, slides and a printable cheat sheet published as HTML, with sources in
+  `docs/src/` and `tools/build_docs.py` to rebuild them.
+
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.1.0...v2.2.0
+[2.1.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.5.0...v2.0.0
+[1.5.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.4.0...v1.5.0
+[1.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.3.0...v1.4.0
+[1.3.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.2.0...v1.3.0
+[1.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/robbietuk/gated-agent-workflow/releases/tag/v1.1.0
