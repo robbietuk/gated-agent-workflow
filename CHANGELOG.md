@@ -9,7 +9,7 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
-## [2.4.0] - not yet tagged
+## [2.4.0] - 2026-12-11
 
 Moves checks a tool can do out of LLM review, following Lauren Tan's "make every
 correction a deterministic check". A finding a reviewer catches costs a fresh
@@ -40,7 +40,7 @@ straight back to the builder that made it.
   but treat an unexplained line added to `allowed-suppressions.txt` as Critical.
 - `install-into-repo.sh` copies `diff-guard.sh` and its self-test too.
 
-## [2.3.0] - not yet tagged
+## [2.3.0] - 2026-12-11
 
 Cuts the agents, tokens and test time a small change costs. A one-slice UI
 tweak used to start at least 6 fresh subagents and run the full suite about 8
@@ -91,7 +91,7 @@ times; the quick lane runs 2 subagents and reuses green runs.
   only for a resumed slice; the always-apply rule is shorter (the build
   mechanics live in the `/wf-build` skill).
 
-## [2.2.0] - not yet tagged
+## [2.2.0] - 2026-12-10
 
 On `main`, but the `v2.2.0` tag has not been pushed yet.
 
@@ -127,7 +127,7 @@ On `main`, but the `v2.2.0` tag has not been pushed yet.
   development branch and resolves the clash under review.
 - Unrecorded locked-test edits now go through triage.
 
-## [2.1.0] - not yet tagged
+## [2.1.0] - 2026-12-10
 
 On `main`, but the `v2.1.0` tag has not been pushed yet.
 
@@ -310,7 +310,9 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.3.0...v2.4.0
+[2.3.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v1.5.0...v2.0.0
