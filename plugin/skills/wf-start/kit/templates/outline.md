@@ -27,7 +27,8 @@
 - **Files likely touched:** <path>, <path>
 - **Acceptance criteria:**
   - AC1 (verify: test): Given <context>, when <action>, then <result>
-  - AC2 (verify: manual): <what the user checks at the code read, only when no test can show it>
+  - AC2 (verify: run `<command that drives the real program and exits 0 only if it works>`): <observable result>
+  - AC3 (verify: manual): <what the user checks at the code read, only when no test or run can show it>
 - **Tests to write:**
   - <test file>::<test name> -> AC1
 - **Status:** todo

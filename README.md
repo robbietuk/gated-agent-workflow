@@ -359,13 +359,19 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   green on the exact tree being committed (tree hash in the gate log), and nothing changed since the PASS.
   Each slice commit carries `Req-IDs:`, `Verified-by:` and `Gate: green on tree <hash>` trailers, and
   `wf.sh pr` warns about any slice commit without them. This does not depend on a hook firing.
+- **Observable evidence.** An acceptance criterion is verified by a locked test, by a run of the real
+  program (`verify: run \`<cmd>\``: a self-test flag, a CLI call, a headless UI script; every gate runs it
+  and it must exit 0), or, only when neither can show it, by you at the code read (`verify: manual`).
+  This follows Lauren Tan's "build the lever": done means the agent showed it working, not that it said so.
 - **Locked tests.** `wf.sh lock` (from `/wf-build`, or `/wf-debug` for bugs) runs the new tests, refuses
   them if the suite passes, commits only them (`test(<slice>): lock failing tests`) and records them in
   `locked-tests.txt`. After that every gate fails on any change to them.
 - **Stop hook (backstop).** In build phase, while a slice is implementing, the hook runs `wf.sh gate`
   when the writer stops: your chat's `stop` (`BUILD_MODE=chat`) or the slice-builder's `subagentStop`
   (`BUILD_MODE=subagent`); Claude Code's `Stop`. Green: silent. Red: it sends the failure back as a
-  follow-up message. At the cap it goes quiet and the chat briefs. Some Cursor versions do not fire
+  follow-up message. At the cap it tells the agent to brief, then goes quiet. The Grok Build engine
+  (CLI/TUI) loads `.cursor/hooks.json` too and sends a different JSON shape; the hook detects it
+  (`hookEventName`) and answers with `{"decision":"block"}`, which it honours. Some Cursor versions do not fire
   `subagentStop` or do not deliver `followup_message` on Windows; the commit gate above still holds.
 - **Diff guard.** After build, tests and lint pass, `wf.sh gate` runs `hooks/diff-guard.sh` on the lines
   the slice adds since its `BASE_SHA`. Adding an inline suppression (`NOLINT`, `noqa`, `type: ignore`,

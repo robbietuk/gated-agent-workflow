@@ -12,7 +12,12 @@
 # Which stop is gated, by BUILD_MODE in .workflow/config.env:
 #   chat (default; older values nested/inline count as chat): the main agent's stop (Cursor "stop",
 #     Claude Code "Stop"). Subagent stops (the verifier, researchers) are never gated.
-#   subagent: Cursor "subagentStop" of the slice-builder subagent. Claude Code always gates its main Stop.
+#   subagent: the "subagentStop" of the slice-builder subagent (Cursor, Grok Build). Claude Code always
+#     gates its main Stop.
+# Hosts: Cursor / the Grok Build desktop app (Cursor-style JSON, answered with followup_message), the Grok
+#   Build engine (CLI/TUI; "hookEventName" in the input, Claude-compatible "decision":"block" output; it
+#   also loads .cursor/hooks.json and .claude/settings.json, and ends a turn after 8 continuations), and
+#   Claude Code.
 # Exit codes of `wf.sh gate`: 0 green (silent), 1 red, 3 locked test changed, 4 red-run cap reached,
 #   2 cannot run. Past the cap the hook stays silent, so the agent can stop and run `wf.sh brief`.
 #
@@ -31,10 +36,20 @@ FLAT="$(printf '%s' "$INPUT" | tr -d '\r\n')"
 
 STATUS="$(printf '%s' "$FLAT" | sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([A-Za-z_]*\)".*/\1/p')"
 HOST=cursor
-case "$FLAT" in *'"stop_hook_active"'*|*'"hook_event_name"'*:*'"Stop"'*) HOST=claude ;; esac
+case "$FLAT" in
+  *'"hookEventName"'*) HOST=grok ;;      # Grok Build engine (CLI/TUI): camelCase common fields
+  *'"stop_hook_active"'*|*'"hook_event_name"'*:*'"Stop"'*) HOST=claude ;;
+esac
 EVENT=stop
 SUBAGENT_TYPE=""
-if [ "$HOST" = cursor ]; then
+if [ "$HOST" = grok ]; then
+  # Grok sends both keys: hook_event_name "Stop"/"SubagentStop", hookEventName "stop"/"subagent_stop".
+  SUBAGENT_TYPE="$(printf '%s' "$FLAT" | sed -n 's/.*"subagentType"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+  printf '%s' "$FLAT" | grep -Eqi '"hook_?event_?name"[[:space:]]*:[[:space:]]*"(subagent_?stop|subagent_?end)"' && EVENT=subagentStop
+  # A Stop also fires at session end; there is no turn left to continue, so do not gate it.
+  case "$FLAT" in *'"reason"'*:*'"channel_closed"'*|*'"reason"'*:*'"shutdown"'*) exit 0 ;; esac
+  STATUS=completed
+elif [ "$HOST" = cursor ]; then
   SUBAGENT_TYPE="$(printf '%s' "$FLAT" | sed -n 's/.*"subagent_type"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
   if [ -n "$SUBAGENT_TYPE" ] || printf '%s' "$FLAT" | grep -q '"hook_event_name"[[:space:]]*:[[:space:]]*"subagentStop"'; then
     EVENT=subagentStop
@@ -97,7 +112,7 @@ BUILD_MODE=""; MAX_STOP_RUNS=""
 case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=5 ;; esac
 
 # Which stop gates (see the header).
-if [ "$HOST" = cursor ]; then
+if [ "$HOST" != claude ]; then
   if [ "${BUILD_MODE:-chat}" = subagent ]; then
     [ "$EVENT" = subagentStop ] || exit 0
     case "$SUBAGENT_TYPE" in slice-builder|*:slice-builder|*/slice-builder) ;;
@@ -123,8 +138,8 @@ emit() {
   fi
   printf '%s' "$cleaned" | awk -v host="$HOST" -v kind="$kind" '
     BEGIN { ORS = ""
-      if (host == "claude" && kind == "stop") printf "{\"continue\":false,\"stopReason\":\""
-      else if (host == "claude") printf "{\"decision\":\"block\",\"reason\":\""
+      if (host != "cursor" && kind == "stop") printf "{\"continue\":false,\"stopReason\":\""
+      else if (host != "cursor") printf "{\"decision\":\"block\",\"reason\":\""
       else printf "{\"followup_message\":\"" }
     {
       gsub(/\\/, "\\\\"); gsub(/"/, "\\\""); gsub(/\t/, "\\t")
@@ -144,7 +159,7 @@ if [ ! -f "$WF" ]; then
   exit 0
 fi
 OUT="$(bash "$WF" gate "$SLICE" 2>&1)"; RC=$?
-if [ "$HOST" = cursor ] && [ "$EVENT" = subagentStop ]; then
+if [ "$EVENT" = subagentStop ]; then
   NEXT_STEP="Fix it and end your run again; at a cap, return RESULT: ESCALATE with the reason."
 else
   NEXT_STEP="Fix it, then carry on with the slice (wf.sh gate, verify, commit)."
@@ -153,7 +168,8 @@ case "$RC" in
   0) exit 0 ;;
   1|3) emit "The gate is red for ${SLICE} (wf.sh gate). ${NEXT_STEP}
 ${OUT}" ;;
-  4) emit "${OUT}" stop ;;
+  4) emit "${OUT}
+Stop changing code now. Run wf.sh brief ${SLICE} with the reason above, fill in the brief and show it to the user." ;;
   *) emit "stop-gate: wf.sh gate could not run for ${SLICE} (exit ${RC}). Stop and tell the user:
 ${OUT}" stop ;;
 esac

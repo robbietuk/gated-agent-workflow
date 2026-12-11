@@ -15,6 +15,8 @@ production code changes, and prove it with a test that fails today.
 
 ## 1. Read and reproduce (PHASE=research)
 - Read `.workflow/active.env`, `bug-report.md`, `decisions.md`. Set `PHASE=research`. Name this chat for this stage (rule: **Chat titles**).
+- Restate the problem to the user in your own words (observed, expected, where) and let them correct it
+  before you investigate: a misread report costs more than any step below.
 - Read error messages, logs and stack traces completely; note file:line and codes.
 - Reproduce with the report's steps. Record exact commands/inputs and how often it happens.
   Cannot reproduce? Gather more data (logs, config, firmware version); ask the user one question at a time.

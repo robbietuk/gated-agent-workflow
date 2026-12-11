@@ -69,6 +69,8 @@ cat > $D/outline.md <<'EOF'
 - **Acceptance criteria:**
   - AC1 (verify: test): Given the app, when tests run, then state is pass
   - AC2: the label looks right
+  - AC3 (verify: run `test -f src/app-ok`): the app starts
+  - AC4 (verify: run): it runs
 - **Tests to write:**
   - tests/state_test.sh -> AC1
 - **Status:** todo
@@ -88,10 +90,10 @@ git checkout -q -b main && git add -A && git commit -qm init
 # ---- check-outline -------------------------------------------------------------------------------------
 out="$($W check-outline 2>&1)"; rc=$?
 [ "$rc" = 1 ] && ok "check-outline fails a bad outline" || bad "check-outline fails a bad outline" "$out"
-for want in "S1: AC2 has no '(verify: test)'" "S2 depends on S3" "HAZ-2 is in the spec but on no slice" "SRS-9 is on a slice but not in the spec"; do
+for want in "S1: AC2 has no '(verify: test)'" "S1: AC4 is 'verify: run' but has no command" "S2 depends on S3" "HAZ-2 is in the spec but on no slice" "SRS-9 is on a slice but not in the spec"; do
   printf '%s' "$out" | grep -qF -- "$want" && ok "check-outline reports: $want" || bad "check-outline reports: $want" "$out"
 done
-sed -i.bak -e 's/  - AC2: the label/  - AC2 (verify: manual): the label/' -e 's/SRS-9/HAZ-2/' -e 's/Depends on:\*\* S3/Depends on:** S1/' $D/outline.md && rm -f $D/outline.md.bak
+sed -i.bak -e '/AC4 (verify: run): it runs/d' -e 's/  - AC2: the label/  - AC2 (verify: manual): the label/' -e 's/SRS-9/HAZ-2/' -e 's/Depends on:\*\* S3/Depends on:** S1/' $D/outline.md && rm -f $D/outline.md.bak
 expect "check-outline passes a good outline" 0 "check-outline: OK (2 slices)" $W check-outline
 
 # ---- slice-start ---------------------------------------------------------------------------------------
@@ -123,13 +125,18 @@ echo 'exit 0' > tests/state_test.sh
 expect "gate refuses an edited locked test" 3 "LOCKED-TEST-CHANGED S1" $W gate S1
 git checkout -q -- tests/state_test.sh
 echo pass > src/state
+touch src/app-ok
 echo 'x = 1  # noqa' > src/extra.py
 expect "gate runs the diff guard" 1 "RED S1: diff guard" $W gate S1
 rm -f src/extra.py
 echo fail > src/state
 expect "gate stops at the red-run cap" 4 "CAP S1: red 3 runs in a row" $W gate S1
 echo pass > src/state
-expect "gate is green when build, tests and guard pass" 0 "GREEN S1" $W gate S1
+sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
+rm -f src/app-ok
+expect "gate runs the slice's verify: run commands" 1 "RED S1: run-check failed" $W gate S1
+touch src/app-ok
+expect "gate is green when build, tests, run checks and guard pass" 0 "GREEN S1" $W gate S1
 grep -q '^RED_RUNS=0' $D/slices/S1.env && ok "a green run resets the red count" || bad "red count reset"
 expect "gate --reuse reuses a green run of the same tree" 0 "GREEN (reused" $W gate S1 --reuse
 

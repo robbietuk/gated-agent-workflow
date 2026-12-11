@@ -1,6 +1,6 @@
 ---
 name: wf-plan
-description: Planning loop of the agentic workflow. Use when the user runs /wf-plan after design approval (feature) or after /wf-start (small change). Drafts outline.md as vertical slices with req IDs, acceptance criteria (verify: test or manual), tests to write, files likely touched and risk; checks it with wf.sh check-outline; revises with the user until approved, then hands off to /wf-build (which switches PHASE to build).
+description: Planning loop of the agentic workflow. Use when the user runs /wf-plan after design approval (feature) or after /wf-start (small change). Drafts outline.md as vertical slices with req IDs, acceptance criteria (verify: test, run or manual), tests to write, files likely touched and risk; checks it with wf.sh check-outline; revises with the user until approved, then hands off to /wf-build (which switches PHASE to build).
 ---
 
 # wf-plan: vertical slices the user approves
@@ -30,8 +30,11 @@ The build reads the outline with a script (`wf.sh`), so keep the template's exac
 - `Req IDs`: every ID in the spec's (or bug report's) ID line must land on at least one slice; `none`
   when a slice has none.
 - `Acceptance criteria`: one line each, `AC<n> (verify: test): Given/When/Then`, observable, using the
-  spec's exact values (limits, units, text). Mark a criterion `(verify: manual)` only when no automated
-  test can show it (a visual detail, a feel); it goes to the user's code read instead of a locked test.
+  spec's exact values (limits, units, text). Prefer evidence from the real program over self-report:
+  `(verify: run \`<cmd>\`)` when a command can drive the built app, CLI or service and exit 0 only if
+  the behaviour is there (a self-test flag, a CLI call, a headless UI script, a request to a local
+  server); every gate runs it. Mark a criterion `(verify: manual)` only when neither a test nor a run can
+  show it (a visual detail, a feel); it goes to the user's code read instead.
 - `Tests to write`: one line per test, `<file>::<test name> -> AC<n>`; every `verify: test` criterion needs
   one. These become the slice's **locked tests**, so they must be specific enough to write before the
   code and to fail without it.

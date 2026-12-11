@@ -73,6 +73,11 @@ cursor_stop() { # $1 status (default completed), $2 extra JSON fields
 cursor_substop() { # $1 subagent_type, $2 task
   printf '{"hook_event_name":"subagentStop","status":"completed","subagent_type":"%s","task":"%s","workspace_roots":["%s"]}' "$1" "${2:-}" "$R" | bash "$HOOK"
 }
+grok_stop() { # $1 hook_event_name (Stop|SubagentStop), $2 subagentType, $3 extra fields
+  local snake=stop; [ "${1:-Stop}" = SubagentStop ] && snake=subagent_stop
+  printf '{"hookEventName":"%s","hook_event_name":"%s","sessionId":"s1","cwd":"%s","workspaceRoot":"%s","stopHookActive":false,"subagentType":"%s"%s}' \
+    "$snake" "${1:-Stop}" "$R" "$R" "${2:-}" "${3:-}" | bash "$HOOK"
+}
 claude_stop() { # $1 stop_hook_active
   printf '{"hook_event_name":"Stop","stop_hook_active":%s,"cwd":"%s/sub/dir"}' "${1:-false}" "$R" | bash "$HOOK"
 }
@@ -121,11 +126,18 @@ echo fail > src/state
 # ---- Claude Code ----------------------------------------------------------------------------------------
 claude_msg "Claude Code: red blocks the stop (decision block), project found from a subfolder" "$(claude_stop false)" reason "The gate is red for S1"
 
-# ---- cap ------------------------------------------------------------------------------------------------
 reds() { sed -i.bak "s/^RED_RUNS=.*/RED_RUNS=$1/" $D/slices/S1.env && rm -f $D/slices/S1.env.bak; }
+
+# ---- Grok Build engine (CLI/TUI) -------------------------------------------------------------------------
+reds 0
+claude_msg "Grok Build: red blocks the stop with a Claude-style decision" "$(grok_stop Stop)" reason "The gate is red for S1"
+silent "Grok Build: the session-end Stop is not gated" "$(grok_stop Stop '' ',"reason":"shutdown"')"
+silent "Grok Build chat mode: a subagent stop is not gated" "$(grok_stop SubagentStop explore)"
+
+# ---- cap ------------------------------------------------------------------------------------------------
 reds 2
 out="$(claude_stop true)"
-claude_msg "at the cap Claude Code is stopped with the brief instruction" "$out" stopReason "wf.sh brief S1"
+claude_msg "at the cap the agent is sent to write the brief" "$out" reason "wf.sh brief S1"
 silent "past the cap the hook lets the agent stop" "$(cursor_stop)"
 reds 0
 
@@ -138,6 +150,9 @@ reds 0
 cursor_msg "subagent mode: a namespaced plugin builder is gated" "$(cursor_substop 'gated-agent-workflow:slice-builder')" "The gate is red"
 reds 0
 cursor_msg "subagent mode: a generic type with a [slice-builder S1] task is gated" "$(cursor_substop generalPurpose '[slice-builder S1] build it')" "The gate is red"
+reds 0
+claude_msg "Grok Build subagent mode: the slice-builder's SubagentStop is blocked" "$(grok_stop SubagentStop slice-builder)" reason "RESULT: ESCALATE"
+silent "Grok Build subagent mode: the main Stop is not gated" "$(grok_stop Stop)"
 sed -i.bak '/^BUILD_MODE=subagent/d' .workflow/config.env && rm -f .workflow/config.env.bak
 
 # ---- escalated, done, broken install --------------------------------------------------------------------

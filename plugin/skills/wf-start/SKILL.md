@@ -70,7 +70,8 @@ If it is unclear (for example "it's a bug but the fix changes behaviour"), ask *
 - Name this chat for this stage (rule: **Chat titles**), now that the work item and any branch exist.
 
 ## 4. Co-write the spec (or bug report) with the user
-Ask **one question at a time**, each built on the last answer. Prefer a concrete proposal they can correct
+First restate the request in your own words (what changes for whom, and how anyone will see it is
+done) and let the user correct it. Then ask **one question at a time**, each built on the last answer. Prefer a concrete proposal they can correct
 over an open menu. Never ask what the repo or their message already answers; look first.
 - **Spec:** what, why, "done when" (observable, testable statements with req IDs), out of scope, constraints.
 - **Bug report:** observed, expected, steps to reproduce, environment / device / firmware, severity,

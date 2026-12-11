@@ -50,7 +50,7 @@ Work flows left to right, then down into the build; a hit limit, plan issue or B
 
 - **`wf.sh`**: the kit's script (in the `wf-build` skill's `scripts/` folder). It does everything that has a right answer: slice state, locking tests, the gate, recording verdicts, refusing a commit that is not green on the exact tree, briefs, traceability and the build report. The agent decides what code to write; the script decides whether it counts.
 
-- **Gate** (`wf.sh gate`): build, tests, `LINT_CMD`, the locked-test check and the diff guard, logged with a hash of the exact files it checked.
+- **Gate** (`wf.sh gate`): build, tests, `LINT_CMD`, the slice's `verify: run` commands (which drive the real program), the locked-test check and the diff guard, logged with a hash of the exact files it checked.
 
 - **Stop hook**: `stop-gate.sh` in the plugin's `hooks/` folder (or `.cursor/hooks/` after a copy install). A backstop: while a slice is implementing, it runs the gate when the writer stops and sends any failure back, up to 5 red runs. The commit gate holds even if the hook does not fire.
 

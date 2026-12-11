@@ -258,8 +258,9 @@ gate, recording verdicts, refusing a commit that is not green on the
 exact tree, briefs, traceability and the build report. The agent decides
 what code to write; the script decides whether it counts.</p></li>
 <li><p><strong>Gate</strong> (<code>wf.sh gate</code>): build, tests,
-<code>LINT_CMD</code>, the locked-test check and the diff guard, logged
-with a hash of the exact files it checked.</p></li>
+<code>LINT_CMD</code>, the slice's <code>verify: run</code> commands
+(which drive the real program), the locked-test check and the diff
+guard, logged with a hash of the exact files it checked.</p></li>
 <li><p><strong>Stop hook</strong>: <code>stop-gate.sh</code> in the
 plugin's <code>hooks/</code> folder (or <code>.cursor/hooks/</code>
 after a copy install). A backstop: while a slice is implementing, it

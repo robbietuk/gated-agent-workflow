@@ -10,9 +10,11 @@
 # Usage: bash wf.sh <command> [args]          (run from anywhere inside the repo)
 #   state                          where the work item stands and the next action
 #   check-outline                  validate outline.md before it is approved (exit 1 = problems listed)
+#                                  criteria are verified by a locked test, a run of the real program
+#                                  ("verify: run `<cmd>`", run by every gate) or the user (verify: manual)
 #   slice-start <S>                start slice S: clean tree, base commit, prints the slice block
 #   lock <S> <test>... [-- <stub>...]  run the tests (they must fail), commit them, lock them
-#   gate [<S>] [--reuse]           build, tests, lint, locked-test check, diff guard; logs the tree hash
+#   gate [<S>] [--reuse]           build, tests, lint, run checks, locked tests, diff guard; logs the tree hash
 #   evidence <S>                   the verifier's packet: slice block, commits, locked tests, gate result
 #   verdict <S> PASS|FIX|STOP      record the verifier's verdict; FIX counts a round (cap: MAX_VERIFY_ROUNDS)
 #   note <S> <text>                park a minor finding for the PR description
@@ -108,6 +110,7 @@ field() { # $1 block text, $2 field name: the text after "- **Name:**"
   printf '%s\n' "$1" | sed -n "s/^[[:space:]]*-[[:space:]]*\*\*$2:\*\*[[:space:]]*//p" | head -n 1 | sed 's/[[:space:]]*<!--.*$//; s/[[:space:]]*$//'
 }
 ac_lines()   { printf '%s\n' "$1" | grep -E '^[[:space:]]+-[[:space:]]+(\[[ xX]\][[:space:]]+)?AC[0-9]+' || true; }
+run_cmds()   { printf '%s\n' "$1" | sed -n 's/.*verify: run `\([^`]*\)`.*/\1/p'; }  # AC "(verify: run `<cmd>`)"
 test_lines() { printf '%s\n' "$1" | awk '/\*\*Tests to write:\*\*/{on=1; next} on && /^[[:space:]]*-[[:space:]]*\*\*/{exit} on && /^[[:space:]]+-[[:space:]]+[^[:space:]]/{print}'; }
 ids_in() { grep -oE '[A-Z][A-Z0-9]*-[0-9][0-9A-Za-z.]*' | sed 's/\.$//' | sort -u; }
 set_outline_status() { # $1 slice, $2 status
@@ -174,9 +177,11 @@ cmd_check_outline() {
       n="$(printf '%s' "$ac" | grep -oE 'AC[0-9]+' | head -n 1)"
       case "$ac" in
         *'verify: manual'*) ;;
+        *'verify: run `'*'`'*) ;;
+        *'verify: run'*) p "$s: $n is 'verify: run' but has no command in backticks, e.g. (verify: run \`./app --selftest\`)" ;;
         *'verify: test'*)
           printf '%s\n' "$tests" | grep -Eq -- "->.*(^|[^A-Za-z0-9])$n([^0-9]|\$)" || p "$s: $n is 'verify: test' but no line under Tests to write ends '-> $n'" ;;
-        *) p "$s: $n has no '(verify: test)' or '(verify: manual)'" ;;
+        *) p "$s: $n has no '(verify: test)', '(verify: run \`<cmd>\`)' or '(verify: manual)'" ;;
       esac
     done <<EOF_ACS
 $acs
@@ -364,6 +369,22 @@ cmd_gate() {
     ( bash -c "$c" ) >> "$log" 2>&1 </dev/null; rc=$?
     if [ "$rc" -ne 0 ]; then step="$(printf '%s' "$a" | tr 'A-Z' 'a-z')"; [ "$step" = test ] && step=tests; break; fi
   done
+  # 2b. Run checks: each "verify: run `<cmd>`" criterion drives the real program and must exit 0
+  #     (the slice's own; for the branch gate PR, every slice's).
+  if [ "$rc" -eq 0 ] && [ -f "$(OUTLINE)" ]; then
+    local rs rcmd rlist=""
+    if [ "$s" = PR ]; then for rs in $(slice_ids); do rlist="$rlist$(run_cmds "$(slice_block "$rs")")
+"; done
+    else rlist="$(run_cmds "$(slice_block "$s")")"; fi
+    while IFS= read -r rcmd; do
+      [ -n "$rcmd" ] || continue
+      echo "\$ $rcmd   # verify: run" >> "$log"
+      ( bash -c "$rcmd" ) >> "$log" 2>&1 </dev/null; rc=$?
+      [ "$rc" -eq 0 ] || { step="run-check"; break; }
+    done <<EOF_RUNS
+$rlist
+EOF_RUNS
+  fi
   # 3. Diff guard against the slice's base.
   if [ "$rc" -eq 0 ] && [ "${DIFF_GUARD:-true}" != false ]; then
     base="$(sget "$s" BASE_SHA)"

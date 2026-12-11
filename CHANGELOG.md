@@ -32,7 +32,9 @@ the gates and cuts the agents: one writer, one checker, one script.
   branch without touching the working tree, then starts the decisions.md entry.
 - `wf.sh pr` writes `traceability.md` (req ID -> slice -> locked tests -> commit,
   manual checks, parked notes) and runs the diff guard on the whole branch.
-- Outline acceptance criteria say how they are verified (`verify: test|manual`);
+- Outline acceptance criteria say how they are verified: `verify: test` (a
+  locked test), `verify: run \`<cmd>\`` (a command that drives the real
+  program; every gate runs it) or `verify: manual` (your code read);
   `wf.sh check-outline` checks the outline before you approve it.
 
 ### Changed
@@ -41,7 +43,11 @@ the gates and cuts the agents: one writer, one checker, one script.
   slice at a time on one work item branch; `BUILD_MODE=subagent` moves writing
   into one `slice-builder`. No worktrees, waves or merges.
 - The stop hook is a backstop that runs `wf.sh gate`; the commit gate holds
-  even if the hook does not fire.
+  even if the hook does not fire. It also understands the Grok Build engine's
+  hook input (`hookEventName`) and answers with `{"decision":"block"}`; at the
+  cap it sends the agent to write the brief instead of stopping it.
+- `/wf-start` and `/wf-debug` restate the request in the agent's own words
+  before asking questions or investigating.
 - `/wf-pr`: gate on the final tree, final CI once, PR description from
   `traceability.md`; no lens reviewers.
 - `/wf-escalate` carries out your answer to a brief (resume, replan, rethink).

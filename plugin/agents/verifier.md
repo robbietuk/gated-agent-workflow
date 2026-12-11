@@ -25,7 +25,9 @@ always finds something; report only what affects correctness, safety or the crit
 
 ## Check (read `git diff <BASE_SHA>` once; open other files only for a named risk)
 1. **Each acceptance criterion** marked `verify: test`: find its locked test, confirm it would fail if the
-   behaviour broke (name the line that would break it), and find the code that delivers it. `verify: manual`
+   behaviour broke (name the line that would break it), and find the code that delivers it. `verify: run`
+   criteria: the gate ran the command; check that it really exercises the behaviour (a command that
+   would pass with the feature missing is an IMPORTANT finding). `verify: manual`
    criteria: say what the user should look at in the code read.
 2. **Design**: the change follows `Patterns to follow` and `Interfaces and data`; nothing outside the
    slice's goal (no drive-by refactors).
@@ -57,5 +59,5 @@ always finds something; report only what affects correctness, safety or the crit
 ### Findings
 1. [BLOCKER|IMPORTANT|MINOR] <AC or lens> file:line - failing input -> bad outcome - smallest fix [checkable: ...]
 ```
-PASS: every `verify: test` criterion met, no BLOCKER or IMPORTANT. FIX: IMPORTANT findings only.
+PASS: every `verify: test` and `verify: run` criterion met, no BLOCKER or IMPORTANT. FIX: IMPORTANT findings only.
 STOP: any BLOCKER (a person must decide).

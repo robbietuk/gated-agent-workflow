@@ -27,7 +27,8 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    Read only those sections of the design, not the whole document.
 2. Write the failing tests from `Tests to write` (one per `verify: test` criterion; `references/tdd.md` if
    unsure), then `<WF> lock <S> <test files> [-- <stub files>]`. It refuses tests that already pass.
-3. Implement the minimum that makes them pass. Run `<WF> gate <S>` until it says GREEN. On RED, fix the
+3. Implement the minimum that makes them pass. Run `<WF> gate <S>` until it says GREEN (it also runs the
+   slice's `verify: run` commands against the real program). On RED, fix the
    code, never the tests, and never silence a check. On `CAP` or `LOCKED-TEST-CHANGED` that you cannot
    undo, go to **Stop and brief**.
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
