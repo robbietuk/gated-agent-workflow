@@ -20,38 +20,61 @@ fixes. Built for regulated (medical-device) software, where traceability and hum
 
 ---
 
-### Releasing
-Installed copies only update when the version changes: Claude Code keeps its cached copy until the
-version in `plugin.json` changes, and `/wf-start` refreshes a repo's `.workflow/kit/` when `kit/VERSION`
-changes. `make release VERSION=1.2.0` sets the version in all four places; then commit, open a PR (GitHub Actions
-runs the checks), merge and tag `v1.2.0`.
+## Start here
 
-**Getting updates:** Cursor team marketplaces re-index on push when Auto Refresh is on, and Cursor picks
-the update up on the next window focus. Claude Code users turn on auto-update for this marketplace in
-`/plugin` → Marketplaces, or run `/plugin marketplace update gated-agent-workflow`. Local Cursor plugins
-and copy installs update with `/wf-update` (see [Updating](#updating)).
+**What it is.** A set of skills, three subagents, a script and a stop hook for Cursor / Grok Build (and
+Claude Code) that turn feature and bug work into a gated flow. You stay in the loop while the work is
+planned (spec, brainstorm, outline). Then the build runs on its own: your chat writes each slice
+test-first, `wf.sh` gates it (build, tests, lint, locked tests, diff guard) and refuses to commit
+anything not green, and one fresh read-only verifier checks each slice against its acceptance criteria.
+You come back for any brief and for the final code read. Built for regulated (medical-device) work.
 
-### Checks
-The checks live in GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) and run on every
-pull request and push to `main`, or by hand from the Actions tab. Four jobs run in parallel: hooks and skills
-(stop-hook, diff-guard and `wf.sh` self-tests, session-start output, skill and agent structure, no stale references), the copy installer (fresh install,
-re-run, upgrade from the older `.cursor/` layout), `/wf-update` offline (local tag and `.zip`), and manifests
-(valid JSON, matching versions, `claude plugin validate`). Each check is its own step, so a red step names
-what broke.
+### Install (work PC: copy by hand, no marketplace)
+1. Get the files: `git clone https://github.com/robbietuk/gated-agent-workflow`, or download the latest
+   release as a .zip from GitHub in a browser and unzip it.
+2. Either copy `plugin/` to `~/.cursor/plugins/local/gated-agent-workflow` and reload the window
+   (one copy for every repo), or run `bash tools/install-into-repo.sh <your repo>` to copy the kit into
+   that repo's `.cursor/` (works even where plugins are blocked).
+3. Windows: install Git for Windows so `bash` is on the PATH the app uses (the hook and `wf.sh` are bash).
+4. In your repo, type `/wf-start`. The first time, it creates `.workflow/config.env` and asks for
+   `TEST_CMD` (required), `BUILD_CMD`, `LINT_CMD` (fast checks, e.g. `ruff check . && pyrefly check`) and
+   `CI_CMD` (the slow full CI, run once at the end).
 
-### Automated reviews
-[`.github/workflows/claude-code-review.yml`](.github/workflows/claude-code-review.yml) has Claude review
-every non-draft pull request from a branch in this repo, using the official `code-review` plugin. It posts
-inline comments on what it finds, or one summary comment when it finds nothing. It needs the
-[Claude GitHub App](https://github.com/apps/claude) installed and one repository secret,
-`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`; without a secret the job
-skips itself.
+Other ways (team marketplace, Claude Code, Grok Build CLI): see [Install](#install).
 
-### Editing the docs
-The docs site is plain HTML in [`docs/`](docs). The guide's source is [`docs/guide.md`](docs/guide.md); the slides'
-sources are in [`docs/src/slides/`](docs/src/slides) (one HTML file per slide). After editing either, run
-`python3 tools/build_docs.py` (needs `pandoc`) to regenerate `docs/guide/index.html` and `docs/slides/index.html`.
-The cheat sheet ([`docs/cheatsheet.html`](docs/cheatsheet.html)) is edited directly; use its Print button to save a PDF.
+### Update
+Type `/wf-update`. It finds the newest release (a `vX.Y.Z` tag on `main`) through git, then HTTPS, and
+installs it after showing what changes, keeping a backup. No GitHub access at work? Download the release
+.zip in a browser and give `/wf-update` its path (`--from <zip>`). Then run `/wf-start` once in each repo to
+refresh `.workflow/kit/`. Details: [Updating](#updating).
+
+### Run it
+| Step | You get | You approve? |
+|---|---|---|
+| `/wf-start` | The track (feature, bug, small change), `spec.md` or `bug-report.md`, and research questions | Yes: the spec |
+| `/wf-research` (feature, optional) | `research.md`: facts about the code with `file:line`, from a researcher that sees only the questions | No |
+| `/wf-brainstorm` | `design.md` (about 200 lines), after one question at a time and 2-3 approaches | Yes: the design |
+| `/wf-plan` | `outline.md`: thin vertical slices, each with req IDs, acceptance criteria (`verify: test`, `run` or `manual`) and tests to write | Yes: the outline |
+| `/wf-build` (start a new chat) | One commit per slice, each locked test-first, gated by `wf.sh` and passed by the verifier; `build-report.md` | Only if a slice stops with a brief |
+| `/wf-pr` | Final CI once, `pr-description.md` with a traceability table | Yes: your code read. It never merges |
+
+Bugs: `/wf-start` -> `/wf-debug` (reproduce, lock a failing test, root cause; you approve) -> `/wf-build` ->
+`/wf-pr`. Small change: `/wf-start` -> `/wf-plan` (one slice) -> `/wf-build` -> `/wf-pr`. When a slice
+stops, answer its brief with an option number; `/wf-escalate` carries it out.
+
+### How to use it in Cursor / Grok Build
+- **One work item, one writer.** Inside a work item, let the kit run its own
+  loop: your chat writes, one read-only verifier subagent checks each slice. Don't fan slices out to
+  parallel agents: it multiplies tokens (about 5x for 5 subagents) and parallel writers make conflicting
+  choices.
+- **Parallel work = separate work items.** Use the tool's own parallel agents (each in its own worktree,
+  or a cloud agent) to run *different* work items at once, each running the kit in its own branch.
+- **Best-of-N** (several models try the same task) is worth it only for a risky design choice; run it in
+  `/wf-brainstorm` to compare approaches, not in the build.
+- **Start a new chat for `/wf-build`,** and again after about three slices; everything is on disk in
+  `.workflow/`, so nothing is lost.
+- **Bugbot or another reviewer on the PR** is a good extra check where your organisation allows it.
+- Cloud agents do not run subagent hooks; the commit gate in `wf.sh` still holds there.
 
 ---
 
@@ -139,7 +162,7 @@ In each repo that uses it, the workflow keeps:
 
 ## Install
 
-Pick one of four ways (A-C for Cursor, D for Claude Code). All give you the same skills.
+Pick one way (A-C for Cursor / the Grok Build app, D for Claude Code, E for the Grok Build CLI). All give you the same skills.
 
 ### A. Team marketplace (recommended for a team)
 1. In the Cursor dashboard, go to **Plugins & MCPs**, click **Add Marketplace**, choose **Import from Repo** and
@@ -236,12 +259,13 @@ says so.
 
 **Not yet verified live:** neither install has run in a real Cursor or Claude Code session yet. Cursor runs a
 plugin's stop hook from the workspace root, so the hook is started as `bash "${CURSOR_PLUGIN_ROOT}/hooks/stop-gate.sh"`.
-If it does not fire from a plugin install (`last-run.log` in the work folder never updates during
-`/wf-build`), use install option C for now (tracked in issues #1 and #6).
+If it does not fire from a plugin install (`runs/gate-<slice>.log` in the work folder never updates when the
+chat stops mid-slice), use install option C for now (tracked in issues #1 and #6). Either way `wf.sh commit`
+refuses a slice that is not green.
 
 **Windows:** the hook is a bash script. Cursor must be able to run it with bash: install Git for Windows
 (Git Bash) or use WSL, and make sure `bash` is on the PATH Cursor sees. The skills and subagents work
-without the hook, but then nothing enforces the implement-loop limit or locked tests automatically.
+without the hook, and `wf.sh` still enforces the locked tests and the gate at each commit.
 
 **Before the first `/wf-build`,** make sure the existing test suite is green. In build phase the hook runs
 the suite after every turn; a suite that is already red would burn the run budget.
@@ -437,6 +461,41 @@ commit of the slice that locked it, committed or not, and prints how to restore 
 - **Templates:** edit `.workflow/kit/templates/` to match your SRS / hazard-analysis IDs and PR template.
 - **Auto-invocation:** the skills allow model invocation with precise descriptions. To make a skill run
   only when typed, add `disable-model-invocation: true` to its frontmatter.
+
+## Maintaining this repo
+
+### Releasing
+Installed copies only update when the version changes: Claude Code keeps its cached copy until the
+version in `plugin.json` changes, and `/wf-start` refreshes a repo's `.workflow/kit/` when `kit/VERSION`
+changes. `make release VERSION=1.2.0` sets the version in all four places; then commit, open a PR (GitHub Actions
+runs the checks), merge and tag `v1.2.0`.
+
+**Getting updates:** Cursor team marketplaces re-index on push when Auto Refresh is on, and Cursor picks
+the update up on the next window focus. Claude Code users turn on auto-update for this marketplace in
+`/plugin` → Marketplaces, or run `/plugin marketplace update gated-agent-workflow`. Local Cursor plugins
+and copy installs update with `/wf-update` (see [Updating](#updating)).
+
+### Checks
+The checks live in GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) and run on every
+pull request and push to `main`, or by hand from the Actions tab. Four jobs run in parallel: hooks and skills
+(stop-hook, diff-guard and `wf.sh` self-tests, session-start output, skill and agent structure, no stale references), the copy installer (fresh install,
+re-run, upgrade from the older `.cursor/` layout), `/wf-update` offline (local tag and `.zip`), and manifests
+(valid JSON, matching versions, `claude plugin validate`). Each check is its own step, so a red step names
+what broke.
+
+### Automated reviews
+[`.github/workflows/claude-code-review.yml`](.github/workflows/claude-code-review.yml) has Claude review
+every non-draft pull request from a branch in this repo, using the official `code-review` plugin. It posts
+inline comments on what it finds, or one summary comment when it finds nothing. It needs the
+[Claude GitHub App](https://github.com/apps/claude) installed and one repository secret,
+`CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) or `ANTHROPIC_API_KEY`; without a secret the job
+skips itself.
+
+### Editing the docs
+The docs site is plain HTML in [`docs/`](docs). The guide's source is [`docs/guide.md`](docs/guide.md); the slides'
+sources are in [`docs/src/slides/`](docs/src/slides) (one HTML file per slide). After editing either, run
+`python3 tools/build_docs.py` (needs `pandoc`) to regenerate `docs/guide/index.html` and `docs/slides/index.html`.
+The cheat sheet ([`docs/cheatsheet.html`](docs/cheatsheet.html)) is edited directly; use its Print button to save a PDF.
 
 ## Credits
 
