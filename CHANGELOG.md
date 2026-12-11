@@ -9,6 +9,57 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [2.3.0] - not yet tagged
+
+Cuts the agents, tokens and test time a small change costs. A one-slice UI
+tweak used to start at least 6 fresh subagents and run the full suite about 8
+times; the quick lane runs 2 subagents and reuses green runs.
+
+### Added
+
+- **Quick lane** (`QUICK_LANE=auto`, `wf-build/references/quick-lane.md`): a
+  small-track or one-slice work item with no hazard IDs and no high risk flag
+  is built by your chat through one `slice-builder` and checked by one
+  `slice-reviewer MODE=quick`, which is also the acceptance verdict and the
+  branch review. No orchestrators, no worktree. It switches to the full lane if
+  the diff is bigger than tier S.
+- **`LINT_CMD`**: fast static analysis (for example ruff and pyrefly) that the
+  stop hook runs after `TEST_CMD`; a failure is reported as `Failed step: lint`.
+- **Full CI once, at the end.** The build loop runs only `BUILD_CMD`,
+  `TEST_CMD` and `LINT_CMD`; `CI_CMD` and the slow checks run once at the PR
+  stage. `FINAL_CI=local|remote` picks where, and `PUSH_FOR_CI=true` lets the
+  PR stage push the development branch so the remote CI starts early.
+- **Green-run reuse** (`REUSE_GREEN_RUNS=true`): the stop hook logs a hash of
+  the working-tree files (`# tree <hash>`), and `wf-build/scripts/green-run.sh`
+  tells a later check to reuse a green run of the same files instead of running
+  the suite again (orchestrator check, acceptance log, merge, PR stage).
+- **`NIT_POLICY=park`** (default): branch-review NITs are listed for your code
+  read instead of each costing a builder and a re-review. `fix` restores the old
+  behaviour.
+- A "Cost" section in `build-report.md` (subagents new and resumed, test runs
+  run and reused, fix rounds and their cause), and a `Test runs:` line in the
+  slice orchestrator's result.
+- README: suggested models per agent, and the Python virtual-environment setup
+  that lets slice worktrees reuse one environment.
+
+### Changed
+
+- Fix rounds **resume** the slice's builder (and the reviewer that raised the
+  findings) by agent ID instead of launching new ones; a fresh agent only when
+  resuming is not possible.
+- In nested mode a **wave of one slice** is run by your chat directly: no
+  slice-orchestrator for a slice that runs alone.
+- A **one-slice work item** in the full lane gets the branch lenses in its
+  slice review, and the PR stage runs no lens reviewers (a `safety-hazard`
+  reviewer still runs when hazard IDs are in scope).
+- An internal call between the repo's own modules or services no longer counts
+  as high risk on its own (no tier bump); device-facing, persisted or published
+  interfaces still do.
+- Reviewers no longer report what `TEST_CMD` and `LINT_CMD` already check.
+- The resumed-slice steps moved from `slice-loop.md` into `resume.md`, read
+  only for a resumed slice; the always-apply rule is shorter (the build
+  mechanics live in the `/wf-build` skill).
+
 ## [2.2.0] - not yet tagged
 
 On `main`, but the `v2.2.0` tag has not been pushed yet.

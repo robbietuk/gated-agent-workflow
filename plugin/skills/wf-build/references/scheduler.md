@@ -86,7 +86,10 @@ set), `SLICE=<first slice of the wave>`, `LOCK_SHA=<that slice's Lock SHA, or em
 hook reads it), and `PHASE=build`.
 
 ## 3. Launch the wave
-- **Nested:** launch one `slice-orchestrator` per slice **in a single message** (foreground, so the hook's
+- **Nested, wave of one:** run `slice-loop.md` yourself for the slice, in its worktree, as in inline mode
+  (an orchestrator for one slice only adds a context that re-reads everything). Its builders, reviewers
+  and verifier are still subagents; `REVIEW_BUDGET` is `MAX_CONCURRENT_AGENTS - 1`.
+- **Nested, wave of two or more:** launch one `slice-orchestrator` per slice **in a single message** (foreground, so the hook's
   `subagentStop` fires for their builders), each with the prompt below. `REVIEW_BUDGET` =
   (`MAX_CONCURRENT_AGENTS` minus the slices in the wave) divided by the slices in the wave, at least 1
   (the orchestrators hold slots too: 4 agents and 2 slices give each slice 1 reviewer at a time; a wave
@@ -101,7 +104,9 @@ SLICE=<S> WORKTREE=<abs> BRANCH=<wf/...> BASE_SHA=<sha> LOCK_SHA=<sha or empty> 
 State file: <WORK_DIR abs>/slices/<S>.env   Report: <WORK_DIR abs>/slice-<S>-report.md
 Kit: <repo>/.workflow/kit/   Config: <repo>/.workflow/config.env   CI checks: <repo>/.workflow/ci-checks.md
 Builder steps: <SKILL_DIR>/references/build-slice.md (also review-loop.md, tdd.md, verification.md)
-Settings: BUILD_CMD=<...> TEST_CMD=<...> CI_CMD=<...> WORKTREE_SETUP_CMD=<...> AUTO_APPROVE=<...>
+Green-run check: <SKILL_DIR>/scripts/green-run.sh
+Settings: BUILD_CMD=<...> TEST_CMD=<...> LINT_CMD=<...> WORKTREE_SETUP_CMD=<...> AUTO_APPROVE=<...>
+REUSE_GREEN_RUNS=<...> NIT_POLICY=<...>
 MAX_STOP_RUNS=<...> MAX_REVIEW_ROUNDS=<...>
 Slice block (verbatim):
 <paste>
@@ -142,10 +147,15 @@ Wait for every slice-orchestrator. Do not interrupt them (a message to this chat
      `triage.md` normally resumes it with `Update branch: yes`, so its builder merges `DEV_BRANCH` into the
      slice branch and resolves the conflict in its worktree, under review. Later slices of the wave still
      merge.
-   - **Clean:** run `BUILD_CMD`, `TEST_CMD` and the locked-test check (see `locked-tests.txt` below; the
+   - **Clean:** if `REUSE_GREEN_RUNS` is not `false`, run `bash <SKILL_DIR>/scripts/green-run.sh <repo>
+     <WORK_DIR>/acceptance-run-<SLICE>.log <WORK_DIR>/last-run-<SLICE>.log`: `REUSE` (the merged tree has
+     the same files as the slice's green run, the usual case for the first slice of a wave) -> copy that
+     log to `merge-<SLICE>.log` with a `# reused <log>` line and skip the build and test run (the
+     locked-test check below still runs). Otherwise run `BUILD_CMD`,
+     `TEST_CMD`, `LINT_CMD` and the locked-test check (see `locked-tests.txt` below; the
      slice being merged may change only the files in its `slices/<SLICE>.overrides`) on the merged tree, saving the output to
-     `$WORK_DIR/merge-<SLICE>.log` with a header `# <date> HEAD=<sha> merging <branch> cmd=<...>` and
-     `# exit <code>`.
+     `$WORK_DIR/merge-<SLICE>.log` with a header `# <date> HEAD=<sha> merging <branch> cmd=<...>`, a
+     `# tree <hash>` line (the script's `TREE` output) and `# exit <code>`. Never `CI_CMD` here.
      - Green -> commit the merge:
        ```
        merge(<SLICE>): <goal> [<req IDs>]

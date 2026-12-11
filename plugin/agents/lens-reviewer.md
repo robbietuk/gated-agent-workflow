@@ -19,7 +19,8 @@ Other reviewers may cover the other lenses or file groups, so go deep on yours a
 - `FILES` (optional): the file group to review. Without it, review every changed file.
 - `MERGE_BASE` and `HEAD`.
 - Paths to `design.md` (or `spec.md` / `bug-report.md`), `outline.md`, `decisions.md`, `locked-tests.txt`, `lock-overrides.txt` (if any).
-- `.workflow/ci-checks.md` and the CI check results from this run.
+- `.workflow/ci-checks.md` and the CI check results from this run. `LINT_CMD` and `TEST_CMD` are green:
+  do not report what they check (formatting, lint rules, types) unless a check was silenced or is missing.
 
 ## Method
 1. Read the design/spec and outline first: know what was intended and which req/hazard IDs apply.

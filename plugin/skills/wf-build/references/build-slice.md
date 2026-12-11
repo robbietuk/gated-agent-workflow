@@ -58,13 +58,16 @@ Read `tdd.md` first.
   code. It allows `MAX_STOP_RUNS` (5) failing runs per slice, across fix rounds; at the cap it tells you
   to stop. Then stop changing code and report ESCALATE (reason
   "stop-hook cap") with what you tried. Never keep going past it.
-- Before claiming green, run `TEST_CMD` yourself and read the result (see `verification.md`).
+- Before claiming green, run `TEST_CMD` (and `LINT_CMD`) yourself and read the result (see `verification.md`).
 - Refactor only while green.
-- **CI checks:** make sure `.workflow/ci-checks.md` exists and is current (`.workflow/kit/ci-procedure.md`
-  says how to find the repo's checks). Run the fast local checks for the files this slice touched (format,
-  lint, static analysis, tests outside `TEST_CMD`) and fix what fails. Never silence a check.
+- **Static analysis:** `LINT_CMD` (format check, lint, type check) runs in the hook after the tests; run it
+  yourself too before you stop, and fix what it reports. Never silence a check (no new `noqa`,
+  `type: ignore`, rule disables or skipped tests). Do not run the full CI (`CI_CMD`): it runs once, at the
+  PR stage (`.workflow/kit/ci-procedure.md` section 2). Use the existing environment; never reinstall it.
 - **Fix rounds:** when you are given review or acceptance findings, fix every Critical and Important
-  **code** finding, re-run the focused tests and `TEST_CMD`, and say per finding what you changed.
+  **code** finding, re-run the focused tests, `TEST_CMD` and `LINT_CMD`, and say per finding what you
+  changed. A fix round may arrive as a new message to you (you were resumed, so you already know the
+  slice: do not re-read what you have) or as a new run with this file.
 
 ## c. Write the slice report
 Fill `$WORK_DIR/slice-<SLICE>-report.md` from `.workflow/kit/templates/slice-report.md` (leave its

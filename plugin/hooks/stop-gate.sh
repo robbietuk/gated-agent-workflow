@@ -19,7 +19,8 @@
 #      the default): a test locked by ANOTHER slice may change when the builder recorded the override as
 #      "<path>|<owning slice>|<reason>" in $WORK_DIR/slices/<SLICE>.overrides. A slice's own locked tests
 #      never change.
-#   2. runs BUILD_CMD then TEST_CMD (from .workflow/config.env),
+#   2. runs BUILD_CMD, TEST_CMD, then LINT_CMD (from .workflow/config.env), logging the working-tree hash
+#      ("# tree <hash>") so a later check can reuse a green run of the same tree,
 #   3. on failure, auto-submits a follow-up telling the agent to fix the code,
 #   4. after MAX_STOP_RUNS failing runs, tells the agent to stop and /wf-escalate. It stops earlier when the
 #      same failure (same failing lines, numbers ignored) comes back MAX_SAME_FAILURE runs in a row
@@ -30,7 +31,7 @@
 #                 or from Claude Code, e.g. {"hook_event_name":"Stop","stop_hook_active":false,"cwd":"..."}.
 # Output (stdout): nothing, or a message for the agent: {"followup_message":"..."} for Cursor,
 #                 {"decision":"block","reason":"..."} for Claude Code. Always exits 0.
-# Dependencies: bash, git, sed, grep, awk, tr. No jq.
+# Dependencies: bash, git, sed, grep, awk, tr, sort, paste, mktemp. No jq.
 
 set -u
 
@@ -117,6 +118,7 @@ mkdir -p "$WORK_DIR" 2>/dev/null || true
 
 BUILD_CMD=""
 TEST_CMD=""
+LINT_CMD=""
 MAX_STOP_RUNS=""
 MAX_SAME_FAILURE=""
 BUILD_MODE=""
@@ -361,11 +363,29 @@ fi
 # (Cursor subagentStop keeps its per-slice count: the slice stays capped until it is escalated.)
 if [ "$PAST_CAP" = true ]; then [ "$EVENT" = subagentStop ] || rm -f "$COUNT_FILE" 2>/dev/null; exit 0; fi
 
-# 2. Build, then test. Full output goes to last-run.log.
+# Hash of the files in the working tree as they are now (tracked and untracked-not-ignored, .workflow/
+# left out): the same content gives the same hash whether or not it is committed, so a merge that
+# produces the same files can reuse the slice's green run. Read-only: the index is not touched. Logged as "# tree <hash>" so a later check can reuse a green run of the same
+# tree instead of running the suite again (REUSE_GREEN_RUNS; wf-build scripts/green-run.sh).
+tree_hash() {
+  local dir="$1"
+  ( cd "$dir" 2>/dev/null || exit 0
+    lst="$(mktemp 2>/dev/null)" || exit 0
+    trap 'rm -f "$lst"' EXIT
+    { git ls-files -z -c -- . ':(exclude).workflow'; git ls-files -z -o --exclude-standard -- . ':(exclude).workflow'; } 2>/dev/null \
+      | sort -zu | while IFS= read -r -d '' f; do [ -f "$f" ] && printf '%s\n' "$f"; done > "$lst"
+    [ -s "$lst" ] || exit 0
+    paste "$lst" <(git hash-object --stdin-paths < "$lst" 2>/dev/null) | git hash-object --stdin 2>/dev/null )
+}
+
+# 2. Build, test, then lint. Full output goes to last-run.log.
 LOG="$WORK_DIR/last-run.log"
 [ "$EVENT" = subagentStop ] && [ -n "${SLICE:-}" ] && LOG="$WORK_DIR/last-run-$(printf '%s' "$SLICE" | tr -cd 'A-Za-z0-9_.-').log"
+TREE="$(tree_hash "$RUN_DIR")"
 {
   echo "# stop-gate run ${RUN_NO} of ${MAX_STOP_RUNS} | slice ${SLICE_LABEL} | $(date '+%Y-%m-%d %H:%M:%S')"
+  echo "# tree ${TREE:-unknown} | HEAD $(git -C "$RUN_DIR" rev-parse HEAD 2>/dev/null) | dir ${RUN_DIR}"
+  echo "# cmd BUILD_CMD=${BUILD_CMD} | TEST_CMD=${TEST_CMD} | LINT_CMD=${LINT_CMD:-}"
 } > "$LOG" 2>/dev/null || LOG="$(mktemp)"
 
 if [ -z "$BUILD_CMD" ] && [ -z "$TEST_CMD" ]; then
@@ -386,6 +406,12 @@ if [ "$RC" -eq 0 ] && [ -n "$TEST_CMD" ]; then
   ( cd "$RUN_DIR" && bash -c "$TEST_CMD" ) >> "$LOG" 2>&1 </dev/null
   RC=$?
   [ "$RC" -ne 0 ] && FAILED_STEP="tests"
+fi
+if [ "$RC" -eq 0 ] && [ -n "${LINT_CMD:-}" ]; then
+  echo "\$ $LINT_CMD" >> "$LOG"
+  ( cd "$RUN_DIR" && bash -c "$LINT_CMD" ) >> "$LOG" 2>&1 </dev/null
+  RC=$?
+  [ "$RC" -ne 0 ] && FAILED_STEP="lint"
 fi
 echo "# exit ${RC}" >> "$LOG"
 
@@ -419,7 +445,7 @@ Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
 Last 40 lines:
 ${TAIL}"
 elif [ "$LOOP_COUNT" -lt $((MAX_STOP_RUNS - 1)) ]; then
-  emit "Build/tests failing (run ${RUN_NO} of ${MAX_STOP_RUNS}). Fix the code, not the tests.
+  emit "Build/tests/lint failing (run ${RUN_NO} of ${MAX_STOP_RUNS}). Fix the code, not the tests. Do not silence a lint or type check.
 Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
 Last 40 lines:
 ${TAIL}"

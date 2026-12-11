@@ -517,6 +517,29 @@ grep -v '^MAX_SAME_FAILURE=' .workflow/config.env > .workflow/config.env.tmp && 
 rm -f "$CNT" "$CNT.same"
 set_mode ""
 
+# LINT_CMD runs after green tests; a lint failure is reported as its own step. The log records the tree hash.
+write_active build "$LOCK"
+echo "pass" > src/state
+echo 'LINT_CMD="echo LINT_MARKER unused import >&2; exit 1"' >> .workflow/config.env
+OUT="$(run_hook completed 0)"
+expect_followup "lint failure after green tests -> fix followup" "$OUT" "Failed step: lint" "LINT_MARKER" "Do not silence"
+grep -v '^LINT_CMD=' .workflow/config.env > .workflow/config.env.tmp && mv .workflow/config.env.tmp .workflow/config.env
+echo 'LINT_CMD="true"' >> .workflow/config.env
+OUT="$(run_hook completed 0)"
+expect_silent "lint passing with green tests -> silent" "$OUT"
+grep -v '^LINT_CMD=' .workflow/config.env > .workflow/config.env.tmp && mv .workflow/config.env.tmp .workflow/config.env
+LOGF=.workflow/2026-01-01-demo/last-run.log
+if grep -Eq '^# tree [0-9a-f]{40}' "$LOGF"; then ok "run log records the working-tree hash"; else bad "run log records the working-tree hash" "$(head -3 "$LOGF")"; fi
+GREEN="$(dirname "$HOOK_SRC")/../skills/wf-build/scripts/green-run.sh"
+if [ -f "$GREEN" ]; then
+  if bash "$GREEN" "$TMP" "$LOGF" | grep -q '^REUSE '; then ok "green-run.sh reuses a green run of the same tree"; else bad "green-run.sh reuses a green run of the same tree"; fi
+  echo "extra" > src/extra.txt
+  if bash "$GREEN" "$TMP" "$LOGF" | grep -q '^RUN$'; then ok "green-run.sh runs again after a change"; else bad "green-run.sh runs again after a change"; fi
+  rm -f src/extra.txt
+else
+  ok "green-run.sh not shipped next to this hook (copy install): skipped"
+fi
+
 echo
 echo "stop-gate tests: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

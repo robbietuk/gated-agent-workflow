@@ -51,12 +51,18 @@ other. A slice that runs alone is a wave of one and takes the same path: its own
 - Name this chat for this stage (rule: **Chat titles**) unless it already has the `/wf-build` title.
 - Only now set `PHASE=build` if it was `plan`.
 
-## Pick the mode
+## Pick the lane, then the mode
+**Quick lane first.** If `QUICK_LANE` is not `off` and the work item is small-track or has one slice, with
+no hazard IDs and `Risk flag` low or med, follow `references/quick-lane.md` instead of the scheduler: this
+chat builds the slice through one `slice-builder` and one `slice-reviewer MODE=quick` (2 subagents, no
+orchestrators, no worktree). Say which lane you chose in one line. Everything below is the full lane.
+
 `BUILD_MODE` from `.workflow/config.env`. If the key is missing (a repo set up before v1.5), add
 `BUILD_MODE=inline` to `.workflow/config.env` now and tell the user they can switch it to `nested`: the
 hook reads the same key, so a missing one would make it gate this chat's turns too.
 - **nested** (Cursor IDE or CLI, 2.5 or later): this chat runs `references/scheduler.md` and launches a
-  `slice-orchestrator` per slice. Use it only if you have the Task tool and can launch that subagent. In
+  `slice-orchestrator` per slice of a wave of two or more. A wave of one slice is run by this chat itself,
+  as in inline mode (one orchestrator fewer, same branch and checks). Use it only if you have the Task tool and can launch that subagent. In
   a Cursor cloud agent (subagents one level deep only) use inline and say so in one line.
 - **inline**: one slice at a time, each on its own branch in the main checkout (no worktree). This chat
   runs `references/scheduler.md` with waves of one and runs `references/slice-loop.md` itself for each
@@ -93,6 +99,8 @@ Show `$WORK_DIR/build-report.md` to the user as it is (it is short on purpose), 
   4. Last line, the question again: `Reply with an option number (recommended: <n>).`
   Then stop and wait. Do not run `/wf-escalate`, change files or start another wave before the user
   answers. On their answer, run `/wf-escalate` with the trigger and their chosen option.
+- **Cost**: fill the report's "Cost" section (subagents per slice from each `Subagents:` line, test runs,
+  reused green runs, fix rounds and what caused them) so the user can see where the agents went.
 - **Resolved without you**: if the report lists slices that triage resumed or replanned, say so in one
   line per slice ("S3 was resumed with a fix for <cause>" / "S3 was replanned: <what>, see decisions.md",
   and "restarted because <why>" when it was built again) with the
