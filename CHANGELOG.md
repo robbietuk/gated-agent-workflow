@@ -9,7 +9,7 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
-## [3.0.0] - not yet tagged
+## [3.0.0] - 2026-12-11
 
 A leaner build stage (proposal: "lean build stage for the gated workflow").
 Research on Grok Build / Cursor subagents, Anthropic, Cognition and HumanLayer
@@ -375,7 +375,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.0.0...HEAD
+[3.0.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.4.0...v3.0.0
 [2.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v2.1.0...v2.2.0
