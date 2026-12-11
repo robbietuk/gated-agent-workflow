@@ -32,7 +32,8 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    code, never the tests, and never silence a check. On `CAP` or `LOCKED-TEST-CHANGED` that you cannot
    undo, go to **Stop and brief**.
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
-   prompt, the `slice-start` output and the path of `wf.sh`; keep its agent ID and resume it for fixes.
+   prompt, the `slice-start` output and the path of `wf.sh`, in the foreground (Cursor fires
+   `subagentStop` reliably only for foreground subagents); keep its agent ID and resume it for fixes.
 4. `<WF> evidence <S>` and launch one **`verifier`** subagent with that packet verbatim and `SCOPE=slice`.
    Run it in the foreground and wait for its verdict (Grok Build launches subagents in the background
    unless told not to: `run_in_background: false`). Keep its agent ID.
