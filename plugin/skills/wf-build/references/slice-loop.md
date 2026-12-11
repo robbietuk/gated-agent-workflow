@@ -110,7 +110,8 @@ verifying | approved | show-me | escalated), `LOCK_SHA`, `REVIEW_ROUNDS` (`n/<MA
    Verdict-report: <WORK_DIR>/slice-<SLICE>-report.md
    ```
    (`fix(...)` for a bug.) Record `FEAT_SHA` and `STATUS=approved` in the state file, and fill the
-   report's "Review and verdict" section. The slice is not `done` yet: it is `done` only once the
+   report's "Review and verdict" section, including every finding a reviewer tagged `[checkable: ...]`
+   (fixed or not) under "Checkable findings". The slice is not `done` yet: it is `done` only once the
    scheduler has merged it and the merged tests pass.
 
 ## Escalating

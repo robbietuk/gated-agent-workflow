@@ -104,13 +104,15 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 |---|---|
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
+| `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
 | `agents/` | Subagents. Writing: `slice-orchestrator` and `pr-orchestrator` (tier 1 of `/wf-build`) and `slice-builder`. Read-only (in Claude Code they cannot write or edit files, but can run Bash, so read-only there rests on their instructions): `researcher`, `slice-reviewer`, `acceptance-verifier`, `escalation-triage`, `lens-reviewer`, `finding-verifier` |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
 | `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code): in build phase, guards locked tests and runs build + tests after every slice-builder run (Cursor `subagentStop`, nested mode) or every agent turn (inline mode) |
 | `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Cursor and for Claude Code (`hooks.json` also adds the guardrails at session start) |
 | `hooks/session-start.sh` | Claude Code only: adds the rule file's guardrails to each session |
-| `hooks/test-stop-gate.sh` | Self-test for the hook (temp git repo, all scenarios, JSON validation) |
+| `hooks/diff-guard.sh` | Run by the stop hook and `/wf-pr`: fails when a change adds a suppression, a skipped or focused test, a weakened CI step or a loosened lint config |
+| `hooks/test-stop-gate.sh`, `hooks/test-diff-guard.sh` | Self-tests for the hook and the diff guard (temp git repo, all scenarios, JSON validation) |
 | `rules/agentic-workflow.mdc` | Always-on guardrails (repo setup, locked tests, limits, hand-offs, escalate, no merge/push) |
 | `skills/wf-start/kit/` | Per-repo files that `/wf-start` sets up in `.workflow/` on first use: `config.env`, `scaling.md`, `ci-procedure.md`, `templates/` |
 
@@ -126,6 +128,8 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/kit/ci-procedure.md` | How the skills find and run the repo's own CI checks (`make ci`, `.github/workflows/`, ...) |
 | `.workflow/kit/templates/` | `spec.md`, `bug-report.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md` |
 | `.workflow/ci-checks.md` | The repo's CI checks, found on first use |
+| `.workflow/findings-ledger.md` | Review findings a tool could have caught, counted across work items; `/wf-rule` turns repeats into rules |
+| `<work item>/allowed-suppressions.txt` | Suppressions you agreed to (`<path>\|<text>\|<decision>`), which the diff guard lets through |
 
 ## Requirements
 
@@ -429,6 +433,22 @@ locked-test edits (committed or not) against `LOCK_SHA` and tells the agent to r
   `loop_limit: 20` is only a backstop above that. `loop_count` counts the hook's own follow-ups in an agent run;
   if you step in with a message, counting may start over, so treat the cap as "how long the agent may churn
   on its own" and keep an eye on the slice counters in `outline.md`.
+- **Diff guard.** After build, tests and lint pass, the stop hook runs `hooks/diff-guard.sh` on the lines
+  the slice adds since its `BASE_SHA`. Adding an inline suppression (`NOLINT`, `noqa`, `type: ignore`,
+  `#pragma warning disable`, `eslint-disable`, ...), a skipped or focused test (`pytest.mark.skip`,
+  `GTEST_SKIP`, `DISABLED_`, `[Ignore]`, `it.only`, ...), a weakened CI step (`|| true`,
+  `continue-on-error`, ...) or a loosened lint config fails the run like a failing test, and the builder
+  is told to remove it and fix the cause. It costs no extra agent: the same builder gets the message.
+  Exceptions need you: record the decision in `decisions.md` and add `<path>|<text>|<decision>` to the work
+  item's `allowed-suppressions.txt`. `/wf-pr` runs the same guard over the whole branch. Turn it off with
+  `DIFF_GUARD=false`; skip vendored code with `DIFF_GUARD_EXCLUDE`; add one project pattern with
+  `DIFF_GUARD_EXTRA`.
+- **Repeat findings become rules.** Reviewers tag each finding a tool could have caught
+  (`[checkable: <tool> - <rule>]`). `/wf-pr` counts them in `.workflow/findings-ledger.md`; once a pattern
+  has come back `RULE_THRESHOLD` times (2), it suggests `/wf-rule`, which writes the lint rule with an
+  error message that tells the next agent the fix, proves it on good and bad examples, and fixes the
+  existing cases on its own branch. Each rule moves a class of mistake from a reviewer and a fix round to
+  the stop hook, which costs nothing.
 - **Fresh reviewers.** Subagents start with a clean context and are read-only; the skills pass them
   everything they need explicitly.
 - **Agent approval, recorded.** A slice is committed only on the acceptance verifier's APPROVE (or yours with

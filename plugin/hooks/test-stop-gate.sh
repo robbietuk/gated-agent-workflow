@@ -540,6 +540,36 @@ else
   ok "green-run.sh not shipped next to this hook (copy install): skipped"
 fi
 
+# Diff guard (v2.4): runs after green tests and lint when diff-guard.sh sits beside the hook.
+GUARD_SRC="$(dirname "$HOOK_SRC")/diff-guard.sh"
+if [ -f "$GUARD_SRC" ]; then
+  cp "$GUARD_SRC" .cursor/hooks/diff-guard.sh
+  write_active build "$LOCK"
+  echo "pass" > src/state
+  OUT="$(run_hook completed 0)"
+  expect_silent "diff guard: nothing switched off -> silent" "$OUT"
+  printf 'import os  # noqa: F401\n' > src/dose.py
+  OUT="$(run_hook completed 0)"
+  expect_followup "diff guard: added noqa -> fix followup" "$OUT" "Diff guard" "suppression src/dose.py:1" "only the user can allow it"
+  ALLOWF=.workflow/2026-01-01-demo/allowed-suppressions.txt
+  printf 'src/dose.py|# noqa: F401|decisions.md D1: user agreed\n' > "$ALLOWF"
+  OUT="$(run_hook completed 0)"
+  expect_silent "diff guard: allowed with a recorded decision -> silent" "$OUT"
+  rm -f "$ALLOWF"
+  echo 'DIFF_GUARD=false' >> .workflow/config.env
+  OUT="$(run_hook completed 0)"
+  expect_silent "diff guard: DIFF_GUARD=false turns it off" "$OUT"
+  grep -v '^DIFF_GUARD=' .workflow/config.env > .workflow/config.env.tmp && mv .workflow/config.env.tmp .workflow/config.env
+  write_active build ""
+  OUT="$(run_hook completed 0)"
+  expect_silent "diff guard: no BASE_SHA or LOCK_SHA -> skipped" "$OUT"
+  if grep -q '^# diff-guard skipped: no BASE_SHA' .workflow/2026-01-01-demo/last-run.log; then ok "diff guard: skip is logged"; else bad "diff guard: skip is logged"; fi
+  rm -f src/dose.py .cursor/hooks/diff-guard.sh
+  rm -f .workflow/2026-01-01-demo/.stop-runs*
+else
+  ok "diff-guard.sh not shipped next to this hook: skipped"
+fi
+
 echo
 echo "stop-gate tests: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

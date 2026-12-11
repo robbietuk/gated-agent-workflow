@@ -42,6 +42,8 @@ Worth reading (2-3 hunks at most):
 ## Review and verdict
 <!-- Filled in by the orchestrator after the review and the acceptance check. -->
 - **Review:** tier <XS/S/M>, <N> reviewer(s), <n>/<MAX_REVIEW_ROUNDS> fix rounds
+- **Checkable findings:** <each finding the reviewers tagged `[checkable: ...]`, one line: what it was,
+  tool - rule; or "none">. `/wf-pr` copies these into `.workflow/findings-ledger.md`.
 - **Acceptance:** APPROVE | FIX | ESCALATE by acceptance-verifier (<model if known>), <date>; approved by <user, at a show-me | not needed (AUTO_APPROVE)>
 - **Commit:** <sha> `feat(<SLICE>): <goal> [<req IDs>]` on the slice branch
 - **Merged:** <merge sha> `merge(<SLICE>)` into <development branch>, <date>; integration tests only (no second

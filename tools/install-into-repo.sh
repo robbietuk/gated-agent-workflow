@@ -26,7 +26,7 @@ for d in "$SRC"/skills/*/; do
 done
 cp "$SRC"/agents/*.md "$DEST/.cursor/agents/"
 cp "$SRC"/rules/*.mdc "$DEST/.cursor/rules/"
-cp "$SRC/hooks/stop-gate.sh" "$SRC/hooks/test-stop-gate.sh" "$DEST/.cursor/hooks/"
+cp "$SRC/hooks/stop-gate.sh" "$SRC/hooks/test-stop-gate.sh" "$SRC/hooks/diff-guard.sh" "$SRC/hooks/test-diff-guard.sh" "$DEST/.cursor/hooks/"
 chmod +x "$DEST/.cursor/hooks/"*.sh
 
 # Hook registration: project hooks run from the repo root.

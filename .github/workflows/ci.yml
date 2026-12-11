@@ -24,6 +24,10 @@ jobs:
       - name: Stop hook self-test
         run: bash plugin/hooks/test-stop-gate.sh
 
+      - name: Diff guard self-test
+        if: ${{ !cancelled() }}
+        run: bash plugin/hooks/test-diff-guard.sh
+
       - name: Capture session-start output
         if: ${{ !cancelled() }}
         run: echo '{}' | CLAUDE_PROJECT_DIR="$RUNNER_TEMP" bash plugin/hooks/session-start.sh > "$RUNNER_TEMP/session-start.txt"
@@ -85,10 +89,11 @@ jobs:
         run: |
           rc=0
           for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN PARALLEL_SLICES MAX_PARALLEL_SLICES MAX_CONCURRENT_AGENTS PARALLEL_SHARED_FILES WORKTREE_DIR WORKTREE_SETUP_CMD AUTO_TRIAGE MAX_TRIAGE_ROUNDS MAX_SAME_FAILURE \
-                   LINT_CMD FINAL_CI PUSH_FOR_CI REUSE_GREEN_RUNS QUICK_LANE NIT_POLICY; do
+                   LINT_CMD FINAL_CI PUSH_FOR_CI REUSE_GREEN_RUNS QUICK_LANE NIT_POLICY \
+                   DIFF_GUARD DIFF_GUARD_EXCLUDE DIFF_GUARD_EXTRA RULE_THRESHOLD; do
             grep -q "^$k=" plugin/skills/wf-start/kit/config.env || { echo "::error::kit config.env has no $k"; rc=1; }
           done
-          for t in slice-report build-report; do
+          for t in slice-report build-report findings-ledger; do
             [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || { echo "::error::kit template $t.md missing"; rc=1; }
           done
           for r in build-slice slice-loop scheduler pr-stage triage quick-lane resume; do
@@ -100,6 +105,17 @@ jobs:
       - name: slice-reviewer has the quick mode the quick lane uses
         if: ${{ !cancelled() }}
         run: grep -q 'MODE=quick' plugin/agents/slice-reviewer.md && grep -q 'MODE=quick' plugin/skills/wf-build/references/quick-lane.md
+
+      - name: Reviewers tag checkable findings and /wf-pr counts them
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          grep -q '\[checkable: ' plugin/agents/slice-reviewer.md || { echo "::error::slice-reviewer lost the checkable tag"; rc=1; }
+          grep -q 'Checkable: ' plugin/agents/lens-reviewer.md || { echo "::error::lens-reviewer lost the Checkable field"; rc=1; }
+          grep -q 'findings-ledger.md' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer writes the findings ledger"; rc=1; }
+          grep -q 'diff-guard.sh' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer runs the diff guard"; rc=1; }
+          grep -q '^name: wf-rule$' plugin/skills/wf-rule/SKILL.md || { echo "::error::wf-rule skill missing or misnamed"; rc=1; }
+          exit $rc
 
       - name: The build loop never runs the full CI
         if: ${{ !cancelled() }}
@@ -121,7 +137,7 @@ jobs:
       - name: Installer creates the expected files
         run: |
           R="$RUNNER_TEMP/fresh repo"; rc=0
-          for f in .cursor/hooks.json .cursor/hooks/stop-gate.sh .cursor/rules/agentic-workflow.mdc .cursor/agents/researcher.md \
+          for f in .cursor/hooks.json .cursor/hooks/stop-gate.sh .cursor/hooks/diff-guard.sh .cursor/rules/agentic-workflow.mdc .cursor/agents/researcher.md \
                    .cursor/skills/wf-start/SKILL.md .cursor/skills/wf-start/kit/VERSION .workflow/config.env \
                    .workflow/kit/VERSION .workflow/kit/scaling.md .workflow/kit/ci-procedure.md .workflow/kit/templates/spec.md; do
             [ -e "$R/$f" ] || { echo "::error::installer did not create $f"; rc=1; }
