@@ -24,7 +24,9 @@ The workflow keeps its per-repo files in `.workflow/`. This skill ships them in 
   `.workflow/config.env`, and `kit/scaling.md`, `kit/ci-procedure.md`, `kit/templates/` and `kit/VERSION` into
   `.workflow/kit/`. Ask the user for `BUILD_CMD`, `TEST_CMD`, `LINT_CMD` (fast static analysis run at
   every gate: propose one from the repo, e.g. `ruff check . && ruff format --check . && pyrefly
-  check` for Python, using the repo's virtual environment by absolute path) and, if the repo has one, the
+  check` for Python, using the repo's virtual environment by absolute path; run the `wf-audit` skill's
+  `scripts/audit.sh` to see which checks the repo already has, and offer `/wf-audit` afterwards for a full
+  report on what is missing) and, if the repo has one, the
   slow full-CI entry point `CI_CMD` such as `make ci` (run once at the PR stage only). Ask whether the full
   CI should run locally at the end or on the remote after a push (`FINAL_CI`, `PUSH_FOR_CI`). Write them
   into `.workflow/config.env`. Suggest committing `.workflow/config.env` and

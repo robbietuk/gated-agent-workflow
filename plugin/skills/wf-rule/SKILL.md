@@ -23,8 +23,9 @@ new rule changes what the gate accepts).
   candidates: say so and stop.
 
 ## 2. Choose where the rule lives
-Prefer the strongest layer that can hold it, and a tool the repo already runs in `LINT_CMD` or CI. Add a
-new tool only if nothing in place can express the rule, and ask first.
+Prefer the strongest layer that can hold it, and a tool the repo already runs in `LINT_CMD` or CI
+(`.workflow/tooling-audit.md`, written by `/wf-audit`, lists them). Add a new tool only if nothing in place
+can express the rule, and ask first; if the repo lacks the basic tool for a language, suggest `/wf-audit`.
 
 | Kind of mistake | First choice |
 |---|---|
