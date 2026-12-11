@@ -29,6 +29,55 @@ test-first, `wf.sh` gates it (build, tests, lint, locked tests, diff guard) and 
 anything not green, and one fresh read-only verifier checks each slice against its acceptance criteria.
 You come back for any brief and for the final code read. Built for regulated (medical-device) work.
 
+### How it works
+
+**Stage to stage.** Yellow steps are yours to approve or decide; the agent does the purple ones. Any
+stage that cannot finish comes back to you as a brief, and `/wf-escalate` carries out the option you pick.
+
+```mermaid
+flowchart TD
+  start["/wf-start<br/>spec.md"] --> research["/wf-research<br/>research.md<br/>(optional)"]
+  research --> brain["/wf-brainstorm<br/>design.md"]
+  brain --> plan["/wf-plan<br/>outline.md"]
+  start -. bug .-> debug["/wf-debug<br/>failing test + root cause"]
+  start -. small change .-> plan
+  debug --> build
+  plan --> build["/wf-build<br/>one slice at a time"]
+  build --> pr["/wf-pr<br/>final CI + PR description"]
+  pr --> read(["Your code read"])
+  build -- "brief (a slice cannot finish)" --> esc["/wf-escalate<br/>you pick an option"]
+  pr -- "you send it back" --> esc
+  esc -- resume --> build
+  esc -- replan --> plan
+  esc -- rethink --> brain
+  classDef you fill:#fff3cd,stroke:#b8860b,color:#000
+  class start,brain,plan,debug,read,esc you
+```
+
+**Inside `/wf-build`, per slice.** Two loops run without you: the gate loop (implement until `wf.sh gate`
+is green) and the verifier loop (at most 2 fix rounds, resuming the same verifier). Each has a cap, and
+a cap ends in a brief to you, never "one more try". Nothing is committed unless the gate is green on the
+exact files and the verifier said PASS.
+
+```mermaid
+flowchart TD
+  s["wf.sh slice-start S"] --> t["Write the failing tests"]
+  t --> lock{"wf.sh lock<br/>do the tests fail?"}
+  lock -- "no, they already pass" --> t
+  lock -- "yes: committed and locked" --> impl["Implement"]
+  impl --> gate{"wf.sh gate<br/>build, tests, lint,<br/>verify: run, locked tests,<br/>diff guard"}
+  gate -- "RED (the stop hook also re-runs it)" --> impl
+  gate -- "5 red runs, or the same failure 3 times" --> brief["wf.sh brief<br/>work kept on wf-backup/...<br/>you choose an option"]
+  gate -- GREEN --> ver{"One verifier subagent<br/>(fresh, read-only)"}
+  ver -- "FIX: fix, re-gate,<br/>resume the same verifier (max 2)" --> impl
+  ver -. "MINOR findings" .-> note["wf.sh note<br/>parked for your code read"]
+  ver -- "STOP, or FIX cap" --> brief
+  ver -- PASS --> commit["wf.sh commit<br/>only if green on this exact tree"]
+  commit --> more{"More slices?"}
+  more -- yes --> s
+  more -- "no (2+ slices: one branch verifier first)" --> pr(["/wf-pr"])
+```
+
 ### Install (work PC: copy by hand, no marketplace)
 1. Get the files: `git clone https://github.com/robbietuk/gated-agent-workflow`, or download the latest
    release as a .zip from GitHub in a browser and unzip it.
