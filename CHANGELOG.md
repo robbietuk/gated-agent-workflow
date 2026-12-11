@@ -9,6 +9,30 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.1.0] - not yet tagged
+
+### Added
+
+- **`/wf-audit`** (#30): checks which deterministic checks the repo gives its
+  agents, for every language present (Python, C/C++ incl. Qt/QML, C#/.NET,
+  TypeScript/JavaScript, shell, CI YAML, Rust, Go). For each area (format,
+  lint, types, compiler settings, boundaries, bans) it reports enforced,
+  configured but not enforced, or missing, ranks what to add by value to
+  agents, proposes a fast `LINT_CMD` and a slow `CI_CMD`, and writes
+  `.workflow/tooling-audit.md`. Read-only unless you pick recommendations,
+  which go on a `wf/audit/<date>` branch. Never loosens a check or adds
+  suppressions; repeat mistakes are handed to `/wf-rule`.
+- `skills/wf-audit/scripts/audit.sh`: the scripted, read-only inventory
+  (languages, tools and where they run, binaries on PATH or in a venv,
+  suppression counts, prose rule files). Self-test: `test-audit.sh`.
+- `skills/wf-audit/references/checklist.md`: the tools per language and area,
+  with fast and slow commands and starter config.
+
+### Changed
+
+- `/wf-start` uses `audit.sh` to propose `LINT_CMD` and offers `/wf-audit`.
+- `/wf-rule` reads `.workflow/tooling-audit.md` to pick a tool the repo runs.
+
 ## [3.0.0] - not yet tagged
 
 A leaner build stage (proposal: "lean build stage for the gated workflow").

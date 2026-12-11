@@ -172,6 +172,7 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
 | `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples |
+| `skills/wf-audit` | `/wf-audit`: checks which formatters, linters, type checkers, compiler warning settings, analyzers and import/ban rules each language in the repo has and enforces, recommends what to add for agents, and proposes `LINT_CMD` / `CI_CMD`. `scripts/audit.sh` is the read-only inventory, `test-audit.sh` its self-test |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
 | `agents/` | Three subagents. Read-only: `verifier` (one per slice, and one for the branch) and `researcher`. Writing, optional: `slice-builder` (only with `BUILD_MODE=subagent`). In Claude Code read-only agents cannot write or edit files but can run Bash, so read-only there rests on their instructions |
 | `skills/wf-build/scripts/wf.sh` | The deterministic half of the build: slice state, locking tests, the gate (build, tests, lint, locked tests, diff guard), verdicts, refusing a commit that is not green on the exact tree, briefs, traceability, the build report. `test-wf.sh` is its self-test |
@@ -196,6 +197,7 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/kit/ci-procedure.md` | How the skills find and run the repo's own CI checks (`make ci`, `.github/workflows/`, ...) |
 | `.workflow/kit/templates/` | `spec.md`, `bug-report.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md` |
 | `.workflow/ci-checks.md` | The repo's CI checks, found on first use |
+| `.workflow/tooling-audit.md` | The last `/wf-audit` report: checks per language, recommendations, proposed commands |
 | `.workflow/findings-ledger.md` | Review findings a tool could have caught, counted across work items; `/wf-rule` turns repeats into rules |
 | `<work item>/allowed-suppressions.txt` | Suppressions you agreed to (`<path>\|<text>\|<decision>`), which the diff guard lets through |
 
@@ -527,7 +529,7 @@ and copy installs update with `/wf-update` (see [Updating](#updating)).
 ### Checks
 The checks live in GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) and run on every
 pull request and push to `main`, or by hand from the Actions tab. Four jobs run in parallel: hooks and skills
-(stop-hook, diff-guard and `wf.sh` self-tests, session-start output, skill and agent structure, no stale references), the copy installer (fresh install,
+(stop-hook, diff-guard, `wf.sh` and `audit.sh` self-tests, session-start output, skill and agent structure, no stale references), the copy installer (fresh install,
 re-run, upgrade from the older `.cursor/` layout), `/wf-update` offline (local tag and `.zip`), and manifests
 (valid JSON, matching versions, `claude plugin validate`). Each check is its own step, so a red step names
 what broke.
