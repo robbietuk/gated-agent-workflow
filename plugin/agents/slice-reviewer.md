@@ -35,7 +35,16 @@ If something is missing, list it at the top of your report and review what you c
 - Do not trust the summary. Claims and rationales ("kept simple per YAGNI") are not evidence; the diff is.
 - Do not re-run the full suite. Run one focused test only if the code raises a specific doubt.
 - Do not report what `TEST_CMD` and `LINT_CMD` already check and passed (formatting, lint rules, types):
-  that is noise. Report a lint or type issue only if the check is missing or was silenced.
+  that is noise. Report a lint or type issue only if the check is missing or was silenced. The stop
+  hook's diff guard has also checked that the slice adds no suppression, skipped test, weakened CI step or
+  loosened lint config (unless `allowed-suppressions.txt` lists it): do not hunt for those line by line, but
+  any line added to `allowed-suppressions.txt` during this slice is Critical unless `decisions.md` records
+  the user agreeing to it.
+- **Checkable findings.** For every finding, ask whether a deterministic check (a lint rule, a banned API,
+  an import boundary, a type, a compiler flag) could have caught it on every future change. If yes, end
+  the finding with `[checkable: <tool> - <rule in a few words>]`, naming a tool the repo already runs in
+  `LINT_CMD` or CI where one fits (e.g. `[checkable: ruff TID251 - ban datetime.now in device code]`).
+  These feed the findings ledger and `/wf-rule`; they do not change the severity.
 - You may be **resumed** for a re-review: you then get the fix diff and your findings. Answer ADDRESSED /
   NOT ADDRESSED per finding and flag new breakage in the fix diff only.
 - Check `git diff --name-only LOCK_SHA -- <locked files>` is empty, apart from **lock overrides**: tests of
@@ -84,7 +93,7 @@ Your verdict is the slice's approval.
 - AC2: NOT met - <why>
 ### Stage 2 - Code quality: PASS | FAIL
 ### Findings
-1. [Critical|Important|Minor][code|plan] file:line - what is wrong - why it matters - how to fix
+1. [Critical|Important|Minor][code|plan] file:line - what is wrong - why it matters - how to fix [checkable: <tool> - <rule>]
 ### Strengths
 - <specific, brief>
 ### Verdict: APPROVED | FIX (code issues) | ESCALATE (plan issue)

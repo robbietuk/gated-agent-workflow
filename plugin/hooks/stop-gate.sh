@@ -21,6 +21,9 @@
 #      never change.
 #   2. runs BUILD_CMD, TEST_CMD, then LINT_CMD (from .workflow/config.env), logging the working-tree hash
 #      ("# tree <hash>") so a later check can reuse a green run of the same tree,
+#      then the diff guard (diff-guard.sh, beside this script; DIFF_GUARD=true): the lines this slice adds,
+#      against its BASE_SHA, must not add a suppression, a skipped test, a weakened CI step or a loosened
+#      lint config, unless $WORK_DIR/allowed-suppressions.txt lists it with the user's decision,
 #   3. on failure, auto-submits a follow-up telling the agent to fix the code,
 #   4. after MAX_STOP_RUNS failing runs, tells the agent to stop and /wf-escalate. It stops earlier when the
 #      same failure (same failing lines, numbers ignored) comes back MAX_SAME_FAILURE runs in a row
@@ -34,6 +37,7 @@
 # Dependencies: bash, git, sed, grep, awk, tr, sort, paste, mktemp. No jq.
 
 set -u
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)"
 
 INPUT="$(cat 2>/dev/null || true)"
 FLAT="$(printf '%s' "$INPUT" | tr -d '\r\n')"
@@ -119,6 +123,9 @@ mkdir -p "$WORK_DIR" 2>/dev/null || true
 BUILD_CMD=""
 TEST_CMD=""
 LINT_CMD=""
+DIFF_GUARD=""
+DIFF_GUARD_EXCLUDE=""
+DIFF_GUARD_EXTRA=""
 MAX_STOP_RUNS=""
 MAX_SAME_FAILURE=""
 BUILD_MODE=""
@@ -413,6 +420,30 @@ if [ "$RC" -eq 0 ] && [ -n "${LINT_CMD:-}" ]; then
   RC=$?
   [ "$RC" -ne 0 ] && FAILED_STEP="lint"
 fi
+# Diff guard: the slice must not get green by switching a check off. Base = the slice's BASE_SHA
+# (slices/<SLICE>.env), else LOCK_SHA. No base or no diff-guard.sh beside this script: logged and skipped.
+if [ "$RC" -eq 0 ] && [ "${DIFF_GUARD:-true}" != false ]; then
+  GUARD_BASE="${SB:-}"
+  if [ -z "$GUARD_BASE" ]; then
+    GUARD_ENV="$WORK_DIR/slices/$(printf '%s' "${SLICE:-}" | tr -cd 'A-Za-z0-9_.-').env"
+    [ -f "$GUARD_ENV" ] && GUARD_BASE="$(sed -n 's/^[[:space:]]*BASE_SHA=//p' "$GUARD_ENV" | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e 's/[[:space:]]*$//')"
+  fi
+  [ -n "$GUARD_BASE" ] || GUARD_BASE="${LOCK_SHA:-}"
+  ALLOW_FILE="$ROOT/$WORK_DIR/allowed-suppressions.txt"
+  if [ -z "$GUARD_BASE" ]; then
+    echo "# diff-guard skipped: no BASE_SHA or LOCK_SHA for ${SLICE_LABEL}" >> "$LOG"
+  elif [ ! -f "$HOOK_DIR/diff-guard.sh" ]; then
+    echo "# diff-guard skipped: $HOOK_DIR/diff-guard.sh not found" >> "$LOG"
+  else
+    echo "\$ diff-guard.sh ${GUARD_BASE}" >> "$LOG"
+    ( cd "$RUN_DIR" && DIFF_GUARD_EXCLUDE="${DIFF_GUARD_EXCLUDE:-}" DIFF_GUARD_EXTRA="${DIFF_GUARD_EXTRA:-}" \
+        bash "$HOOK_DIR/diff-guard.sh" "$RUN_DIR" "$GUARD_BASE" "$ALLOW_FILE" ) >> "$LOG" 2>&1 </dev/null
+    GRC=$?
+    if [ "$GRC" -eq 1 ]; then RC=1; FAILED_STEP="diff-guard"
+    elif [ "$GRC" -ne 0 ]; then echo "# diff-guard could not run (exit ${GRC}); not counted" >> "$LOG"
+    fi
+  fi
+fi
 echo "# exit ${RC}" >> "$LOG"
 
 if [ "$RC" -eq 0 ]; then
@@ -426,7 +457,7 @@ TAIL="$(tail -n 40 "$LOG")"
 
 # Same failure again? Signature = the failing/error lines with numbers (times, counts, addresses) masked.
 SAME_FILE="${COUNT_FILE}.same"
-SIG="$(grep -v -e '^# ' -e '^\$ ' "$LOG" 2>/dev/null | grep -iE 'fail|error|assert|panic|exception' \
+SIG="$(grep -v -e '^# ' -e '^\$ ' "$LOG" 2>/dev/null | grep -iE 'fail|error|assert|panic|exception|^(suppression|skipped-test|weakened-ci|loosened-lint|project-rule) ' \
   | sed -E 's/0x[0-9a-fA-F]+/H/g; s/[0-9]+/N/g' | sort -u | cksum | tr -d ' ')"
 [ -n "$SIG" ] || SIG="none"
 SIG="${FAILED_STEP}:${SIG}"
@@ -442,6 +473,11 @@ echo "$SIG $SAME_RUNS" > "$SAME_FILE" 2>/dev/null || true
 if [ "$MAX_SAME_FAILURE" -gt 0 ] && [ "$SAME_RUNS" -ge "$MAX_SAME_FAILURE" ] && [ "$LOOP_COUNT" -lt $((MAX_STOP_RUNS - 1)) ]; then
   emit "Same failure ${SAME_RUNS} runs in a row on ${SLICE_LABEL} (MAX_SAME_FAILURE=${MAX_SAME_FAILURE}): retrying the same fix is not converging. Stop changing code now and keep your work as it is (do not revert it). ${ESCALATE_HOW/stop-hook cap/same failure} and include what you tried and the failure below.
 Failed step: ${FAILED_STEP} (exit ${RC}). Full log: ${LOG}
+Last 40 lines:
+${TAIL}"
+elif [ "$FAILED_STEP" = diff-guard ] && [ "$LOOP_COUNT" -lt $((MAX_STOP_RUNS - 1)) ]; then
+  emit "Diff guard (run ${RUN_NO} of ${MAX_STOP_RUNS}): this slice adds lines that switch a check off (a suppression, a skipped or focused test, a weakened CI step or a loosened lint config). Remove them and fix the cause the check points at. If a check is truly wrong here, do not keep the line. ${ESCALATE_HOW/stop-hook cap/check needs an exception}: only the user can allow it (decisions.md, then ${WORK_DIR}/allowed-suppressions.txt).
+Full log: ${LOG}
 Last 40 lines:
 ${TAIL}"
 elif [ "$LOOP_COUNT" -lt $((MAX_STOP_RUNS - 1)) ]; then

@@ -63,6 +63,8 @@ For each finding, a concrete failure scenario is mandatory. No scenario, no find
    - Failure scenario: <inputs/sequence -> observable bad outcome>
    - Evidence: <code refs, test gaps>
    - Fix: <smallest fix> | Plan issue: <if fixing needs a design/outline change>
+   - Checkable: <tool> - <rule in a few words> | no   (could a lint rule, banned API, import boundary,
+     type or compiler flag catch this on every future change? Prefer a tool the repo already runs.)
 ### Checked and fine
 - <what you checked under this lens that holds up, one line each>
 ### Set aside

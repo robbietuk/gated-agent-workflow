@@ -9,6 +9,37 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [2.4.0] - not yet tagged
+
+Moves checks a tool can do out of LLM review, following Lauren Tan's "make every
+correction a deterministic check". A finding a reviewer catches costs a fresh
+builder and a fresh re-reviewer; the same mistake caught by the stop hook goes
+straight back to the builder that made it.
+
+### Added
+
+- **Diff guard** (`hooks/diff-guard.sh`, `DIFF_GUARD=true`): after build, tests
+  and lint pass, the stop hook fails a slice whose added lines bring in an
+  inline suppression, a skipped or focused test, a weakened CI step or a
+  loosened lint config, unless the work item's `allowed-suppressions.txt` lists
+  it with your decision. `/wf-pr` runs it over the whole branch.
+  `DIFF_GUARD_EXCLUDE` skips paths; `DIFF_GUARD_EXTRA` adds one project pattern.
+  Self-test: `hooks/test-diff-guard.sh`.
+- **Checkable findings**: `slice-reviewer` and `lens-reviewer` tag findings a
+  lint rule, banned API, import boundary, type or compiler flag could catch.
+  Slice reports list them; `/wf-pr` counts them in `.workflow/findings-ledger.md`
+  (new template) and lists repeats as rule candidates (`RULE_THRESHOLD=2`).
+- **`/wf-rule`**: turns ledger rows that keep coming back into a rule in a tool
+  the repo already runs, with an agent-directed error message, good and bad
+  examples as proof, a cleanup of existing hits, and an offer to delete the
+  prose the rule replaces. Commits on `wf/rule/<slug>`; never loosens a check.
+
+### Changed
+
+- Slice reviewers no longer hunt for suppressions line by line (the guard does),
+  but treat an unexplained line added to `allowed-suppressions.txt` as Critical.
+- `install-into-repo.sh` copies `diff-guard.sh` and its self-test too.
+
 ## [2.3.0] - not yet tagged
 
 Cuts the agents, tokens and test time a small change costs. A one-slice UI

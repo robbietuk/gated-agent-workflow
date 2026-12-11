@@ -31,6 +31,13 @@ through the lenses that matter for device software, before a human reads it.
   older kit uses `LOCK_SHA` in active.env). A path in `lock-overrides.txt` is checked against its latest
   `OVERRIDE_SHA` instead. Red? Stop: report it, and `/wf-escalate`
   if it is not a trivial fix.
+- **Diff guard on the whole branch** (unless `DIFF_GUARD=false`): run the stop hook's `diff-guard.sh`
+  (in the kit's `hooks/` folder: the plugin's, or `.cursor/hooks/` in a copy install) as
+  `bash <path>/diff-guard.sh . <MERGE_BASE> <WORK_DIR>/allowed-suppressions.txt`, with `DIFF_GUARD_EXCLUDE`
+  and `DIFF_GUARD_EXTRA` from config.env in its environment. Every line it prints is an IMPORTANT finding
+  for step b (a BLOCKER if it touches a locked test); exit 2 means it could not run: say so in the PR
+  description. Check every line of `allowed-suppressions.txt` against `decisions.md`: one with no user
+  decision behind it is a BLOCKER.
 - **Fresh evidence, not repeated evidence:** if `REUSE_GREEN_RUNS` is not `false` and
   `wf-build`'s `scripts/green-run.sh <repo> <WORK_DIR>/merge-<last slice>.log` says `REUSE`, the last
   merge's green `BUILD_CMD` + `TEST_CMD` + `LINT_CMD` run is this exact tree: use it. Otherwise run them.
@@ -87,6 +94,14 @@ Read `references/branch-review.md` for the dispatch prompts and ranking rules.
      happen only in slice builds, never in the PR loop.)
 4. Commit review fixes locally as separate commits: `fix(review): <what> [<req IDs>]`. Update the
    "Branch review" section of the PR description with what was fixed and what is open.
+5. **Findings ledger.** Collect every checkable finding of this work item: the "Checkable findings" line
+   of each slice report and every KEPT branch-review finding with a `Checkable:` other than `no`, fixed or
+   not. Add them to `.workflow/findings-ledger.md` (create it from `.workflow/kit/templates/findings-ledger.md`):
+   a pattern already in the ledger gets `Seen` + 1, its last-seen work item and one more example; a new
+   one gets a row. Write the pattern in general terms, and do not add a row for something a rule already
+   catches (its `Rule` cell is filled): that rule is missing from `LINT_CMD` or was bypassed, which is an
+   IMPORTANT finding instead. List the rows that reached `RULE_THRESHOLD` (default 2) with no rule in the PR
+   description's "Known risks and follow-ups" as "Rule candidates: run `/wf-rule`".
 
 ## c. The user's code read
 Hand over: the PR description path, `git log --oneline MERGE_BASE..HEAD`, `git diff --stat MERGE_BASE`,
@@ -106,7 +121,8 @@ none, say "No agent plan changes to sign off." Then **stop and wait**. The user:
 
 ## End of every invocation
 Say where things stand (review status, rounds used, open findings) and the next step: wait for code read,
-`/wf-pr` again after fixes, or `/wf-escalate`.
+`/wf-pr` again after fixes, or `/wf-escalate`. If the ledger has rule candidates (step b.5), add one line:
+"<n> review findings keep coming back; `/wf-rule` can turn them into lint rules (in a new chat, after this PR)."
 
 ## Never
 - Merge, push, force-push, rebase or open a PR without the user asking for that action. (One standing
