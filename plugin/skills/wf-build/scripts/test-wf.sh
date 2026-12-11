@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# test-wf.sh - self-test for wf.sh. Builds a throwaway repo and walks one work item through every
+# command: check-outline, slice-start, lock, gate (red, cap, locked test, diff guard, green, reuse),
+# evidence, verdict, note, commit, brief, pr and report.
+#
+# Usage: bash plugin/skills/wf-build/scripts/test-wf.sh     (needs bash and git)
+set -u
+
+WF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/wf.sh"
+[ -f "$WF" ] || { echo "cannot find $WF"; exit 2; }
+TMP_BASE="$(mktemp -d 2>/dev/null || mktemp -d -t wftest)"
+trap 'rm -rf "$TMP_BASE"' EXIT
+# Same layout as a copy install, so wf.sh finds ../../../hooks/diff-guard.sh.
+KIT="$TMP_BASE/kit"
+mkdir -p "$KIT/skills/wf-build/scripts" "$KIT/hooks"
+cp "$WF" "$KIT/skills/wf-build/scripts/wf.sh"
+cp "$(dirname "$WF")/../../../hooks/diff-guard.sh" "$KIT/hooks/diff-guard.sh"
+W="bash $KIT/skills/wf-build/scripts/wf.sh"
+
+R="$TMP_BASE/repo dir"           # a space in the path on purpose
+mkdir -p "$R" && cd "$R" || exit 2
+PASS=0; FAIL=0
+ok()  { PASS=$((PASS + 1)); echo "PASS  $1"; }
+bad() { FAIL=$((FAIL + 1)); echo "FAIL  $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /' | head -n 20; }
+expect() { # $1 name, $2 expected exit, $3 text the output must contain, then the command
+  local name="$1" want="$2" text="$3"; shift 3
+  local out rc
+  out="$("$@" 2>&1)"; rc=$?
+  if [ "$rc" = "$want" ] && { [ -z "$text" ] || printf '%s' "$out" | grep -qF -- "$text"; }; then ok "$name"
+  else bad "$name (exit $rc, want $want, text '$text')" "$out"; fi
+}
+
+git init -q . && git config user.email t@example.invalid && git config user.name t && git config commit.gpgsign false
+mkdir -p src tests .workflow/2026-01-01-demo
+echo fail > src/state
+cat > run-tests.sh <<'EOF'
+#!/usr/bin/env bash
+for t in tests/*.sh; do [ -f "$t" ] || continue; bash "$t" || { echo "FAILED $t"; exit 1; }; done
+echo "all tests passed"
+EOF
+chmod +x run-tests.sh
+cat > .workflow/config.env <<'EOF'
+BUILD_CMD="true"
+TEST_CMD="./run-tests.sh"
+LINT_CMD=""
+MAX_STOP_RUNS=3
+MAX_SAME_FAILURE=0
+MAX_VERIFY_ROUNDS=1
+BASE_BRANCH="main"
+EOF
+printf 'WORK_DIR=.workflow/2026-01-01-demo\nTRACK=feature\nPHASE=plan\nSLICE=\n' > .workflow/active.env
+D=.workflow/2026-01-01-demo
+cat > $D/spec.md <<'EOF'
+# Spec: demo
+- **Requirement / hazard IDs:** SRS-1, HAZ-2
+## Done when
+- [ ] SRS-1 the state says pass
+EOF
+cat > $D/outline.md <<'EOF'
+# Outline: demo
+- **Status:** draft
+
+### S1: make it pass
+- **Goal:** the state says pass
+- **Req IDs:** SRS-1
+- **Risk:** low - demo
+- **Depends on:** none
+- **Files likely touched:** src/state
+- **Acceptance criteria:**
+  - AC1 (verify: test): Given the app, when tests run, then state is pass
+  - AC2: the label looks right
+- **Tests to write:**
+  - tests/state_test.sh -> AC1
+- **Status:** todo
+
+### S2: second
+- **Goal:** second change
+- **Req IDs:** SRS-9
+- **Risk:** medium
+- **Depends on:** S3
+- **Acceptance criteria:**
+  - AC1 (verify: manual): looks fine
+- **Tests to write:**
+- **Status:** todo
+EOF
+git checkout -q -b main && git add -A && git commit -qm init
+
+# ---- check-outline -------------------------------------------------------------------------------------
+out="$($W check-outline 2>&1)"; rc=$?
+[ "$rc" = 1 ] && ok "check-outline fails a bad outline" || bad "check-outline fails a bad outline" "$out"
+for want in "S1: AC2 has no '(verify: test)'" "S2 depends on S3" "HAZ-2 is in the spec but on no slice" "SRS-9 is on a slice but not in the spec"; do
+  printf '%s' "$out" | grep -qF -- "$want" && ok "check-outline reports: $want" || bad "check-outline reports: $want" "$out"
+done
+sed -i.bak -e 's/  - AC2: the label/  - AC2 (verify: manual): the label/' -e 's/SRS-9/HAZ-2/' -e 's/Depends on:\*\* S3/Depends on:** S1/' $D/outline.md && rm -f $D/outline.md.bak
+expect "check-outline passes a good outline" 0 "check-outline: OK (2 slices)" $W check-outline
+
+# ---- slice-start ---------------------------------------------------------------------------------------
+expect "slice-start refuses a draft outline" 1 "not approved" $W slice-start S1
+sed -i.bak 's/^- \*\*Status:\*\* draft/- **Status:** approved 2026-01-02/' $D/outline.md && rm -f $D/outline.md.bak
+expect "slice-start refuses outside the build phase" 1 "PHASE is not build" $W slice-start S1
+sed -i.bak 's/^PHASE=plan/PHASE=build/' .workflow/active.env && rm -f .workflow/active.env.bak
+expect "slice-start refuses a slice whose dependency is not done" 1 "S2 depends on S1" $W slice-start S2
+echo scratch > stray.txt
+expect "slice-start refuses a dirty tree" 1 "uncommitted changes" $W slice-start S1
+rm -f stray.txt
+expect "slice-start prints the slice block" 0 "### S1: make it pass" $W slice-start S1
+grep -q '^SLICE=S1' .workflow/active.env && ok "slice-start sets SLICE in active.env" || bad "slice-start sets SLICE in active.env"
+
+# ---- lock ----------------------------------------------------------------------------------------------
+printf '#!/usr/bin/env bash\n[ "$(cat src/state)" = pass ]\n' > tests/state_test.sh
+echo pass > src/state
+expect "lock refuses tests that already pass" 1 "do not test missing behaviour" $W lock S1 tests/state_test.sh
+echo fail > src/state
+expect "lock commits failing tests" 0 "LOCKED S1" $W lock S1 tests/state_test.sh
+git log -1 --format=%s | grep -qF 'test(S1): lock failing tests [SRS-1]' && ok "lock commit message carries the req IDs" || bad "lock commit message" "$(git log -1 --format=%s)"
+grep -qx 'S1|tests/state_test.sh' $D/locked-tests.txt && ok "lock records the locked test" || bad "lock records the locked test"
+grep -q 'Status:\*\* implementing' $D/outline.md && ok "lock marks the slice implementing in outline.md" || bad "outline status after lock"
+[ -z "$(git status --porcelain -- src)" ] && ok "lock leaves the production file uncommitted-free" || bad "lock touched src"
+
+# ---- gate ----------------------------------------------------------------------------------------------
+expect "gate is red while the code is wrong" 1 "RED S1: tests failed (run 1 of 3)" $W gate S1
+echo 'exit 0' > tests/state_test.sh
+expect "gate refuses an edited locked test" 3 "LOCKED-TEST-CHANGED S1" $W gate S1
+git checkout -q -- tests/state_test.sh
+echo pass > src/state
+echo 'x = 1  # noqa' > src/extra.py
+expect "gate runs the diff guard" 1 "RED S1: diff guard" $W gate S1
+rm -f src/extra.py
+echo fail > src/state
+expect "gate stops at the red-run cap" 4 "CAP S1: red 3 runs in a row" $W gate S1
+echo pass > src/state
+expect "gate is green when build, tests and guard pass" 0 "GREEN S1" $W gate S1
+grep -q '^RED_RUNS=0' $D/slices/S1.env && ok "a green run resets the red count" || bad "red count reset"
+expect "gate --reuse reuses a green run of the same tree" 0 "GREEN (reused" $W gate S1 --reuse
+
+# ---- evidence, verdict, note, commit -------------------------------------------------------------------
+expect "evidence says the gate is green on this tree" 0 "Gate: GREEN on this exact tree" $W evidence S1
+expect "commit refuses without a PASS verdict" 1 "no PASS verdict" $W commit S1 "make it pass"
+expect "verdict FIX counts a round" 0 "FIX round 1 of 1" $W verdict S1 FIX
+expect "verdict FIX past the cap says brief" 4 "CAP S1: verifier still says FIX" $W verdict S1 FIX
+expect "note parks a minor finding" 0 "NOTED" $W note S1 "rename x to state_value"
+expect "verdict PASS" 0 "PASS recorded" $W verdict S1 PASS
+echo "// later edit" >> src/state
+expect "commit refuses when files changed after the green gate" 1 "not green on this exact tree" $W commit S1 "make it pass"
+sed -i.bak '$d' src/state && rm -f src/state.bak
+expect "commit succeeds when PASS and green on this tree" 0 "COMMITTED S1" $W commit S1 "make it pass"
+git log -1 --format=%B | grep -q '^Gate: green on tree ' && ok "slice commit has the Gate trailer" || bad "Gate trailer" "$(git log -1 --format=%B)"
+git log -1 --format=%B | grep -q '^Req-IDs: SRS-1' && ok "slice commit has the Req-IDs trailer" || bad "Req-IDs trailer"
+[ -f $D/slice-S1-report.md ] && grep -q 'AC2 (verify: manual)' $D/slice-S1-report.md && ok "slice report lists the manual check" || bad "slice report" "$(cat $D/slice-S1-report.md 2>/dev/null)"
+
+# ---- brief, pr, report ---------------------------------------------------------------------------------
+expect "slice-start S2 once S1 is done" 0 "SLICE S2" $W slice-start S2
+echo "half done" > src/second
+expect "brief keeps the work on a backup branch" 0 "Work kept on wf-backup/2026-01-01-demo/S2-1" $W brief S2 "plan issue"
+git show wf-backup/2026-01-01-demo/S2-1:src/second 2>/dev/null | grep -q 'half done' && ok "the backup branch holds the uncommitted work" || bad "backup branch content"
+[ -f src/second ] && ok "brief leaves the working tree as it was" || bad "brief changed the working tree"
+grep -q '^PHASE=escalated' .workflow/active.env && ok "brief sets PHASE=escalated" || bad "brief PHASE"
+grep -q 'Brief: S2 - plan issue' $D/decisions.md && ok "brief starts the decisions.md entry" || bad "decisions.md entry"
+sed -i.bak 's/^PHASE=.*/PHASE=build/' .workflow/active.env && rm -f .workflow/active.env.bak
+expect "slice-start resumes an escalated slice with its work in place" 0 "RESUME S2" $W slice-start S2
+grep -q '^RED_RUNS=0' $D/slices/S2.env && grep -q '^STATUS=started' $D/slices/S2.env && ok "resume gives a fresh budget" || bad "resume state" "$(cat $D/slices/S2.env)"
+expect "pr refuses while a slice is not done" 1 "every slice must be done" $W pr
+sed -i.bak '/^### S2/,$d' $D/outline.md && rm -f $D/outline.md.bak
+rm -f src/second
+git checkout -q -b feature/demo 2>/dev/null
+expect "pr writes the traceability matrix" 0 "TRACEABILITY=" $W pr
+grep -q '| SRS-1 | S1 | tests/state_test.sh |' $D/traceability.md && ok "traceability maps req -> slice -> test" || bad "traceability" "$(cat $D/traceability.md)"
+grep -q 'rename x to state_value' $D/traceability.md && ok "pr lists parked notes" || bad "parked notes"
+expect "report counts gate runs and verdicts" 0 "| S1 | done |" $W report
+echo "# tampered" >> tests/state_test.sh
+expect "the branch gate catches an earlier slice's locked test" 3 "tests/state_test.sh" $W gate PR
+git checkout -q -- tests/state_test.sh
+
+echo
+echo "$PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

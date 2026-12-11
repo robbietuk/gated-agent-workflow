@@ -3,7 +3,7 @@
 The repository's CI pipeline already says what "passing" means here: formatters, linters, static analysis,
 warnings-as-errors builds, unit and integration tests, coverage thresholds, sanitizers. The workflow runs
 those same checks locally before work is shown or handed over, and reviewers read the pipeline as part of
-review. Read by `/wf-build`, `/wf-pr`, `slice-reviewer` and `lens-reviewer`.
+review. Read by `/wf-start`, `/wf-pr` and the `verifier`.
 
 ## 1. Find the checks (once per repository, refreshed when CI changes)
 
@@ -44,25 +44,25 @@ and buys nothing the tests and static analysis do not already show.
 
 | Stage | Run |
 |---|---|
-| `/wf-build`, every builder stop and every check (stop hook, orchestrator, verifier, merges) | `BUILD_CMD` (if any), `TEST_CMD` and `LINT_CMD`, in the existing environment. Reuse a green run of the same tree (`REUSE_GREEN_RUNS`). Never `CI_CMD`. |
-| `/wf-pr`, before the branch review ("Final CI") | `FINAL_CI=local`: `CI_CMD` if set, otherwise every check marked "runs locally", on the whole branch, once. `FINAL_CI=remote`: skip the slow local checks; with `PUSH_FOR_CI=true` push the development branch so the remote pipeline runs (never force, never the base branch); otherwise tell the user it runs when they push. Either way the code read lists the remote result as still to prove. |
+| `/wf-build`, every gate (`wf.sh gate`, run by you and by the stop hook) | `BUILD_CMD` (if any), `TEST_CMD` and `LINT_CMD`, in the existing environment. Reuse a green run of the same tree (`REUSE_GREEN_RUNS`). Never `CI_CMD`. |
+| `/wf-pr` ("Final CI") | `FINAL_CI=local`: `CI_CMD` if set, otherwise every check marked "runs locally", on the whole branch, once. `FINAL_CI=remote`: skip the slow local checks; with `PUSH_FOR_CI=true` push the work item branch so the remote pipeline runs (never force, never the base branch); otherwise tell the user it runs when they push. Either way the code read lists the remote result as still to prove. |
 
 **`LINT_CMD`** is the static-analysis part of the fast loop: formatters in check mode, linters and type
 checkers that finish in seconds (Python: `ruff check .`, `ruff format --check .`, `pyrefly check`). When
 setting up a repo, take them from `ci-checks.md`: every check marked "runs locally" that takes under about
-30 seconds belongs in `LINT_CMD`; the slow ones stay for the final CI. Reviewers do not report what
+30 seconds belongs in `LINT_CMD`; the slow ones stay for the final CI. The verifier does not report what
 `TEST_CMD` and `LINT_CMD` already check (formatting, lint rules, types): those are green by construction.
 
 **Environments.** Set up the virtual environment (or build folder) once and point the commands at it by
-absolute path, so a slice worktree reuses it rather than reinstalling. Never create a fresh environment
+absolute path, so nothing is reinstalled. Never create a fresh environment
 inside the build loop; that belongs to the CI.
 
 ## 3. What to report
 
-Show the checks run, their results and the time taken in the slice report and in the PR description's "Test
+Show the checks run, their results and the time taken in the PR description's "Test
 evidence". List the CI-only checks there too, so the user knows what the real pipeline still has to prove.
 
-## 4. What reviewers look for in the pipeline
+## 4. What the verifier looks for in the pipeline
 
 - Would the change fail a CI check the local run could not cover (a stricter compiler flag, another
   platform or toolchain in the matrix, a coverage threshold, a CI-only job)?

@@ -28,6 +28,14 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash plugin/hooks/test-diff-guard.sh
 
+      - name: wf.sh self-test (lock, gate, verdict, commit, brief, pr)
+        if: ${{ !cancelled() }}
+        run: bash plugin/skills/wf-build/scripts/test-wf.sh
+
+      - name: Kit scripts parse with bash -n
+        if: ${{ !cancelled() }}
+        run: for f in plugin/hooks/*.sh plugin/skills/*/scripts/*.sh tools/*.sh; do bash -n "$f" || exit 1; done
+
       - name: Capture session-start output
         if: ${{ !cancelled() }}
         run: echo '{}' | CLAUDE_PROJECT_DIR="$RUNNER_TEMP" bash plugin/hooks/session-start.sh > "$RUNNER_TEMP/session-start.txt"
@@ -51,9 +59,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: grep -qF '/rename <title>' "$RUNNER_TEMP/session-start.txt"
 
-      - name: session-start tells Claude Code to build inline
+      - name: session-start names the v3 subagents
         if: ${{ !cancelled() }}
-        run: grep -qF 'BUILD_MODE=nested is not available' "$RUNNER_TEMP/session-start.txt"
+        run: grep -qF '/verifier' "$RUNNER_TEMP/session-start.txt"
 
       - name: Every skill names its chat
         if: ${{ !cancelled() }}
@@ -72,56 +80,63 @@ jobs:
         if: ${{ !cancelled() }}
         run: grep -q '^- \*\*Chat titles\.\*\*' plugin/rules/agentic-workflow.mdc
 
-      - name: Build agents exist with matching names
-        if: ${{ !cancelled() }}
-        run: |
-          for a in slice-orchestrator pr-orchestrator slice-builder acceptance-verifier escalation-triage; do
-            grep -q "^name: $a\$" "plugin/agents/$a.md" || { echo "::error::agent $a missing or misnamed"; exit 1; }
-          done
-
-      - name: Cursor hooks register stop-gate for subagentStop
-        if: ${{ !cancelled() }}
-        run: |
-          python3 -c 'import json; h=json.load(open("plugin/hooks/cursor-hooks.json"))["hooks"]; assert "stop-gate.sh" in h["subagentStop"][0]["command"]'
-
-      - name: Kit config, templates and wf-build references are present
+      - name: v3 agents exist with matching names, retired ones are gone
         if: ${{ !cancelled() }}
         run: |
           rc=0
-          for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN PARALLEL_SLICES MAX_PARALLEL_SLICES MAX_CONCURRENT_AGENTS PARALLEL_SHARED_FILES WORKTREE_DIR WORKTREE_SETUP_CMD AUTO_TRIAGE MAX_TRIAGE_ROUNDS MAX_SAME_FAILURE \
-                   LINT_CMD FINAL_CI PUSH_FOR_CI REUSE_GREEN_RUNS QUICK_LANE NIT_POLICY \
-                   DIFF_GUARD DIFF_GUARD_EXCLUDE DIFF_GUARD_EXTRA RULE_THRESHOLD; do
-            grep -q "^$k=" plugin/skills/wf-start/kit/config.env || { echo "::error::kit config.env has no $k"; rc=1; }
+          for a in verifier slice-builder researcher; do
+            grep -q "^name: $a\$" "plugin/agents/$a.md" || { echo "::error::agent $a missing or misnamed"; rc=1; }
           done
-          for t in slice-report build-report findings-ledger; do
-            [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || { echo "::error::kit template $t.md missing"; rc=1; }
+          for a in slice-orchestrator pr-orchestrator slice-reviewer acceptance-verifier lens-reviewer finding-verifier escalation-triage; do
+            [ ! -e "plugin/agents/$a.md" ] || { echo "::error::retired agent $a is back"; rc=1; }
           done
-          for r in build-slice slice-loop scheduler pr-stage triage quick-lane resume; do
-            [ -f "plugin/skills/wf-build/references/$r.md" ] || { echo "::error::wf-build reference $r.md missing"; rc=1; }
-          done
-          [ -f plugin/skills/wf-build/scripts/green-run.sh ] || { echo "::error::wf-build scripts/green-run.sh missing"; rc=1; }
+          grep -q '^readonly: true' plugin/agents/verifier.md || { echo "::error::verifier is not read-only"; rc=1; }
           exit $rc
 
-      - name: slice-reviewer has the quick mode the quick lane uses
+      - name: Cursor hooks register stop-gate for stop and subagentStop
         if: ${{ !cancelled() }}
-        run: grep -q 'MODE=quick' plugin/agents/slice-reviewer.md && grep -q 'MODE=quick' plugin/skills/wf-build/references/quick-lane.md
+        run: |
+          python3 -c 'import json; h=json.load(open("plugin/hooks/cursor-hooks.json"))["hooks"]; assert "stop-gate.sh" in h["subagentStop"][0]["command"] and "stop-gate.sh" in h["stop"][0]["command"]'
 
-      - name: Reviewers tag checkable findings and /wf-pr counts them
+      - name: Kit config and templates are present, retired settings are gone
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0; C=plugin/skills/wf-start/kit/config.env
+          for k in BUILD_CMD TEST_CMD LINT_CMD CI_CMD FINAL_CI PUSH_FOR_CI REUSE_GREEN_RUNS BUILD_MODE BASE_BRANCH \
+                   MAX_STOP_RUNS MAX_SAME_FAILURE MAX_VERIFY_ROUNDS DIFF_GUARD DIFF_GUARD_EXCLUDE DIFF_GUARD_EXTRA RULE_THRESHOLD; do
+            grep -q "^$k=" $C || { echo "::error::kit config.env has no $k"; rc=1; }
+          done
+          for k in AUTO_APPROVE AUTO_TRIAGE QUICK_LANE NIT_POLICY PARALLEL_SLICES WORKTREE_DIR LOCK_OVERRIDES MAX_REVIEW_ROUNDS MAX_PR_FIX_ROUNDS MAX_TRIAGE_ROUNDS; do
+            ! grep -q "^$k=" $C || { echo "::error::retired setting $k is back in config.env"; rc=1; }
+          done
+          for t in outline pr-description decisions findings-ledger; do
+            [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || { echo "::error::kit template $t.md missing"; rc=1; }
+          done
+          exit $rc
+
+      - name: No skill, agent or rule names a retired agent, script or setting
+        if: ${{ !cancelled() }}
+        run: |
+          hits="$(grep -rnE 'slice-orchestrator|pr-orchestrator|slice-reviewer|acceptance-verifier|lens-reviewer|finding-verifier|escalation-triage|green-run\.sh|AUTO_TRIAGE|QUICK_LANE|NIT_POLICY|LOCK_OVERRIDES|MAX_REVIEW_ROUNDS|MAX_PR_FIX_ROUNDS|BUILD_MODE=nested' \
+                  plugin/skills plugin/agents plugin/rules plugin/hooks --include='*.md' --include='*.mdc' --include='*.sh' --include='*.env' \
+                  | grep -v 'install-into-repo' | grep -v 'retired' || true)"
+          [ -z "$hits" ] || { echo "::error::stale references"; echo "$hits"; exit 1; }
+
+      - name: The verifier tags checkable findings and /wf-pr counts them
         if: ${{ !cancelled() }}
         run: |
           rc=0
-          grep -q '\[checkable: ' plugin/agents/slice-reviewer.md || { echo "::error::slice-reviewer lost the checkable tag"; rc=1; }
-          grep -q 'Checkable: ' plugin/agents/lens-reviewer.md || { echo "::error::lens-reviewer lost the Checkable field"; rc=1; }
+          grep -q '\[checkable: ' plugin/agents/verifier.md || { echo "::error::verifier lost the checkable tag"; rc=1; }
           grep -q 'findings-ledger.md' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer writes the findings ledger"; rc=1; }
-          grep -q 'diff-guard.sh' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer runs the diff guard"; rc=1; }
           grep -q '^name: wf-rule$' plugin/skills/wf-rule/SKILL.md || { echo "::error::wf-rule skill missing or misnamed"; rc=1; }
           exit $rc
 
       - name: The build loop never runs the full CI
         if: ${{ !cancelled() }}
         run: |
-          grep -q 'Never run `CI_CMD` in the build loop' plugin/skills/wf-build/references/slice-loop.md \
-            || { echo "::error::slice-loop.md no longer keeps CI_CMD out of the build loop"; exit 1; }
+          if grep -n 'CI_CMD' plugin/skills/wf-build/scripts/wf.sh plugin/hooks/stop-gate.sh; then
+            echo "::error::the gate must not run CI_CMD (full CI runs once in /wf-pr)"; exit 1
+          fi
 
   installer:
     name: Copy installer
@@ -138,6 +153,7 @@ jobs:
         run: |
           R="$RUNNER_TEMP/fresh repo"; rc=0
           for f in .cursor/hooks.json .cursor/hooks/stop-gate.sh .cursor/hooks/diff-guard.sh .cursor/rules/agentic-workflow.mdc .cursor/agents/researcher.md \
+                   .cursor/agents/verifier.md .cursor/skills/wf-build/scripts/wf.sh \
                    .cursor/skills/wf-start/SKILL.md .cursor/skills/wf-start/kit/VERSION .workflow/config.env \
                    .workflow/kit/VERSION .workflow/kit/scaling.md .workflow/kit/ci-procedure.md .workflow/kit/templates/spec.md; do
             [ -e "$R/$f" ] || { echo "::error::installer did not create $f"; rc=1; }
@@ -147,6 +163,18 @@ jobs:
       - name: Installer hooks.json is valid and registers stop and subagentStop
         run: |
           python3 -c 'import json,sys; h=json.load(open(sys.argv[1]))["hooks"]; assert h["subagentStop"] and h["stop"]' "$RUNNER_TEMP/fresh repo/.cursor/hooks.json"
+
+      - name: Installer removes retired subagents
+        run: |
+          R="$RUNNER_TEMP/fresh repo"; echo 'name: lens-reviewer' > "$R/.cursor/agents/lens-reviewer.md"
+          bash tools/install-into-repo.sh "$R" > /dev/null
+          [ ! -e "$R/.cursor/agents/lens-reviewer.md" ]
+
+      - name: wf.sh and the diff guard find each other in a copy install
+        run: |
+          R="$RUNNER_TEMP/fresh repo"
+          [ -f "$R/.cursor/skills/wf-build/scripts/../../../hooks/diff-guard.sh" ]
+          [ -f "$R/.cursor/hooks/../skills/wf-build/scripts/wf.sh" ]
 
       - name: Re-running keeps .workflow/config.env
         run: |
@@ -164,7 +192,7 @@ jobs:
           rc=0
           grep -q '^TEST_CMD="make test"' "$U/.workflow/config.env" && grep -q '^MAX_STOP_RUNS=3' "$U/.workflow/config.env" \
             || { echo "::error::upgrade lost settings from .cursor/workflow.env"; rc=1; }
-          grep -q '^MAX_REVIEW_ROUNDS=' "$U/.workflow/config.env" || { echo "::error::upgrade did not add missing settings"; rc=1; }
+          grep -q '^MAX_VERIFY_ROUNDS=' "$U/.workflow/config.env" || { echo "::error::upgrade did not add missing settings"; rc=1; }
           case "$out" in *".cursor/workflow.env"*".workflow/templates"*) ;; *) echo "::error::upgrade did not list old files to delete"; rc=1 ;; esac
           [ $rc -eq 0 ] || echo "$out"
           exit $rc

@@ -25,6 +25,10 @@ for d in "$SRC"/skills/*/; do
   cp -R "$d" "$DEST/.cursor/skills/$name"
 done
 cp "$SRC"/agents/*.md "$DEST/.cursor/agents/"
+# Subagents retired in v3 (replaced by verifier + wf.sh): remove the old copies so they are not offered.
+for a in slice-orchestrator pr-orchestrator build-orchestrator slice-reviewer acceptance-verifier lens-reviewer finding-verifier escalation-triage; do
+  rm -f "$DEST/.cursor/agents/$a.md"
+done
 cp "$SRC"/rules/*.mdc "$DEST/.cursor/rules/"
 cp "$SRC/hooks/stop-gate.sh" "$SRC/hooks/test-stop-gate.sh" "$SRC/hooks/diff-guard.sh" "$SRC/hooks/test-diff-guard.sh" "$DEST/.cursor/hooks/"
 chmod +x "$DEST/.cursor/hooks/"*.sh
@@ -32,7 +36,7 @@ chmod +x "$DEST/.cursor/hooks/"*.sh
 # Hook registration: project hooks run from the repo root.
 if [ -f "$DEST/.cursor/hooks.json" ]; then
   echo "note: $DEST/.cursor/hooks.json exists; not changed. Make sure it has this hook under both"
-  echo "      \"stop\" and \"subagentStop\" (subagentStop is new in v1.5, for BUILD_MODE=nested):"
+  echo "      \"stop\" (BUILD_MODE=chat) and \"subagentStop\" (BUILD_MODE=subagent):"
   echo '  {"command": "bash .cursor/hooks/stop-gate.sh", "loop_limit": 20, "timeout": 600}'
 else
   cat > "$DEST/.cursor/hooks.json" <<'JSON'
@@ -79,6 +83,7 @@ fi
 echo "Installed into $DEST:"
 echo "  .cursor/skills ($(ls -d "$SRC"/skills/*/ | wc -l | tr -d ' ')), .cursor/agents ($(ls "$SRC"/agents/*.md | wc -l | tr -d ' ')), .cursor/rules, .cursor/hooks(.json)"
 echo "  .workflow/config.env and .workflow/kit/"
-echo "Add to .gitignore: .workflow/active.env, .workflow/*/last-run.log, .workflow/*/acceptance-run.log, .workflow/*/.stop-runs*, .workflow/*/.builder-escalated"
+echo "Add to .gitignore: .workflow/active.env, .workflow/*/slices/, .workflow/*/runs/, .workflow/*/build-log.tsv"
 echo "Next: set BUILD_CMD, TEST_CMD (and CI_CMD if you have one) in .workflow/config.env,"
-echo "run 'bash .cursor/hooks/test-stop-gate.sh', reload Cursor and type /wf-start."
+echo "run 'bash .cursor/hooks/test-stop-gate.sh' and 'bash .cursor/skills/wf-build/scripts/test-wf.sh',"
+echo "reload Cursor and type /wf-start."
