@@ -125,6 +125,7 @@ echo fail > src/state
 
 # ---- Claude Code ----------------------------------------------------------------------------------------
 claude_msg "Claude Code: red blocks the stop (decision block), project found from a subfolder" "$(claude_stop false)" reason "The gate is red for S1"
+silent "Claude Code: a SubagentStop (the verifier) is never gated" "$(printf '{"hook_event_name":"SubagentStop","stop_hook_active":false,"agent_type":"verifier","cwd":"%s"}' "$R" | bash "$HOOK")"
 
 reds() { sed -i.bak "s/^RED_RUNS=.*/RED_RUNS=$1/" $D/slices/S1.env && rm -f $D/slices/S1.env.bak; }
 

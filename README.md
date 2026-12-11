@@ -172,6 +172,18 @@ only once per tool: in Cursor, the plugin or a copy install, not both (two copie
 The guardrails are added to every Claude Code session, including repos that do not use the workflow
 (about 1,300 tokens).
 
+### E. Grok Build CLI / TUI (untested)
+The Grok Build engine reads Claude Code marketplaces and plugins, so the same files should load there:
+```
+grok plugin marketplace add robbietuk/gated-agent-workflow
+grok plugin install gated-agent-workflow --trust
+```
+Its hooks need the plugin to be trusted. Run `grok inspect` to see the skills, agents and hooks it loaded.
+The stop hook recognises the engine's JSON (`hookEventName`) and answers in the form it honours. Two
+differences matter for the kit: subagents start in the background unless told otherwise (`/wf-build`
+asks for the verifier in the foreground), and a fix round resumes the verifier with `resume_from`.
+Not yet run end to end: report what you find on issue #1.
+
 ### Upgrading from the older `.cursor/` copy-in layout
 Before installing the plugin, remove the old copy so its skills and stop hook do not run alongside it:
 `.cursor/skills/wf-*`, this kit's `.cursor/agents/*.md`, `.cursor/rules/agentic-workflow.mdc`,
@@ -288,7 +300,9 @@ no merges. With two or more slices, `wf.sh pr` writes the traceability matrix an
 5x for 5 subagents; Anthropic measured about 15x for multi-agent runs), coding tasks parallelise poorly,
 and parallel writers make conflicting choices. For parallel work, run **different work items** at once
 with Grok Build's own worktree agents (one chat per work item, each on its own branch); inside one work
-item, keep one writer. `BUILD_MODE=subagent` moves the writing into one `slice-builder` subagent (gated
+item, keep one writer. This shape also fits every host's nesting limit: the Grok Build engine allows
+subagents only one level deep (a subagent cannot spawn another), and the kit never needs more.
+`BUILD_MODE=subagent` moves the writing into one `slice-builder` subagent (gated
 by `subagentStop`) if your chat gets too long.
 
 ### Moving between stages

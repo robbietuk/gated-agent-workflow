@@ -34,17 +34,23 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
    prompt, the `slice-start` output and the path of `wf.sh`; keep its agent ID and resume it for fixes.
 4. `<WF> evidence <S>` and launch one **`verifier`** subagent with that packet verbatim and `SCOPE=slice`.
-   Keep its agent ID.
+   Run it in the foreground and wait for its verdict (Grok Build launches subagents in the background
+   unless told not to: `run_in_background: false`). Keep its agent ID.
 5. Record its verdict with `<WF> verdict <S> PASS|FIX|STOP`, then:
    - **MINOR** findings: `<WF> note <S> "<finding>"` each. They never start a fix round.
    - Any finding tagged `[checkable: ...]`, fixed or not: `<WF> note <S> "checkable: <tool - rule>: <finding>"`
      (`/wf-pr` adds these to the findings ledger).
    - **FIX**: fix the IMPORTANT findings yourself (you still have the context), `<WF> gate <S>` to GREEN,
-     then **resume the same verifier** with only those findings and the fix diff. `CAP` means brief.
+     then **resume the same verifier** with only those findings and the fix diff (Cursor: resume it by
+     agent ID; Grok Build: spawn with `resume_from: <its ID>`; Claude Code: send it a message). It keeps
+     what it already read, so the re-check is cheap. `CAP` means brief.
+   - **A finding you think is wrong**: never drop it silently. Resume the verifier once with your
+     counter-evidence (a run, a `file:line`); it decides. If it stands, fix it or brief.
    - **STOP**, or a plan problem you find yourself: **Stop and brief**.
 6. **PASS**: `<WF> commit <S> "<what the slice now does, one line>"`. It refuses unless the gate is green
    on this exact tree and the PASS came after the last change. Then tell the user in two lines what the
-   slice does and how many fix rounds it took.
+   slice does and how many fix rounds it took. Label each claim: **measured** (a run in this chat shows
+   it), **inferred** (read from the code) or **guess**.
 7. Next slice. After 3 slices in this chat, recommend a new chat named `<topic> · /wf-build` and ask
    whether to continue here; `<WF> state` picks up where you left off.
 

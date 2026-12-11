@@ -8,7 +8,7 @@ cat >/dev/null 2>&1 || true   # discard the JSON input
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RULE="${HERE}/../rules/agentic-workflow.mdc"
 
-echo "The gated-agent-workflow plugin is installed. In Claude Code its names map as follows:"
+echo "The gated-agent-workflow plugin is installed. In Claude Code (and other hosts that load it as a Claude Code plugin, such as the Grok Build CLI) its names map as follows:"
 echo "- A skill written as /wf-<name> (for example /wf-start, /wf-escalate) is the /gated-agent-workflow:wf-<name> skill."
 echo "- A subagent written as /verifier, /researcher or /slice-builder is the gated-agent-workflow:<name> subagent, started with the Agent tool."
 echo "- 'Start a new chat' means /clear or a new session; all workflow state is on disk in .workflow/."

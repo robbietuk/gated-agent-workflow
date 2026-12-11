@@ -53,7 +53,8 @@ run `/wf-rule`".
 
 ## 6. The user's code read
 Hand over: the PR description path, `git log --oneline MERGE_BASE..HEAD`, `git diff --stat MERGE_BASE`, the
-fresh evidence, the manual checks, and where to start reading.
+fresh evidence, the manual checks, and where to start reading. Label each claim **measured** (a run in
+this turn), **inferred** (read from the code) or **guess**; anything not measured is listed as such.
 **Agent decisions to sign off:** list, as a checklist, every plan change an agent made without the user
 (dated `decisions.md` entries since the outline was approved, including `/wf-escalate` replans). An
 approval covers only the items ticked. None? Say "No agent plan changes to sign off." Then **stop and wait**:

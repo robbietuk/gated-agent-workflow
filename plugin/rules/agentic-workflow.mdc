@@ -27,6 +27,7 @@ slice is done.
 - **Fast loop while building, full CI once at the end.** The gate runs only `BUILD_CMD`, `TEST_CMD` and
   `LINT_CMD`; the repo's full CI runs once in `/wf-pr` (`FINAL_CI`). Never silence or weaken a check.
 - **Evidence before claims.** Never say tests pass or a slice is done without fresh output from this turn.
+  When you report, mark what is measured (a run shows it), inferred (read from code) or a guess.
 - **Stay inside the current slice.** Touch only what its acceptance criteria need; no drive-by refactors.
 - **Traceability.** Keep requirement / hazard IDs on slices, tests, commits and the PR description.
 - **Never** merge, push, force-push, `reset --hard`, `clean`, or delete branches unless the user asked for

@@ -48,6 +48,14 @@ the gates and cuts the agents: one writer, one checker, one script.
   cap it sends the agent to write the brief instead of stopping it.
 - `/wf-start` and `/wf-debug` restate the request in the agent's own words
   before asking questions or investigating.
+- Grok Build engine support (untested live): `hooks.json` also registers
+  `SubagentStop` (Claude Code still gates only its main `Stop`); `/wf-build`
+  asks for the verifier in the foreground and resumes it with `resume_from`;
+  README section "Grok Build CLI / TUI". The engine allows subagents one level
+  deep, which v3 never exceeds.
+- Reports label each claim measured, inferred or guess; a verifier finding the
+  chat disagrees with goes back to the verifier with counter-evidence instead
+  of being dropped (from Lauren Tan's pstack).
 - `/wf-pr`: gate on the final tree, final CI once, PR description from
   `traceability.md`; no lens reviewers.
 - `/wf-escalate` carries out your answer to a brief (resume, replan, rethink).

@@ -38,7 +38,7 @@ STATUS="$(printf '%s' "$FLAT" | sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\(
 HOST=cursor
 case "$FLAT" in
   *'"hookEventName"'*) HOST=grok ;;      # Grok Build engine (CLI/TUI): camelCase common fields
-  *'"stop_hook_active"'*|*'"hook_event_name"'*:*'"Stop"'*) HOST=claude ;;
+  *'"stop_hook_active"'*|*'"hook_event_name"'*:*'"Stop"'*|*'"hook_event_name"'*:*'"SubagentStop"'*) HOST=claude ;;
 esac
 EVENT=stop
 SUBAGENT_TYPE=""
@@ -55,7 +55,11 @@ elif [ "$HOST" = cursor ]; then
     EVENT=subagentStop
   fi
 fi
-[ "$HOST" = claude ] && STATUS=completed
+if [ "$HOST" = claude ]; then
+  # Claude Code gates only its main Stop: its subagents (the verifier, researchers) never write a slice.
+  printf '%s' "$FLAT" | grep -q '"hook_event_name"[[:space:]]*:[[:space:]]*"SubagentStop"' && exit 0
+  STATUS=completed
+fi
 
 # Find the project: the first candidate folder (or one of its parents) that has .workflow/active.env.
 # Candidates: Claude Code's CLAUDE_PROJECT_DIR, then every workspace root Cursor passes in, then the
