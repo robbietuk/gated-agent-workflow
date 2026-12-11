@@ -31,28 +31,24 @@ slice is done.
   improvise a new plan inside a build or PR loop: escalate. In `/wf-build` only the `escalation-triage`
   subagent may amend the plan, and only in minor ways that keep every goal, req ID and hazard mitigation
   (logged in `decisions.md`); anything bigger stops for the user.
-- **The repo's CI defines passing.** Before a slice is approved and before the PR, run the repo's own CI checks locally
-  (`CI_CMD`, e.g. `make ci`, or the checks found in the Makefile / `.github/workflows/`, cached in
-  `.workflow/ci-checks.md`; see `.workflow/kit/ci-procedure.md`). Never silence or weaken a check to get green.
+- **Fast loop while building, full CI once at the end.** During `/wf-build` run only `BUILD_CMD`,
+  `TEST_CMD` and `LINT_CMD` (tests plus fast static analysis such as ruff and pyrefly) in the existing
+  environment, and reuse a green run of the same files (`REUSE_GREEN_RUNS`). The repo's full CI (`CI_CMD`
+  or the checks in `.workflow/ci-checks.md`) runs once at the PR stage, locally or on the remote
+  (`FINAL_CI`; `.workflow/kit/ci-procedure.md`). Never silence or weaken a check to get green.
 - **Evidence before claims.** Never say tests pass, a bug is fixed or a slice is done without fresh command
   output from this turn.
-- **Three tiers in `/wf-build`, slices in waves.** With `BUILD_MODE=nested` the user's chat (tier 0)
-  schedules waves of slices that do not depend on each other and share no files, gives each slice its own
-  branch `wf/<work-item>/<SLICE>` and git worktree, and launches one `slice-orchestrator` per slice (tier 1,
-  in parallel), which launches a `slice-builder`, `slice-reviewer`(s) and an `acceptance-verifier` (tier 2)
-  in that worktree. The chat merges approved slice branches into the development branch in outline order
-  (`--no-ff`, merged tests green first), then launches a `pr-orchestrator` for the branch review, and shows
-  `build-report.md`. The chat does no building itself. With `BUILD_MODE=inline` the chat runs one slice at
-  a time, each on its own branch, and launches the same workers. Slice agents work only in their worktree.
-- **Slices are approved by evidence, not by a typed "approve".** With `AUTO_APPROVE=true` a slice is
-  committed only on the acceptance verifier's APPROVE; FIX is another fix round; ESCALATE goes to an
-  `escalation-triage` subagent (`AUTO_TRIAGE`), which resumes the slice with a targeted fix on its branch,
-  replans it in a minor way (restarting it only if the implementation was poorly designed), or stops. The user is asked only when triage stops (one escalation brief: what stopped, why, numbered
-  options; they reply with a number, then `/wf-escalate`) and at the final code read.
+- **How `/wf-build` runs** is in its skill: a small one-slice change takes the quick lane (one builder,
+  one reviewer); larger work runs slices in waves, each on its own branch `wf/<work-item>/<SLICE>`, built
+  by a `slice-builder` and checked by reviewers and an `acceptance-verifier`. Slices are approved by
+  evidence, not a typed "approve"; an escalation goes to an `escalation-triage` subagent first, and the
+  user is asked only when it stops and at the final code read. Slice agents work only in their worktree.
 - **Stay inside the current slice.** Touch only what its acceptance criteria need; no drive-by refactors.
 - **Traceability.** Keep requirement / hazard IDs on slices, tests, commits and the PR description.
 - **Never** merge, push, force-push, `reset --hard`, `clean`, or delete branches without the user asking
-  for that exact action in this conversation. One standing exception: in `/wf-build` the user's chat may
+  for that exact action in this conversation. Standing exceptions: with `PUSH_FOR_CI=true` in
+  `.workflow/config.env` the PR stage may push the development branch (plain push) so the remote CI runs;
+  and in `/wf-build` the user's chat may
   merge its own approved `wf/*` slice branches into the development branch locally (`--no-ff`, after the
   merged tests pass), and add or remove the git worktrees it created for them. Slice agents never merge.
 - **Repo setup comes first.** The per-repo files live in `.workflow/config.env` and `.workflow/kit/`

@@ -45,6 +45,13 @@
 - **PR description:** <WORK_DIR>/pr-description.md
 - **Next:** your code read (`/wf-pr` step c)
 
+## Cost
+<!-- Where the agents and test runs went, so a small change that cost a lot is easy to spot. -->
+| Slice / stage | Lane | Subagents (new / resumed) | Test runs (run / reused) | Fix rounds (cause) |
+|---|---|---|---|---|
+| S1 | quick | 2 / 1 | 2 / 2 | 1 (IMPORTANT: missing error path) |
+| PR stage | - | 0 | final CI: local, 1 | 0 (NITs parked: 2) |
+
 ## Subagents used
 <!-- Evidence that the work was delegated: one line per slice with the subagents launched. -->
 - S1: slice-orchestrator -> slice-builder, slice-reviewer x1, acceptance-verifier

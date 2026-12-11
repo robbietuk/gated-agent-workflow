@@ -85,7 +85,7 @@ traceability matters.
                           edit, goals kept) -> build carries on, or STOP -> one escalation brief to you
                          |
              then a pr-orchestrator: pr-description.md -> lens-reviewers (1 to 12) -> finding-verifier
-                         -> fix NIT/IMPORTANT (max 2 rounds) -> build-report.md
+                         -> fix IMPORTANT (max 2 rounds; NITs parked for you) -> build-report.md
                          |
   /wf-pr            your code read  <-----------------------------------------------> [you approve]
                          |
@@ -182,8 +182,9 @@ move for copy installs.) Afterwards `.cursor/workflow.env`, `.cursor/workflow-sc
 
 ### Then, in each repo
 1. Type `/wf-start` (Claude Code: `/gated-agent-workflow:wf-start`). On first use it sets the repo up: it creates `.workflow/config.env` and `.workflow/kit/`
-   and asks for your commands: `TEST_CMD` (required), `BUILD_CMD` (optional) and `CI_CMD` (for example
-   `make ci`, if you have one). Examples: `BUILD_CMD="cmake --build build -j"` /
+   and asks for your commands: `TEST_CMD` (required), `BUILD_CMD` (optional), `LINT_CMD` (fast static
+   analysis, for example `ruff check . && ruff format --check . && pyrefly check`) and `CI_CMD` (the slow
+   full CI, for example `make ci`, run once at the end). Examples: `BUILD_CMD="cmake --build build -j"` /
    `TEST_CMD="ctest --test-dir build --output-on-failure"`, or `TEST_CMD="dotnet test"`, or `TEST_CMD="pytest -q"`.
 2. Commit `.workflow/config.env`, `.workflow/kit/` and `.workflow/ci-checks.md` so the team shares them.
    Decide whether work folders are committed (a traceability record) or ignored; either way ignore the local
@@ -261,9 +262,15 @@ If the root cause is a design flaw, `/wf-debug` sends you to `/wf-brainstorm` in
 ```
 /wf-start        triage as small; short spec.md
 /wf-plan         one-slice outline -> approve
-/wf-build        lock tests, implement, review, acceptance check, commit
-/wf-pr
+/wf-build        quick lane: lock tests, implement (hook: tests + lint), ONE review that is also the
+                 acceptance check and branch review, commit, merge, final CI
+/wf-pr           your code read
 ```
+The quick lane (`QUICK_LANE=auto`) runs 2 subagents (a builder and one `slice-reviewer MODE=quick`)
+instead of the full lane's 6 or more, with no orchestrators and no worktree. It keeps the locked failing
+tests, the stop hook, one independent check and your code read. It applies to a small-track or one-slice
+work item with no hazard IDs and no high risk flag, and switches to the full lane if the diff is bigger
+than tier S.
 
 ### How `/wf-build` runs
 With `BUILD_MODE=nested` (the kit's default; Cursor IDE or CLI 2.5+) the build has three tiers, so your chat
@@ -272,9 +279,12 @@ stays clean and you only hear back when there is something to decide:
 | Tier | Who | Does |
 |---|---|---|
 | 0 | Your chat (the scheduler) | Picks waves of independent slices, makes a branch and worktree per slice, launches one orchestrator per slice, merges approved slices in outline order, sends escalations to triage, shows `build-report.md`, runs `/wf-escalate` with you when triage stops |
-| 1 | `slice-orchestrator` (one per slice, in parallel), then `pr-orchestrator` | One slice's loop in its worktree: launches workers, re-runs the tests, commits the approved slice on its branch. The PR orchestrator runs the branch review |
+| 1 | `slice-orchestrator` (one per slice of a wave of two or more, in parallel), then `pr-orchestrator` | One slice's loop in its worktree: launches workers, checks their evidence (reusing a green run of the same files), commits the approved slice on its branch. A wave of one is run by your chat directly. The PR orchestrator runs the branch review |
 | 1 | `escalation-triage` (only on an escalation, read-only) | Decides RESUME (targeted fix), REPLAN (minor plan edit) or STOP, and writes the escalation brief for you |
 | 2 | `slice-builder`, `slice-reviewer`, `acceptance-verifier`, `lens-reviewer`, `finding-verifier` | One job each, fresh context, cannot launch further subagents |
+
+Fix rounds **resume** the builder (and the reviewer that raised the findings) by its agent ID instead of
+starting a new one, so the fix does not re-read the slice from scratch.
 
 Cursor allows subagents two levels below the main agent in the IDE and CLI, which is exactly this; that is
 why the chat itself is the scheduler (a scheduler subagent above the slice orchestrators would need a
@@ -434,13 +444,30 @@ locked-test edits (committed or not) against `LOCK_SHA` and tells the agent to r
 - **Slow suites:** point `TEST_CMD` at a fast subset (e.g. the module's tests) and let `/wf-pr` run the full
   suite. The hook has 600 seconds for build plus tests; if it is killed, both tools treat that as a pass, so keep
   the commands well under that or raise `timeout` in the hooks config.
-- **Models:** subagents use `model: inherit`. Set a specific model in the agent frontmatter if you want
-  cheaper research or a stronger reviewer.
+- **Models (cost):** every agent ships with `model: inherit`, so it runs on your chat's model. The
+  cheapest change is to give the agents that only coordinate or check evidence a cheaper model in their
+  frontmatter, and keep the strong one for building and the branch review:
+  | Agent | Suggested |
+  |---|---|
+  | `slice-orchestrator`, `pr-orchestrator` (coordinate only) | a fast, cheap model |
+  | `acceptance-verifier`, `finding-verifier`, `researcher` | a mid-tier model |
+  | `slice-builder`, `slice-reviewer`, `lens-reviewer`, `escalation-triage` | your strong model (or `inherit`) |
+
+  Cursor takes `inherit` or a model ID your plan includes (for example `model: composer-2.5`); the kit
+  cannot pick one for you because the IDs depend on your plan and admin settings. Check that it took
+  effect: some Cursor versions ignored `model:` on plugin agents.
+- **Fast loop, full CI at the end:** during `/wf-build` only `BUILD_CMD`, `TEST_CMD` and `LINT_CMD` run,
+  in the environment you already have (Python: call the venv's tools by absolute path so worktrees reuse
+  it). A green run is reused while the files are unchanged (`REUSE_GREEN_RUNS`, `# tree` line in the logs).
+  The full CI runs once at the PR stage: locally (`FINAL_CI=local`) or on the remote (`FINAL_CI=remote`,
+  and `PUSH_FOR_CI=true` lets the PR stage push the development branch so it starts early).
 - **CI checks:** set `CI_CMD` in `.workflow/config.env` if the repo has one local entry point (for example
   `CI_CMD="make ci"`). Otherwise the skills read the `Makefile`, `.github/workflows/` and other CI config,
-  write what they find to `.workflow/ci-checks.md`, and run the checks that can run locally: the fast ones
-  before each slice is approved, all of them before the PR. Reviewers also read the pipeline: they flag changes that
+  write what they find to `.workflow/ci-checks.md`, and put the fast ones in `LINT_CMD` and the rest in
+  the final CI. Reviewers also read the pipeline: they flag changes that
   would fail a CI-only job, tests CI would not pick up, and weakened checks.
+- **NITs:** `NIT_POLICY=park` (default) lists branch-review NITs for your code read instead of spending a
+  builder and a re-review on each; `fix` restores the old behaviour.
 - **Review and research depth:** the number of subagents scales with the work. A diff is sized into tiers
   XS / S / M / L by changed lines and files (`TIER_XS_LINES`, `TIER_S_LINES`, `TIER_M_LINES` in
   `.workflow/config.env`), high risk moves it up a tier, and `.workflow/kit/scaling.md` maps each tier to

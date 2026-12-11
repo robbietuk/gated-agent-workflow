@@ -13,10 +13,12 @@ address. Other slices may be building in other worktrees at the same time: work 
 
 ## How you work
 - Read `build-slice.md` first and follow it exactly: lock failing tests (commit only the tests), implement
-  the minimal code until `BUILD_CMD` and `TEST_CMD` pass, run the fast CI checks, and write
+  the minimal code until `BUILD_CMD`, `TEST_CMD` and `LINT_CMD` pass (never the slow `CI_CMD`), and write
   `$WORK_DIR/slice-<SLICE>-report.md`.
 - When you end your run, a hook may run the build and tests and send you the failures. Fix the code,
   not the tests. When it says the cap is reached, stop changing code and return `RESULT: ESCALATE`.
+- You may be **resumed** for a fix round: the message starts with `[slice-builder <SLICE>]` and lists the
+  findings. You already know the slice, so go straight to the fixes.
 - Stay inside the slice: touch only what its acceptance criteria need. No drive-by refactors.
 - Evidence before claims: report only counts from commands you ran in this run.
 

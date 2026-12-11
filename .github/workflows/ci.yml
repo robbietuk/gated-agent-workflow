@@ -84,16 +84,28 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           rc=0
-          for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN PARALLEL_SLICES MAX_PARALLEL_SLICES MAX_CONCURRENT_AGENTS PARALLEL_SHARED_FILES WORKTREE_DIR WORKTREE_SETUP_CMD AUTO_TRIAGE MAX_TRIAGE_ROUNDS MAX_SAME_FAILURE; do
+          for k in BUILD_MODE AUTO_APPROVE MAX_SLICES_PER_RUN PARALLEL_SLICES MAX_PARALLEL_SLICES MAX_CONCURRENT_AGENTS PARALLEL_SHARED_FILES WORKTREE_DIR WORKTREE_SETUP_CMD AUTO_TRIAGE MAX_TRIAGE_ROUNDS MAX_SAME_FAILURE \
+                   LINT_CMD FINAL_CI PUSH_FOR_CI REUSE_GREEN_RUNS QUICK_LANE NIT_POLICY; do
             grep -q "^$k=" plugin/skills/wf-start/kit/config.env || { echo "::error::kit config.env has no $k"; rc=1; }
           done
           for t in slice-report build-report; do
             [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || { echo "::error::kit template $t.md missing"; rc=1; }
           done
-          for r in build-slice slice-loop scheduler pr-stage triage; do
+          for r in build-slice slice-loop scheduler pr-stage triage quick-lane resume; do
             [ -f "plugin/skills/wf-build/references/$r.md" ] || { echo "::error::wf-build reference $r.md missing"; rc=1; }
           done
+          [ -f plugin/skills/wf-build/scripts/green-run.sh ] || { echo "::error::wf-build scripts/green-run.sh missing"; rc=1; }
           exit $rc
+
+      - name: slice-reviewer has the quick mode the quick lane uses
+        if: ${{ !cancelled() }}
+        run: grep -q 'MODE=quick' plugin/agents/slice-reviewer.md && grep -q 'MODE=quick' plugin/skills/wf-build/references/quick-lane.md
+
+      - name: The build loop never runs the full CI
+        if: ${{ !cancelled() }}
+        run: |
+          grep -q 'Never run `CI_CMD` in the build loop' plugin/skills/wf-build/references/slice-loop.md \
+            || { echo "::error::slice-loop.md no longer keeps CI_CMD out of the build loop"; exit 1; }
 
   installer:
     name: Copy installer

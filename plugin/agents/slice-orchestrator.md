@@ -20,6 +20,9 @@ coordinate one slice; you do not build, review or merge.
   `REVIEW_BUDGET` at once) and `acceptance-verifier`. Never write production code or tests yourself, and
   never review your slice yourself. If you cannot launch subagents, stop at once and return
   `RESULT: ESCALATE` with reason "no subagents".
+- **Fix rounds resume the builder** by its agent ID (`review-loop.md` "Fix rounds"), and a re-review
+  resumes the reviewer that raised the findings: they already know the slice. A fresh agent only when
+  resuming is not possible.
 - One builder at a time for your slice. Reviewers of your slice may run in parallel, within the budget.
 - Every prompt you send is self-contained (slice block, constraints, SHAs, absolute paths incl. `WORKTREE`).
 - Ask workers for their short result block only; read details from the files they write.
@@ -28,8 +31,8 @@ coordinate one slice; you do not build, review or merge.
 
 ## What you do yourself
 Read the slice's files; write only `$WORK_DIR/slices/<SLICE>.env`, the slice report and logs named for
-the slice; run `TEST_CMD`, `BUILD_CMD`, the CI checks and `git diff` in `WORKTREE` to check what workers
-claim; and commit the approved slice on `BRANCH` with the message in `slice-loop.md`.
+the slice; check what workers claim with `green-run.sh` (reuse the hook's green run of the same tree)
+or by running `TEST_CMD`, `BUILD_CMD`, `LINT_CMD` and `git diff` in `WORKTREE` (never the slow `CI_CMD`); and commit the approved slice on `BRANCH` with the message in `slice-loop.md`.
 
 ## Never
 - Write `outline.md`, `.workflow/active.env`, `locked-tests.txt` or `decisions.md` (the scheduler syncs

@@ -31,10 +31,19 @@ through the lenses that matter for device software, before a human reads it.
   older kit uses `LOCK_SHA` in active.env). A path in `lock-overrides.txt` is checked against its latest
   `OVERRIDE_SHA` instead. Red? Stop: report it, and `/wf-escalate`
   if it is not a trivial fix.
-- **CI checks:** refresh `.workflow/ci-checks.md` if the CI files changed (see `.workflow/kit/ci-procedure.md`), then
-  run `CI_CMD` if set, otherwise every check marked "runs locally", on the whole branch. Failures become
-  findings for step b (fix within the PR fix rounds; plan-level ones escalate). Never silence a check.
-  Record checks run, results and CI-only checks in the PR description's test evidence.
+- **Fresh evidence, not repeated evidence:** if `REUSE_GREEN_RUNS` is not `false` and
+  `wf-build`'s `scripts/green-run.sh <repo> <WORK_DIR>/merge-<last slice>.log` says `REUSE`, the last
+  merge's green `BUILD_CMD` + `TEST_CMD` + `LINT_CMD` run is this exact tree: use it. Otherwise run them.
+- **Final CI** (once per branch, never in the build loop; `.workflow/kit/ci-procedure.md` section 2):
+  refresh `.workflow/ci-checks.md` if the CI files changed, then by `FINAL_CI`:
+  - `local` (default): run `CI_CMD` if set, otherwise every check marked "runs locally", on the whole
+    branch.
+  - `remote`: skip the slow local checks. With `PUSH_FOR_CI=true`, push the development branch now
+    (`git push -u origin <DEV_BRANCH>`; never force, never the base branch) so the remote pipeline runs
+    while the branch review does; otherwise say it runs when the user pushes. Record "Remote CI: pending
+    (<run link if known>)" in the PR description; the code read lists it as not yet proven.
+  Failures become findings for step b (fix within the PR fix rounds; plan-level ones escalate). Never
+  silence a check. Record checks run, results and CI-only checks in the PR description's test evidence.
 
 ## a. PR description
 Fill `$WORK_DIR/pr-description.md` from `.workflow/kit/templates/pr-description.md`: summary, req/hazard IDs
@@ -44,7 +53,10 @@ commit, why), known risks and follow-ups, reviewer guide. Facts only; every clai
 
 ## b. Branch code review
 Read `references/branch-review.md` for the dispatch prompts and ranking rules.
-0. **Size the review.** Measure the branch diff against `MERGE_BASE` and its risk, pick the tier and the
+0. **One-slice work item?** If the slice review already covered the branch lenses (`Lenses: all`, the
+   quick lane or `scaling.md` section 3), skip steps 0-2 (a `safety-hazard` reviewer still runs when
+   hazard IDs are in scope) and say so in the PR description.
+   **Size the review.** Measure the branch diff against `MERGE_BASE` and its risk, pick the tier and the
    review plan from `.workflow/kit/scaling.md` (sections 1, 2 and 4), and tell the user in one line
    before dispatching ("tier M: 5 lens reviewers + verifier"). Record it in the PR description.
 1. Invoke the planned **`lens-reviewer` subagents in parallel**: from one combined reviewer (`LENS=all`,
@@ -64,8 +76,9 @@ Read `references/branch-review.md` for the dispatch prompts and ranking rules.
 2. Invoke the **`finding-verifier`** subagent with all lens findings verbatim when the tier calls for it
    (S with more than 3 findings, M, L). Keep only its KEPT list. At tier XS, check each finding yourself.
 3. Act on the ranked findings:
-   - **NIT:** fix.
-   - **IMPORTANT:** fix. One fix round = fix all open IMPORTANT/NIT findings, re-run `BUILD_CMD` +
+   - **NIT:** `NIT_POLICY=park` (default): no fix round; list them in the PR description's "Known risks
+     and follow-ups" for the user's code read. `NIT_POLICY=fix`: fix them with the IMPORTANT ones.
+   - **IMPORTANT:** fix. One fix round = fix all open IMPORTANT findings (and NITs if `fix`), re-run `BUILD_CMD` +
      `TEST_CMD`, then re-run only the lenses that raised them, scoped to the fix diff. Count rounds in
      `pr-description.md` ("PR fix rounds: n/2"). Still open after `MAX_PR_FIX_ROUNDS` (2): `/wf-escalate`
      (reason "PR-fix cap").
@@ -96,7 +109,9 @@ Say where things stand (review status, rounds used, open findings) and the next 
 `/wf-pr` again after fixes, or `/wf-escalate`.
 
 ## Never
-- Merge, push, force-push, rebase or open a PR without the user asking for that action.
+- Merge, push, force-push, rebase or open a PR without the user asking for that action. (One standing
+  exception the user grants in config: `PUSH_FOR_CI=true` lets the Final CI step push the development
+  branch, plainly, so the remote CI runs.)
 - Claim "ready" without a fresh green run in this turn.
 - Downgrade a BLOCKER to keep the loop going, or drop a finding silently.
 

@@ -26,7 +26,10 @@ If something is missing, say so at the top and judge what you can; missing evide
 ## Checks
 1. **Fresh evidence.** Read the test log: its header (`# <date> HEAD=<sha> tree=... cmd=...`), the
    counts and the final `# exit <code>`. It must be green, `HEAD` must equal `git -C <WORKTREE> rev-parse HEAD`, and no
-   file in the slice's diff may be newer than the log (`git status` and file times). Where your tools
+   file in the slice's diff may be newer than the log (`git status` and file times). A log marked
+   `# reused <log>` is a green run of the same files: its `# tree <hash>` must equal the `TREE` that
+   `bash <green-run.sh path> <WORKTREE>` prints now (the parent gives you the path); a mismatch is
+   missing evidence. Where your tools
    allow, re-run one focused test for an acceptance criterion yourself. Read-only: never change files,
    the index, HEAD or branches.
 2. **Locked tests.** `git diff --name-only LOCK_SHA -- <locked files>` must be empty, apart from lock

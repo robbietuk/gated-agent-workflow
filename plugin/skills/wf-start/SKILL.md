@@ -22,8 +22,12 @@ The workflow keeps its per-repo files in `.workflow/`. This skill ships them in 
   to remove the old files first.
 - **No `.workflow/config.env`:** this repo has not used the workflow yet. Copy `kit/config.env` to
   `.workflow/config.env`, and `kit/scaling.md`, `kit/ci-procedure.md`, `kit/templates/` and `kit/VERSION` into
-  `.workflow/kit/`. Ask the user for `BUILD_CMD`, `TEST_CMD` and (if the repo has one) `CI_CMD` such as
-  `make ci`, and write them into `.workflow/config.env`. Suggest committing `.workflow/config.env` and
+  `.workflow/kit/`. Ask the user for `BUILD_CMD`, `TEST_CMD`, `LINT_CMD` (fast static analysis run on
+  every builder stop: propose one from the repo, e.g. `ruff check . && ruff format --check . && pyrefly
+  check` for Python, using the repo's virtual environment by absolute path) and, if the repo has one, the
+  slow full-CI entry point `CI_CMD` such as `make ci` (run once at the PR stage only). Ask whether the full
+  CI should run locally at the end or on the remote after a push (`FINAL_CI`, `PUSH_FOR_CI`). Write them
+  into `.workflow/config.env`. Suggest committing `.workflow/config.env` and
   `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/last-run*.log`, `.workflow/*/acceptance-run*.log`, `.workflow/*/merge-*.log`, `.workflow/*/.stop-runs*`, `.workflow/*/.builder-escalated*`, `.workflow/*/slices/` and `.wf-worktrees/` (slice worktrees; `WORKTREE_DIR`).
   Ask whether the repo's tests can run twice at the same time in two folders (no fixed port, shared
   database or temp path, attached hardware); write `PARALLEL_SLICES=auto` if yes, `off` if not or unsure.
