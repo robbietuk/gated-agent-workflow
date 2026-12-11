@@ -9,51 +9,32 @@ Principle: manual where the user thinks, agentic where it builds. The user owns 
 outline, final code read); you own the how (research, implement, test, self-review); tests decide when a
 slice is done.
 
-- **Artifacts live in `.workflow/`.** The active work item is in `.workflow/active.env`
-  (`WORK_DIR`, `TRACK` feature|bug|small, `PHASE` start|research|brainstorm|plan|build|pr|escalated,
-  `SLICE`, `LOCK_SHA`, `DEV_BRANCH`, `WAVE`). During `/wf-build` only the user's chat (the scheduler) writes
-  it, `outline.md` and `locked-tests.txt`; slice agents write `$WORK_DIR/slices/<SLICE>.env`. Read it before acting on any `/wf-*` command. Write it as plain `KEY=value` lines.
-- **Leave locked tests alone; override another slice's only on a hard conflict, with a note.** Fix the code,
-  not the tests. A slice's own locked tests never change: if one looks wrong, stop and run `/wf-escalate`.
-  A test locked by an **earlier** slice (in `$WORK_DIR/locked-tests.txt`) may be changed only when this
-  slice's acceptance criteria and that test cannot both hold, and `LOCK_OVERRIDES` is not `false`: make the
-  smallest change, never delete, skip or weaken it beyond the conflict, and record it as
-  `<path>|<owning slice>|<why>` in `$WORK_DIR/slices/<SLICE>.overrides` and in the slice report. The slice
-  review, the acceptance verifier and the final branch review each check every override.
-- **Respect the limits** in `.workflow/config.env`: stop-hook runs `MAX_STOP_RUNS` (5), slice review rounds
-  `MAX_REVIEW_ROUNDS` (3), PR fix rounds `MAX_PR_FIX_ROUNDS` (2), escalation triage `MAX_TRIAGE_ROUNDS` (2).
-  Also `MAX_SAME_FAILURE` (3): the same failure that many runs in a row escalates early.
-  On a limit: escalate (inside `/wf-build` a worker returns `RESULT: ESCALATE`; elsewhere run `/wf-escalate`).
-- **Never throw work away.** Before any restore, restart or undo, keep the current state on a branch
-  (`wf-backup/...`), a `wip(...)` commit or a stash.
-  Never "one more try".
-- **Plan issues escalate; code issues get fixed.** If the outline, design or a requirement is wrong, do not
-  improvise a new plan inside a build or PR loop: escalate. In `/wf-build` only the `escalation-triage`
-  subagent may amend the plan, and only in minor ways that keep every goal, req ID and hazard mitigation
-  (logged in `decisions.md`); anything bigger stops for the user.
-- **Fast loop while building, full CI once at the end.** During `/wf-build` run only `BUILD_CMD`,
-  `TEST_CMD` and `LINT_CMD` (tests plus fast static analysis such as ruff and pyrefly) in the existing
-  environment, and reuse a green run of the same files (`REUSE_GREEN_RUNS`). The repo's full CI (`CI_CMD`
-  or the checks in `.workflow/ci-checks.md`) runs once at the PR stage, locally or on the remote
-  (`FINAL_CI`; `.workflow/kit/ci-procedure.md`). Never silence or weaken a check to get green.
-- **Evidence before claims.** Never say tests pass, a bug is fixed or a slice is done without fresh command
-  output from this turn.
-- **How `/wf-build` runs** is in its skill: a small one-slice change takes the quick lane (one builder,
-  one reviewer); larger work runs slices in waves, each on its own branch `wf/<work-item>/<SLICE>`, built
-  by a `slice-builder` and checked by reviewers and an `acceptance-verifier`. Slices are approved by
-  evidence, not a typed "approve"; an escalation goes to an `escalation-triage` subagent first, and the
-  user is asked only when it stops and at the final code read. Slice agents work only in their worktree.
+- **Artifacts live in `.workflow/`.** The active work item is in `.workflow/active.env` (`WORK_DIR`,
+  `TRACK` feature|bug|small, `PHASE` start|research|brainstorm|plan|build|pr|escalated, `SLICE`,
+  `DEV_BRANCH`). Read it before acting on any `/wf-*` command; write plain `KEY=value` lines. Slice state
+  (`slices/<S>.env`, `locked-tests.txt`, `runs/`) belongs to `wf.sh` (in the `wf-build` skill's `scripts/`):
+  read it, never hand-edit it.
+- **The script decides what has a right answer.** Lock tests, gate, record verdicts, commit slices and
+  start briefs with `wf.sh`, not by hand. If it refuses, read why and fix that; never work around it.
+- **Leave locked tests alone.** Fix the code, not the tests. A locked test that looks wrong is a plan
+  problem: `wf.sh brief <S> "locked test wrong"`.
+- **Respect the caps** in `.workflow/config.env` (`MAX_STOP_RUNS`, `MAX_SAME_FAILURE`,
+  `MAX_VERIFY_ROUNDS`). On a cap, brief; never "one more try".
+- **Plan issues stop; code issues get fixed.** If the outline, design or a requirement is wrong, do not
+  improvise a new plan: brief, and let the user choose. When the user's intent is unclear, ask, do not guess.
+- **Never throw work away.** `wf.sh brief` keeps everything on a `wf-backup/...` branch; before any other
+  restore or undo, stash or branch first.
+- **Fast loop while building, full CI once at the end.** The gate runs only `BUILD_CMD`, `TEST_CMD` and
+  `LINT_CMD`; the repo's full CI runs once in `/wf-pr` (`FINAL_CI`). Never silence or weaken a check.
+- **Evidence before claims.** Never say tests pass or a slice is done without fresh output from this turn.
+  When you report, mark what is measured (a run shows it), inferred (read from code) or a guess.
 - **Stay inside the current slice.** Touch only what its acceptance criteria need; no drive-by refactors.
 - **Traceability.** Keep requirement / hazard IDs on slices, tests, commits and the PR description.
-- **Never** merge, push, force-push, `reset --hard`, `clean`, or delete branches without the user asking
-  for that exact action in this conversation. Standing exceptions: with `PUSH_FOR_CI=true` in
-  `.workflow/config.env` the PR stage may push the development branch (plain push) so the remote CI runs;
-  and in `/wf-build` the user's chat may
-  merge its own approved `wf/*` slice branches into the development branch locally (`--no-ff`, after the
-  merged tests pass), and add or remove the git worktrees it created for them. Slice agents never merge.
-- **Repo setup comes first.** The per-repo files live in `.workflow/config.env` and `.workflow/kit/`
-  (scaling, CI procedure, templates). If they are missing, run the setup step of `/wf-start` before any
-  other `/wf-*` skill.
+- **Never** merge, push, force-push, `reset --hard`, `clean`, or delete branches unless the user asked for
+  that exact action in this conversation. Standing exception: `PUSH_FOR_CI=true` lets `/wf-pr` push the work
+  item branch (plain push) so the remote CI runs.
+- **Repo setup comes first.** If `.workflow/config.env` or `.workflow/kit/` is missing, run the setup step
+  of `/wf-start` first.
 - **Chat titles.** Every chat is named `<topic> · /wf-<stage>` so open chats are easy to tell apart.
   `/wf-<stage>` is the `/wf-*` skill now running (e.g. `/wf-debug`, `/wf-escalate`), not the `PHASE` value.
   `<topic>` is the current git branch when it is a feature branch (not `main`, `master`, `develop` or a
@@ -65,19 +46,14 @@ slice is done.
     `/rename <title>`). Rename only when the stage changes; the next slice in `/wf-build` keeps its title.
   - A hand-off that recommends a new chat proposes that chat's title with its stage (see below).
 - **Hand-off: recommend, ask, then continue.** Every `/wf-*` skill ends by updating `PHASE`, saying where
-  to run the next step, and asking "Continue with `/wf-<next>` now?". On a yes, read
-  the `/wf-<next>` skill and follow it in this chat. On a no (or no answer), stop; the user can
-  run the command later. Never continue without a yes. Where to run the next step (every artifact is on
-  disk, so a new chat loses nothing but the conversation):
+  to run the next step, and asking "Continue with `/wf-<next>` now?". On a yes, read the `/wf-<next>` skill
+  and follow it in this chat; otherwise stop. Every artifact is on disk, so a new chat loses nothing:
   | Next step | Recommend |
   |---|---|
   | `/wf-research`, `/wf-brainstorm`, `/wf-plan` | Continue here (short, conversational stages) |
-  | `/wf-build`, `BUILD_MODE=nested` | Continue here: the build runs in subagents and only its report comes back |
-  | `/wf-build` (first slice, from plan or debug), inline | **New chat**, then `/wf-build`: the outline is all it needs |
-  | Next slice in `/wf-build`, inline | Continue here if the chat is short; **new chat** if it is long or the slice was large |
-  | `/wf-pr` after a nested build | Continue here: the branch review already ran; only your code read is left |
-  | `/wf-pr`, inline | **New chat**, then `/wf-pr`: it reviews the whole branch from files |
-  | After `/wf-escalate` | Continue here if short; otherwise **new chat**, the reason is in `decisions.md` |
+  | `/wf-build` (from plan or debug) | **New chat**: the outline is all it needs |
+  | Next slice in `/wf-build` | Continue here; **new chat** after about 3 slices or a large one |
+  | `/wf-pr` | Continue here if the chat is short; otherwise **new chat** |
+  | After `/wf-escalate` | Continue here if short; otherwise **new chat** (the reason is in `decisions.md`) |
   Say it as one line with the new chat's title, e.g.
-  "Recommended: start a new chat named `feature/<slug> · /wf-build` and run `/wf-build` (keeps the
-  build's context clean). Or continue here now?"
+  "Recommended: start a new chat named `feature/<slug> · /wf-build` and run `/wf-build`. Or continue here now?"

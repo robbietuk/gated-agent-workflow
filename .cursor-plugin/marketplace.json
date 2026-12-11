@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "Cursor plugin for a gated, mostly agentic coding workflow.",
-    "version": "2.4.0"
+    "version": "3.0.0"
   },
   "plugins": [
     {

@@ -8,8 +8,10 @@
 - **Ticket:** <link or ID>
 
 ## Requirements and hazards covered
-| Req / hazard ID | Slice | Tests |
-|---|---|---|
+<Copy the table and the manual checks from traceability.md (written by `wf.sh pr`).>
+
+| Req / hazard ID | Slice | Tests (locked) | Commit |
+|---|---|---|---|
 
 ## Changes
 - <component>: <what changed>
@@ -19,21 +21,22 @@
 - **Result:** <N passed, 0 failed> on commit <sha>, <date>
 - **CI checks (local):** <`CI_CMD` or each check from .workflow/ci-checks.md -> result, time>
 - **CI-only checks still to prove in the pipeline:** <list, or "none">
-- **Locked tests:** <list from locked-tests.txt> - unchanged since their lock commits, apart from the overrides below
-- **Lock overrides:** <none, or per line of lock-overrides.txt: file - locked by <slice> - overridden by <slice> in <sha> - why - branch review verdict>
+- **Locked tests:** <list from locked-tests.txt> - unchanged since their lock commits (`wf.sh gate PR`)
+- **Gate:** green on tree <hash> (`<WORK_DIR>/runs/gate-PR.log`); every slice commit carries a `Gate:` trailer
 - **Manual / bench verification:** <device, firmware, what was checked> (or "none")
 
 ## Decisions
 <Summarised from decisions.md: date - decision - why.>
 
-## Branch review
-- **Review plan:** tier <XS / S / M / L> (<N> changed files, <N> changed lines<, risk bump: why>) - <reviewers run, e.g. 5 lens reviewers + verifier>
-- **Lenses run:** <safety/hazard, concurrency, error handling, compatibility/config, traceability + test adequacy, integration>
-- **Fixed:** <NIT / IMPORTANT findings fixed, with commit>
+## Verification
+- **Slices:** <per slice: verifier verdict and fix rounds used, from build-report.md>
+- **Branch check:** <verifier SCOPE=branch verdict, or "one slice: covered by the slice check">
+- **Fixed:** <IMPORTANT findings fixed, with commit>
 - **Open:** <none, or what and why>
 
 ## Known risks and follow-ups
 - <risk / limitation / follow-up ticket>
+- <parked MINOR notes from notes.md>
 
 ## Reviewer guide
 <Where to start reading, what deserves the closest look.>

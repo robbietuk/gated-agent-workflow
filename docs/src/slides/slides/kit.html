@@ -7,12 +7,12 @@
 <p class="txt-sm">/wf-start, /wf-research, /wf-brainstorm, /wf-plan, /wf-build, /wf-debug, /wf-escalate, /wf-pr. /wf-update keeps the kit current.</p>
 </div>
 <div class="card">
-<h3>4 read-only subagents</h3>
-<p class="txt-sm">researcher, slice-reviewer, lens-reviewer, finding-verifier. Each starts with a fresh context.</p>
+<h3>1 script, 1 verifier</h3>
+<p class="txt-sm">wf.sh locks tests, gates and commits. One read-only verifier (fresh context) checks each slice; a researcher answers questions.</p>
 </div>
 <div class="card">
 <h3>1 stop hook</h3>
-<p class="txt-sm">Runs build and tests after each turn, protects locked tests, escalates at the cap.</p>
+<p class="txt-sm">A backstop: re-runs the gate when the writer stops and sends failures back.</p>
 </div>
 </div>
 <p class="note">Install it as a Cursor plugin (team marketplace: Import from Repo), then run /wf-start: it sets up .workflow/ and asks for your build, test and CI commands. Work files live in .workflow/&lt;date-slug&gt;/.</p>

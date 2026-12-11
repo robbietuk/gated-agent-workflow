@@ -15,6 +15,8 @@ production code changes, and prove it with a test that fails today.
 
 ## 1. Read and reproduce (PHASE=research)
 - Read `.workflow/active.env`, `bug-report.md`, `decisions.md`. Set `PHASE=research`. Name this chat for this stage (rule: **Chat titles**).
+- Restate the problem to the user in your own words (observed, expected, where) and let them correct it
+  before you investigate: a misread report costs more than any step below.
 - Read error messages, logs and stack traces completely; note file:line and codes.
 - Reproduce with the report's steps. Record exact commands/inputs and how often it happens.
   Cannot reproduce? Gather more data (logs, config, firmware version); ask the user one question at a time.
@@ -30,9 +32,9 @@ production code changes, and prove it with a test that fails today.
   reproduce the bug: rework it.
 - If the bug cannot be captured in an automated test (timing on hardware, say), tell the user, propose the
   closest automated proxy plus a scripted manual check, and get agreement before continuing.
-- Commit only the test: `git commit -m "test(S1): lock failing regression test [<bug/req IDs>]"`.
-- In active.env set `SLICE=S1`, `LOCK_SHA=$(git rev-parse HEAD)`. Append the test file path(s) to
-  `$WORK_DIR/locked-tests.txt` as `S1|<path>` lines. Fill "Regression test" in bug-report.md.
+- Lock it with the kit script (it runs `TEST_CMD`, refuses if the suite passes, commits only the test,
+  and records the lock): `bash <wf-build skill folder>/scripts/wf.sh lock S1 <test file>...`.
+  Fill "Regression test" in bug-report.md.
 
 ## 3. Root cause investigation
 Read `references/root-cause-tracing.md` when the error surfaces deep in a call chain or across components.
@@ -60,16 +62,14 @@ approve, change, or rethink?
 
 ## 6. Hand off (on approval)
 - Copy `.workflow/kit/templates/outline.md` to `$WORK_DIR/outline.md` with one slice **S1**: goal = the fix,
-  req IDs, acceptance criteria (regression test passes + no other test regresses + anything the user
-  added), tests = the locked regression test, files likely touched, risk flag, `Status: tests-locked`,
-  `Lock SHA` filled, `Review rounds: 0/3`. Mark outline `approved <date>`.
+  `Risk`, `Req IDs`, acceptance criteria (`AC1 (verify: test)` the regression test passes, plus anything
+  the user added), `Tests to write` = the locked regression test with `-> AC1`, files likely touched,
+  `Status: todo`. Mark the outline `approved <date>`. Run `wf.sh check-outline` and fix what it lists.
 - Dated `decisions.md` entry: root cause, approved fix approach, req/hazard IDs.
-- Keep `PHASE=plan` (`/wf-build` switches it to `build` when it starts; setting it here would make the
-  stop hook fire on the still-failing regression test at the end of this turn). Then ask. With
-  `BUILD_MODE=nested`: "Continue with `/wf-build` now? It hands the fix to a slice orchestrator on its own branch and
-  comes back with one report." With `BUILD_MODE=inline`:
-  "Recommended: start a new chat named `<topic> · /wf-build` and run `/wf-build` (the root cause is in
-  bug-report.md). Or continue here now?"
+- Keep `PHASE=plan` (`/wf-build` switches it to `build`; setting it here would make the stop hook fire on
+  the still-failing regression test). `/wf-build` resumes S1 from the lock, so the test is not rewritten.
+  Then ask: "Recommended: start a new chat named `<topic> · /wf-build` and run `/wf-build` (the root cause
+  is in bug-report.md). Or continue here now?"
 
 ## Red flags: stop and go back to step 3
 "Quick fix for now", "just try changing X", several changes before one test run, "it's probably X",

@@ -6,12 +6,12 @@ description: Turn review findings that keep coming back into deterministic check
 # wf-rule: make a repeated mistake impossible to repeat
 
 A review finding costs a reviewer and a fix round every time it comes back. A lint rule costs one run of
-this skill and then catches the mistake in the stop hook, for free, before any reviewer sees it. The rule's
+this skill and then catches the mistake at every gate (`wf.sh gate`), for free, before the verifier sees it. The rule's
 error message replaces the prose an agent would otherwise have to read and remember.
 
 This skill is run by this chat, alone: no subagents. It is not a work-item stage: it leaves
 `.workflow/active.env` alone and does not run during `PHASE=build` (finish or pause the build first, since a
-new rule changes what the stop hook accepts).
+new rule changes what the gate accepts).
 **Chat titles:** name this chat `rules · /wf-rule` (rule: **Chat titles**).
 
 ## 1. Pick the candidates

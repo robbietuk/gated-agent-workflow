@@ -95,11 +95,11 @@
     <div class="arrow">›</div>
     <div class="stage"><div class="t">Planning loop</div><div class="cmd">/wf-plan</div><div class="s">Vertical slices, req IDs, tests · <b>you approve</b></div></div>
     <div class="arrow">›</div>
-    <div class="stage"><div class="t">Per slice loop</div><div class="cmd">/wf-build</div><div class="s">Lock tests → implement → review → <b>show-me</b></div></div>
+    <div class="stage"><div class="t">Per slice loop</div><div class="cmd">/wf-build</div><div class="s">Lock tests → implement → gate → <b>one verifier</b> → commit</div></div>
     <div class="arrow">›</div>
-    <div class="stage"><div class="t">PR loop</div><div class="cmd">/wf-pr</div><div class="s">Description, branch review, <b>your code read</b></div></div>
+    <div class="stage"><div class="t">PR loop</div><div class="cmd">/wf-pr</div><div class="s">Final CI, description, <b>your code read</b></div></div>
   </div>
-  <div class="esc"><b>/wf-escalate</b> — any loop that isn’t converging: revert the slice, log the decision, go back to <b>/wf-brainstorm</b> (rethink) or <b>/wf-plan</b> (replan).</div>
+  <div class="esc"><b>/wf-escalate</b> — your answer to a brief: resume the slice (work kept), or go back to <b>/wf-brainstorm</b> (rethink) or <b>/wf-plan</b> (replan).</div>
 
   <h2 style="margin-top:8px"><span class="n">2</span>The commands <span style="font-weight:500;font-size:7.6pt;color:var(--muted)">— each ends by asking to continue. Carry on in the same chat through planning; start a <b>new chat</b> for <code>/wf-build</code> and <code>/wf-pr</code>. Chats are named <code>topic · /wf-stage</code>.</span></h2>
   <div class="cmds">
@@ -147,7 +147,7 @@
       <div class="ch"><span class="cmd">/wf-build</span><span class="chip c-agent">Agent · you at show-me</span></div>
       <p class="what">Build one slice at a time, tests first.</p>
       <dl class="rows">
-        <dt>Agent</dt><dd>Locks failing tests → implements (stop hook runs build + tests, max 5) → fast CI checks → fresh review sized to the slice (max 3 fixes) → show-me.</dd>
+        <dt>Agent</dt><dd>Slice by slice: <code>wf.sh lock</code> failing tests → implement until <code>wf.sh gate</code> is green (build, tests, lint, locked tests, diff guard; max 5 red runs) → one fresh verifier (max 2 fix rounds) → <code>wf.sh commit</code>.</dd>
         <dt>You</dt><dd>See it run with test evidence; <b>approve</b> → commit → next slice.</dd>
         <dt>Makes</dt><dd>Commits, <code>locked-tests.txt</code>, slice status in <code>outline.md</code></dd>
       </dl>
@@ -167,7 +167,7 @@
       <div class="ch"><span class="cmd">/wf-pr</span><span class="chip c-agent">Agent → you</span></div>
       <p class="what">Review the whole branch, then hand over.</p>
       <dl class="rows">
-        <dt>Agent</dt><dd>Runs the repo’s CI checks (<code>make ci</code>, workflows); sizes the diff, then 1–12 lens reviewers (+ verifier) rank findings; fixes (max 2 rounds).</dd>
+        <dt>Agent</dt><dd>Re-runs the gate on the final tree, runs the repo’s full CI once (<code>make ci</code>, workflows, or remote), writes the PR description from <code>traceability.md</code>.</dd>
         <dt>You</dt><dd><b>Read the code</b>; approve or send back. You merge — the agent never does.</dd>
         <dt>Makes</dt><dd><code>pr-description.md</code>, <code>fix(review)</code> commits</dd>
       </dl>
@@ -177,7 +177,7 @@
       <div class="ch"><span class="cmd">/wf-escalate</span><span class="chip c-you">You decide</span></div>
       <p class="what">The planned exit when a loop won’t converge.</p>
       <dl class="rows">
-        <dt>Fires</dt><dd>A limit hit, a plan issue from review, a wrong locked test, or you say no at show-me / code read.</dd>
+        <dt>Fires</dt><dd>A brief: a limit hit, a STOP from the verifier, a wrong locked test, or you say no at the code read.</dd>
         <dt>Agent</dt><dd>Stops, proposes a revert (<b>you confirm</b> git commands), logs a dated decision.</dd>
         <dt>Route</dt><dd><b>Rethink</b> → <code>/wf-brainstorm</code> · <b>Replan</b> → <code>/wf-plan</code></dd>
       </dl>
@@ -194,22 +194,22 @@
       <p class="files" style="margin:4px 0 0"><b style="color:var(--ink)">Files:</b> <code>.workflow/&lt;date&gt;-&lt;slug&gt;/</code> · state in <code>active.env</code> · new kit version: <code>/wf-update</code></p>
     </div>
     <div class="panel">
-      <h3>Limits — then escalate</h3>
+      <h3>Limits — then a brief</h3>
       <table>
-        <tr><td>Stop hook build + test runs</td><td>5</td></tr>
-        <tr><td>Slice review → fix rounds</td><td>3</td></tr>
-        <tr><td>PR fix → re-run rounds</td><td>2</td></tr>
+        <tr><td>Red gate runs per slice</td><td>5</td></tr>
+        <tr><td>Same failure in a row</td><td>3</td></tr>
+        <tr><td>Verifier fix rounds</td><td>2</td></tr>
         <tr><td>Planning rounds, then revisit spec</td><td>3</td></tr>
       </table>
-      <p style="margin:4px 0 0;font-size:7.2pt"><b style="color:var(--ink)">Review depth</b> scales with the diff: XS 1 light · S 1–2 · M 5 + verifier · L up to 12. High risk = one tier up. Tune in <code>.workflow/config.env</code></p>
+      <p style="margin:4px 0 0;font-size:7.2pt"><b style="color:var(--ink)">Checks</b>: one verifier per slice, one branch verifier with 2+ slices; MINOR findings parked. A tier L slice is split. Tune in <code>.workflow/config.env</code></p>
     </div>
     <div class="panel">
       <h3>Never</h3>
       <ul class="never">
-        <li>Edit or loosen a locked test (earlier slice's: only on a hard conflict, with a recorded override)</li>
+        <li>Edit or loosen a locked test</li><li>Throw work away (briefs keep it on a backup branch)</li>
         <li>Keep going past a limit</li>
         <li>Let the agent merge, push or run destructive git</li>
-        <li>Fix a plan problem inside a build — escalate</li>
+        <li>Fix a plan problem inside a build — brief</li>
       </ul>
     </div>
   </div>

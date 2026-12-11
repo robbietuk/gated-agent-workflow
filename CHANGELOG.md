@@ -9,6 +9,71 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.0.0] - not yet tagged
+
+A leaner build stage (proposal: "lean build stage for the gated workflow").
+Research on Grok Build / Cursor subagents, Anthropic, Cognition and HumanLayer
+found the token cost came from the workflow's shape: up to 9 agents per slice,
+fresh agents for every fix round, and control flow written as prose. v3 keeps
+the gates and cuts the agents: one writer, one checker, one script.
+
+### Added
+
+- **`wf.sh`** (`skills/wf-build/scripts/`): the deterministic half of the build.
+  `state`, `check-outline`, `slice-start`, `lock`, `gate`, `evidence`,
+  `verdict`, `note`, `commit`, `brief`, `pr`, `report`. `commit` refuses unless
+  the verifier's PASS is recorded and the gate is green on the exact tree hash;
+  slice commits carry `Req-IDs:`, `Verified-by:` and `Gate:` trailers.
+  Self-test: `test-wf.sh`.
+- **`verifier`** subagent (read-only): one per slice, resumed for fix rounds
+  (`MAX_VERIFY_ROUNDS=2`), and one for the branch when there are 2+ slices. It
+  skips style and lint, which the gate proved.
+- `wf.sh brief` keeps every change, committed or not, on a `wf-backup/...`
+  branch without touching the working tree, then starts the decisions.md entry.
+- `wf.sh pr` writes `traceability.md` (req ID -> slice -> locked tests -> commit,
+  manual checks, parked notes) and runs the diff guard on the whole branch.
+- Outline acceptance criteria say how they are verified: `verify: test` (a
+  locked test), `verify: run \`<cmd>\`` (a command that drives the real
+  program; every gate runs it) or `verify: manual` (your code read);
+  `wf.sh check-outline` checks the outline before you approve it.
+
+### Changed
+
+- `/wf-build`: your chat writes each slice (`BUILD_MODE=chat`, default), one
+  slice at a time on one work item branch; `BUILD_MODE=subagent` moves writing
+  into one `slice-builder`. No worktrees, waves or merges.
+- The stop hook is a backstop that runs `wf.sh gate`; the commit gate holds
+  even if the hook does not fire. It also understands the Grok Build engine's
+  hook input (`hookEventName`) and answers with `{"decision":"block"}`; at the
+  cap it sends the agent to write the brief instead of stopping it.
+- `/wf-start` and `/wf-debug` restate the request in the agent's own words
+  before asking questions or investigating.
+- Grok Build engine support (untested live): `hooks.json` also registers
+  `SubagentStop` (Claude Code still gates only its main `Stop`); `/wf-build`
+  asks for the verifier in the foreground and resumes it with `resume_from`;
+  README section "Grok Build CLI / TUI". The engine allows subagents one level
+  deep, which v3 never exceeds.
+- Reports label each claim measured, inferred or guess; a verifier finding the
+  chat disagrees with goes back to the verifier with counter-evidence instead
+  of being dropped (from Lauren Tan's pstack).
+- `/wf-pr`: gate on the final tree, final CI once, PR description from
+  `traceability.md`; no lens reviewers.
+- `/wf-escalate` carries out your answer to a brief (resume, replan, rethink).
+- `/wf-debug` locks the regression test with `wf.sh lock`.
+- `config.env`: 36 settings down to 20.
+
+### Removed
+
+- Subagents `slice-orchestrator`, `pr-orchestrator`, `slice-reviewer`,
+  `acceptance-verifier`, `lens-reviewer`, `finding-verifier`,
+  `escalation-triage` (the copy installer deletes old copies).
+- Parallel slices, quick lane, escalation triage and lock overrides, with
+  their settings (`PARALLEL_*`, `WORKTREE_*`, `QUICK_LANE`, `AUTO_APPROVE`,
+  `AUTO_TRIAGE`, `NIT_POLICY`, `LOCK_OVERRIDES`, `MAX_REVIEW_ROUNDS`,
+  `MAX_PR_FIX_ROUNDS`, `MAX_TRIAGE_ROUNDS`, `MAX_SLICES_PER_RUN`,
+  `MAX_REVIEW_AGENTS`). For parallel work, run separate work items in Grok
+  Build's own worktree agents.
+
 ## [2.4.0] - 2026-12-11
 
 Moves checks a tool can do out of LLM review, following Lauren Tan's "make every

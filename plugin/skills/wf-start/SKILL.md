@@ -22,15 +22,14 @@ The workflow keeps its per-repo files in `.workflow/`. This skill ships them in 
   to remove the old files first.
 - **No `.workflow/config.env`:** this repo has not used the workflow yet. Copy `kit/config.env` to
   `.workflow/config.env`, and `kit/scaling.md`, `kit/ci-procedure.md`, `kit/templates/` and `kit/VERSION` into
-  `.workflow/kit/`. Ask the user for `BUILD_CMD`, `TEST_CMD`, `LINT_CMD` (fast static analysis run on
-  every builder stop: propose one from the repo, e.g. `ruff check . && ruff format --check . && pyrefly
+  `.workflow/kit/`. Ask the user for `BUILD_CMD`, `TEST_CMD`, `LINT_CMD` (fast static analysis run at
+  every gate: propose one from the repo, e.g. `ruff check . && ruff format --check . && pyrefly
   check` for Python, using the repo's virtual environment by absolute path) and, if the repo has one, the
   slow full-CI entry point `CI_CMD` such as `make ci` (run once at the PR stage only). Ask whether the full
   CI should run locally at the end or on the remote after a push (`FINAL_CI`, `PUSH_FOR_CI`). Write them
   into `.workflow/config.env`. Suggest committing `.workflow/config.env` and
-  `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/last-run*.log`, `.workflow/*/acceptance-run*.log`, `.workflow/*/merge-*.log`, `.workflow/*/.stop-runs*`, `.workflow/*/.builder-escalated*`, `.workflow/*/slices/` and `.wf-worktrees/` (slice worktrees; `WORKTREE_DIR`).
-  Ask whether the repo's tests can run twice at the same time in two folders (no fixed port, shared
-  database or temp path, attached hardware); write `PARALLEL_SLICES=auto` if yes, `off` if not or unsure.
+  `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/slices/`,
+  `.workflow/*/runs/` and `.workflow/*/build-log.tsv` (local state written by `wf.sh`).
 - **`.workflow/kit/VERSION` missing or different from `kit/VERSION`:** the plugin was updated. Offer to refresh
   `.workflow/kit/` from `kit/`. Never overwrite `.workflow/config.env`; instead list any settings in
   `kit/config.env` that are missing from it and offer to add them with their defaults.
@@ -66,13 +65,13 @@ If it is unclear (for example "it's a bug but the fix changes behaviour"), ask *
   SLICE=
   LOCK_SHA=
   DEV_BRANCH=
-  WAVE=
   ```
 - Suggest a branch name (`feature/<slug>` or `bugfix/<slug>`). Create it only if the user says yes.
 - Name this chat for this stage (rule: **Chat titles**), now that the work item and any branch exist.
 
 ## 4. Co-write the spec (or bug report) with the user
-Ask **one question at a time**, each built on the last answer. Prefer a concrete proposal they can correct
+First restate the request in your own words (what changes for whom, and how anyone will see it is
+done) and let the user correct it. Then ask **one question at a time**, each built on the last answer. Prefer a concrete proposal they can correct
 over an open menu. Never ask what the repo or their message already answers; look first.
 - **Spec:** what, why, "done when" (observable, testable statements with req IDs), out of scope, constraints.
 - **Bug report:** observed, expected, steps to reproduce, environment / device / firmware, severity,
