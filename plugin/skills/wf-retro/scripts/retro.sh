@@ -16,8 +16,9 @@
 #            rejected / later keys stay quiet until they hit RETRO_MIN_ITEMS more work items; accepted keys
 #            come back as REGRESSED if they fail again after the decision. Dates are timestamps
 #            (YYYY-MM-DDTHH:MM:SS), so a failure later on the day of a decision counts as after it.
-# Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## THIS WORK ITEM, ## LEDGER,
-#         ## DECIDED). Exit 0, or 2 when it cannot run. Dependencies: bash, git, awk, sed, sort.
+# Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## THIS WORK ITEM, ## OBSERVED,
+#         ## DECIDED, ## LEDGER). OFFENDERS and SUMMARY count measured failures only; agent observations
+#         (wf.sh observe) are listed in OBSERVED as weaker evidence. Exit 0, or 2 when it cannot run. Dependencies: bash, git, awk, sed, sort.
 set -u
 ITEM=""; SINCE=""; DIR="."
 if [ "${1:-}" = --decide ]; then
@@ -87,7 +88,8 @@ if [ "$HAVE" = 1 ]; then
       if (p == "test") return "test";   if (p == "lint") return "lint";   if (p == "types") return "types"
       if (p == "build") return "build"; if (p == "guard") return "guard"; if (p == "locked") return "locked-test"
       if (p == "run") return "run-check"; if (p == "ci") return "ci"; if (p == "ui") return "ui"
-      if (p == "review") return "review"
+      if (p == "review") return "review"; if (p == "plan") return "plan"; if (p == "tooling") return "tooling"
+      if (p == "docs") return "docs"
       return "process"
     }
     BEGIN { uipat = ENVIRON["UIPAT"] }
@@ -95,6 +97,15 @@ if [ "$HAVE" = 1 ]; then
     FNR == 1 { next }
     NF < 5 { next }
     since != "" && $1 < since { next }
+    $4 ~ /^observe/ {   # agent observations: weaker evidence, counted on their own
+      k = $5; nobs++
+      if (!(k in otimes)) { oorder[++nok] = k }
+      otimes[k]++; olast[k] = $1
+      if (!((k SUBSEP $2) in oseen)) { oseen[k SUBSEP $2] = 1; oitems[k]++ }
+      if (oex[k] == "") oex[k] = $6
+      if (item != "" && $2 == item) { oinitem[k]++ }
+      next
+    }
     {
       k = $5; total++
       if (!(k in times)) { order[++nk] = k; first[k] = $1 }
@@ -109,7 +120,7 @@ if [ "$HAVE" = 1 ]; then
       if ((k in dk) && $1 > dd[k]) { after[k]++; if (!((k SUBSEP $2) in aftit)) { aftit[k SUBSEP $2] = 1; afteritems[k]++ } }
     }
     END {
-      printf "History: %d failure lines, %d work items, %s to %s\n\n", total, nitems, substr(minday, 1, 10), substr(maxday, 1, 10)
+      printf "History: %d failure lines (+%d agent observations), %d work items, %s to %s\n\n", total, nobs, nitems, substr(minday, 1, 10), substr(maxday, 1, 10)
       print "## SUMMARY (area | failure lines | work items hit)"
       na = 0; for (a in atimes) { na++; an[na] = a; av[na] = atimes[a] * 1000 + aitems[a] }
       sortdesc(an, av, na)
@@ -136,7 +147,16 @@ if [ "$HAVE" = 1 ]; then
       print "## THIS WORK ITEM" (item == "" ? " (no --item given)" : " (" item ": key | area | times here | work items repo-wide)")
       m = 0
       if (item != "") for (i = 1; i <= nk; i++) { k = order[i]; if (initem[k] > 0) { printf "%s | %s | %d | %d\n", k, ar[k], initem[k], items[k]; m++ } }
+      if (item != "") for (i = 1; i <= nok; i++) { k = oorder[i]; if (oinitem[k] > 0) { printf "%s | %s (observed) | %d | %d\n", k, area(k, oex[k]), oinitem[k], oitems[k]; m++ } }
       if (item != "" && m == 0) print "No failures recorded for this work item."
+      print ""
+      print "## OBSERVED (agent observations in >= " minitems " work items, weaker evidence: key | area | work items | times | measured failures in work items | last seen | example)"
+      n = 0
+      for (i = 1; i <= nok; i++) { k = oorder[i]; if (oitems[k] < minitems) continue; if ((k in dk) && dk[k] != "accepted") continue
+        n++; obn[n] = k; obv[n] = oitems[k] * 100000 + otimes[k] }
+      sortdesc(obn, obv, n)
+      for (i = 1; i <= n; i++) { k = obn[i]; printf "%d | %s | %s | %d | %d | %d | %s | %s\n", i, k, area(k, oex[k]), oitems[k], otimes[k], items[k] + 0, substr(olast[k], 1, 10), oex[k] }
+      if (n == 0) print "None."
       print ""
       print "## DECIDED (earlier retros, still quiet: key | decision | date | hits since | work items since)"
       q = 0

@@ -59,7 +59,7 @@ L
 
 out="$(bash "$RETRO" --item wi-d 2>&1)"; rc=$?
 [ $rc -eq 0 ] && ok "runs on a history" || bad "exit $rc" "$out"
-has "counts lines and work items" "$out" "History: 18 failure lines, 7 work items"
+has "counts lines and work items" "$out" "History: 18 failure lines (+0 agent observations), 7 work items"
 has "names the last retro" "$out" "Last retro: 2026-11-06"
 off="$(section "$out" OFFENDERS)"
 has "a UI test in two work items is an offender, area ui" "$off" "| test:tests/ui/test_x.py::test_btn | ui | 2 | 3 |"
@@ -116,6 +116,20 @@ out="$(bash "$RETRO" 2>&1)"
 has "a failure later on the day of an accepted decision is REGRESSED" "$(section "$out" OFFENDERS)" "| types:same-day | types | 2 | 3 | 2026-11-21 | 0 | REGRESSED (accepted 2026-11-21, 2 hits since)"
 grep -qx '\*.tsv merge=union' .workflow/.gitattributes && ok "--decide sets up the union merge" || bad "no .gitattributes from --decide"
 grep -qE '	ci:windows-build	accepted' .workflow/retro-decisions.tsv && tail -n 2 .workflow/retro-decisions.tsv | head -n 1 | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' && ok "--decide writes a timestamp" || bad "decide timestamp" "$(cat .workflow/retro-decisions.tsv)"
+
+# Agent observations (wf.sh observe): listed apart, never counted as measured failures.
+printf '2026-11-22T10:00:00\twi-m\tS1\tobserve-plan\tplan:slice-too-big-for-ui\tsplit the screen work twice\n' >> .workflow/failure-history.tsv
+printf '2026-11-23T10:00:00\twi-n\tPR\tobserve-plan\tplan:slice-too-big-for-ui\tUI slices needed 3 fix rounds each\n' >> .workflow/failure-history.tsv
+printf '2026-11-23T11:00:00\twi-n\tS1\tobserve-tooling\ttooling:qt-event-loop-wait\tonce only\n' >> .workflow/failure-history.tsv
+printf '2026-11-23T12:00:00\twi-n\tS2\tobserve-test\ttest:tests/ui/test_x.py::test_btn\tflaky again\n2026-11-24T12:00:00\twi-o\tS1\tobserve-test\ttest:tests/ui/test_x.py::test_btn\tflaky again\n' >> .workflow/failure-history.tsv
+out="$(bash "$RETRO" --item wi-n 2>&1)"
+has "observations are counted apart in the header" "$out" "(+5 agent observations)"
+obs="$(section "$out" OBSERVED)"
+has "an observation in two work items is listed, area plan" "$obs" "| plan:slice-too-big-for-ui | plan | 2 | 2 | 0 |"
+has "an observation that matches a measured key shows its measured work items" "$obs" "| test:tests/ui/test_x.py::test_btn | ui | 2 | 2 | 2 |"
+hasnt "a one-off observation is not listed" "$obs" "qt-event-loop-wait"
+hasnt "observations are not offenders" "$(section "$out" OFFENDERS)" "slice-too-big"
+has "the work item view marks observations" "$(section "$out" "THIS WORK ITEM")" "plan:slice-too-big-for-ui | plan (observed) | 1 | 2"
 
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"

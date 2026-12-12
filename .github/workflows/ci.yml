@@ -64,6 +64,9 @@ jobs:
           grep -q 'RETRO_AFTER_PR' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer runs the retro audit"; rc=1; }
           grep -q 'record ci ' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer records CI failures"; rc=1; }
           grep -q 'record review ' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer records code-read findings"; rc=1; }
+          grep -q 'observe PR ' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer reports trends (wf.sh observe PR)"; rc=1; }
+          grep -q 'observe <S> ' plugin/skills/wf-build/SKILL.md || { echo "::error::wf-build no longer reports slice observations"; rc=1; }
+          grep -q 'observe <S> ' plugin/agents/slice-builder.md || { echo "::error::slice-builder no longer reports observations"; rc=1; }
           exit $rc
 
       - name: Kit scripts parse with bash -n

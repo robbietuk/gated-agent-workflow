@@ -69,7 +69,15 @@ Either way, record each thing the user sent back first, in general terms, so rep
 `.workflow/failure-history.tsv` when it is the same kind of problem.
 
 ## 7. Retro audit (automatic, after the hand-over)
-Once the user has approved (and the branch is pushed or the PR opened, if they asked for that), and
+**First, report the trends you saw across this work item**, while they are in context: the slice agents
+reported their own steps, so look across them. Read `build-report.md`, `decisions.md`, `notes.md`, the
+work item's lines in `.workflow/failure-history.tsv` and this chat. For each pattern that showed up in two
+or more slices or stages (the same kind of fix round, the same plan gap, one area that took most of the
+redos, the code read finding what the verifier missed), run `<WF> observe PR <area> <short-kebab-key>
+"<the trend, with the slices it covers>"`. At most 3; none is fine. Do not repeat single failures: they
+are recorded already.
+
+Then, once the user has approved (and the branch is pushed or the PR opened, if they asked for that), and
 unless `RETRO_AFTER_PR=false` in `.workflow/config.env`: run the `wf-retro` skill in this chat in its
 **after a PR** mode, with `--item <basename of WORK_DIR>`. It ranks what keeps failing in this repo,
 proposes at most 3 repo-level fixes, and waits for the user's yes / no / later on each. It changes

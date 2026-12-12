@@ -40,6 +40,13 @@ Nothing yet.
   must be scoped and evidence-backed, GitHub PR review comments from people
   are recorded when `gh` works, and every run proposes pruning: a regressed
   fix moves to a stronger layer, lessons a check now enforces are deleted.
+- **Agent observations** (`wf.sh observe <S|PR> <area> <key> <text>`): the
+  audit cannot read chats, so agents write what they noticed while it is still
+  in context. Each slice's writer (or slice-builder) reports its own redos and
+  friction before the commit; `/wf-pr` reports trends across the work item
+  before the retro. `/wf-retro` lists them in `## OBSERVED` as weaker evidence:
+  they support an offender, and at most one observation-only proposal is made
+  per run.
 - Failure keys understand ruff's full (multi-line) output and ast-grep's
   `error[rule-id]:` lines, not only the concise `path:line:col: CODE` form.
   `wf.sh keys <log>` prints the keys a log would give.

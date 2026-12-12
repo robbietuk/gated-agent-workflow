@@ -22,6 +22,8 @@
 #   brief <S|PR> <reason>          keep the work on a backup branch, start the decisions.md entry, stop
 #   pr                             traceability matrix, manual checks, whole-branch diff guard
 #   report                         build report from the event log
+#   observe <S|PR> <area> <key> <text>  an agent's own observation (a redo, friction, a trend) for /wf-retro,
+#                                  kept apart from measured failures
 #   keys <log> [step]              print the failure keys the gate would record for a log (to check parsing)
 #   record <area> <key> <text>     add a failure found outside the gate (final CI, the user's code read) to
 #                                  the repo's failure history, for /wf-retro
@@ -722,6 +724,23 @@ cmd_record() {
   echo "RECORDED in $HISTORY: $area:$key"
 }
 
+# An agent's own observation, written while the chat is still in its context: a redo, a wrong first
+# approach, friction with a tool or the plan (slice writer), or a trend across the work item (PR stage).
+# Kept apart from measured failures (source observe-*): /wf-retro weighs it as weaker evidence.
+OBS_AREAS="ci|review|ui|test|lint|types|build|process|plan|tooling|docs"
+cmd_observe() {
+  local sl="${1:-}" area="${2:-}" key="${3:-}"; shift 3 2>/dev/null || true
+  local use="usage: wf.sh observe <S|PR> $OBS_AREAS <short-kebab-key> <what happened and what it cost>"
+  [ -n "$sl" ] && [ "$(safe "$sl")" = "$sl" ] || die "$use"
+  case "|$OBS_AREAS|" in *"|$area|"*) ;; *) die "$use" ;; esac
+  [ -n "$key" ] && [ -n "$*" ] || die "$use"
+  case "$key" in *[!a-z0-9_.:/-]*) die "key must be lower-case kebab-case (a-z 0-9 - _ . : /), e.g. retry-on-qt-event-loop" ;; esac
+  mkdir -p .workflow 2>/dev/null || die "cannot create .workflow"
+  history_add "observe-$area" "$sl" "$area:$key" "$*"
+  [ -n "$WORK_DIR" ] && [ -d "$WORK_DIR" ] && log_event "$sl" observe "$area:$key $*"
+  echo "OBSERVED in $HISTORY: $area:$key"
+}
+
 # ---- dispatch ------------------------------------------------------------------------------------------
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -738,8 +757,9 @@ case "$cmd" in
   pr)            cmd_pr "$@" ;;
   report)        cmd_report "$@" ;;
   record)        cmd_record "$@" ;;
+  observe)       cmd_observe "$@" ;;
   keys)          [ -f "${1:-}" ] || die "usage: wf.sh keys <gate log> [step]"; failure_keys "$1" "${2:-lint}" ;;
   tree)          tree_hash ;;
-  ''|-h|--help|help) sed -n '2,36p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
+  ''|-h|--help|help) sed -n '2,38p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command: $cmd (wf.sh help)" ;;
 esac

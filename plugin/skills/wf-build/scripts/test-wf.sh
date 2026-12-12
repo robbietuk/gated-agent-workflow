@@ -215,6 +215,10 @@ rm -f keys-crlf.log many.log
 echo "something odd" > odd.log
 [ "$($W keys odd.log build | cut -f1)" = "build:unclassified" ] && ok "unknown output falls back to <step>:unclassified" || bad "fallback key"
 rm -f keys.log odd.log
+expect "observe records an agent observation" 0 "OBSERVED" $W observe S1 plan slice-too-big "split the slice twice"
+grep -q '	S1	observe-plan	plan:slice-too-big	split the slice twice$' $H && ok "observe writes source observe-<area>" || bad "observe line" "$(tail -n 2 $H)"
+expect "observe refuses a key that is not kebab-case" 2 "kebab-case" $W observe S1 plan "Slice Too Big" "x"
+expect "observe refuses an unknown area" 2 "usage" $W observe S1 feelings key text
 expect "record adds a CI failure" 0 "RECORDED" $W record ci qt-build "Qt build failed on Windows runner"
 grep -q '	record-ci	ci:qt-build	Qt build failed' $H && ok "record writes area:key and text" || bad "record line" "$(tail -n 2 $H)"
 expect "record refuses an unknown area" 2 "usage" $W record nonsense key text

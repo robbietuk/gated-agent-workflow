@@ -485,7 +485,9 @@ commit of the slice that locked it, committed or not, and prints how to restore 
 - **Retro audit after each PR.** Every failure is recorded with a stable key in
   `.workflow/failure-history.tsv`: the gate does it on each red run (lint rule ids, compiler diagnostics,
   failing tests, diff-guard kinds), and `/wf-pr` adds each failing final-CI check and each thing you send
-  back at the code read (`wf.sh record`). When you approve the PR, `/wf-pr` runs `/wf-retro`: it ranks the
+  back at the code read (`wf.sh record`). Nothing reads the chats: agents write what they noticed while it
+  is in context (`wf.sh observe`), the slice writer its own redos and friction, `/wf-pr` the trends across
+  the work item, and the audit weighs those as weaker evidence than measured failures. When you approve the PR, `/wf-pr` runs `/wf-retro`: it ranks the
   keys hit in `RETRO_MIN_ITEMS` (2) or more work items, reads the code behind the big ones, and proposes at
   most 3 fixes in this repo at the strongest layer (a `/wf-rule` rule, a fast check moved into
   `LINT_CMD`, a work item for a brittle test, a line in `.workflow/lessons.md`). You answer yes / no /

@@ -36,6 +36,10 @@ recent history only). It is read-only. It prints:
   and verifier verdicts (`process:` keys) only count in SUMMARY: their causes show up as other keys. Status `open` is
   new; `REGRESSED` means the user accepted a fix before and it failed again (the fix did not work: say
   so first); `REOPENED` means a rejected or parked key spread again.
+- **OBSERVED**: what agents reported themselves (`wf.sh observe`): each slice agent's redos and friction,
+  and the PR agent's trends across the work item. Listed when seen in `RETRO_MIN_ITEMS` work items, with
+  how many work items also had a measured failure under the same key. Observations are weaker evidence
+  than measured failures: they never make an offender on their own (step 2).
 - **THIS WORK ITEM**, **DECIDED** (earlier answers that are still quiet, with how many work items have run
   since: an accepted fix quiet across several work items is working) and **LEDGER** (checkable review
   findings at `RULE_THRESHOLD` with no rule yet).
@@ -55,6 +59,9 @@ the example line, the gate log if it still exists (`<work item>/runs/gate-<S>.lo
 points at, `decisions.md` entries for briefs, and `.workflow/ci-checks.md` for CI keys. Label the cause
 **measured** (the logs show it), **inferred** (read from the code) or **guess**. A proposal resting only on a guess is not shown: a lesson
 without evidence is how memories go wrong.
+An OBSERVED key that matches an offender is supporting evidence for it: say so. An OBSERVED key with no
+measured failures can still be proposed, but at most one per run, labelled "observed only (agents'
+reports)", and only when the examples agree on what happened.
 Group keys with one cause into one proposal (five ruff `E501` hits and a `B008` in the same module may be
 one config gap). Leave out anything that needs judgement only, or happened for a reason that is gone.
 
