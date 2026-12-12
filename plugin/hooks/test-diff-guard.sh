@@ -122,6 +122,29 @@ DIFF_GUARD_EXTRA='time\.sleep\(' run
 if [ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^project-rule src/dose.py'; then ok "DIFF_GUARD_EXTRA adds a project rule"; else bad "DIFF_GUARD_EXTRA adds a project rule" "$OUT"; fi
 reset
 
+# 8b. Removing a rule is always shown: a retired rule in rules.tsv, a deleted lesson.
+printf 'added\tid\tfires\ttargets\tstatus\tsummary\n2026-11-01\tno-sleep\tlint:TID251\t-\tactive\tno sleeps\n' > .workflow/rules.tsv
+printf '# Repo lessons\n- [ui/] use qtbot.waitUntil [test:ui] (2026-11-01)\n- [src/] log alarm ids [review:x] (2026-11-02)\n' > .workflow/lessons.md
+git add -A .workflow && git commit -qm "rules and lessons"
+B2="$(git rev-parse HEAD)"
+OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "rules.tsv and lessons.md unchanged: clean" || bad "rules unchanged" "rc=$RC out=$OUT"
+sed -i.bak 's/\tactive\t/\tretired:2026-12-12:Robert\t/' .workflow/rules.tsv && rm -f .workflow/rules.tsv.bak
+OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^project-rule .workflow/rules.tsv:2: rule retired: .*no-sleep' && ok "a retired rule is a project-rule finding" || bad "retired rule" "rc=$RC out=$OUT"
+git checkout -q -- .workflow/rules.tsv
+sed -i.bak '/log alarm ids/d' .workflow/lessons.md && rm -f .workflow/lessons.md.bak
+OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q '^project-rule .workflow/lessons.md:3: lesson deleted: - \[src/\] log alarm ids' && ok "a deleted lesson is a project-rule finding" || bad "deleted lesson" "rc=$RC out=$OUT"
+printf '.workflow/lessons.md|log alarm ids|decisions.md D9: user agreed, a type now enforces it\n' > "$TMP/allow.txt"
+OUT="$(bash "$GUARD" "$TMP" "$B2" "$TMP/allow.txt" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "an agreed lesson removal can be allowed" || bad "allowed removal" "rc=$RC out=$OUT"
+git checkout -q -- .workflow/lessons.md; rm -f "$TMP/allow.txt"
+printf -- '- [x/] another lesson [k] (2026-12-12)\n' >> .workflow/lessons.md
+OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "adding a lesson is clean" || bad "added lesson" "rc=$RC out=$OUT"
+git checkout -q -- .workflow/lessons.md
+
 # 9. Errors.
 OUT="$(bash "$GUARD" "$TMP" deadbeef 2>&1)"; RC=$?
 [ "$RC" -eq 2 ] && ok "unknown base exits 2" || bad "unknown base exits 2" "rc=$RC"

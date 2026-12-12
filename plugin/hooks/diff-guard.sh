@@ -14,7 +14,9 @@
 #                 none, a check removed from .clang-tidy; in shared project files (pyproject.toml,
 #                 CMakeLists.txt, *.csproj, tsconfig.json, ...) only warning and lint keys: -Wno-...,
 #                 NoWarn, TreatWarningsAsErrors false, ruff ignore =, mypy ignore_errors, strict false.
-# Documentation files (*.md, *.rst, *.txt, *.adoc), the .workflow/ folder and this script are never scanned.
+# Documentation files (*.md, *.rst, *.txt, *.adoc), the .workflow/ folder and this script are never scanned,
+# with one exception: a rule retired in .workflow/rules.tsv or a line deleted from .workflow/lessons.md is
+# reported as project-rule, so every rule removal is seen at the code read.
 #
 # Usage:  diff-guard.sh <repo-dir> <base-commit> [allow-file]
 #   allow-file lines: <path>|<text the added line contains>|<decision>   ('#' starts a comment)
@@ -141,6 +143,24 @@ while IFS="$(printf '\t')" read -r path lno text; do
 done <<EOF_ADDED
 $ADDED
 EOF_ADDED
+
+# Removing a rule must be seen by a person: a rule marked retired in the /wf-retro rule ledger, or a line
+# deleted from the repo lessons, is a project-rule finding (shown at the /wf-pr code read), even though
+# .workflow/ is otherwise never scanned. The allow-file can let one through, with the user's decision.
+while IFS="$(printf '\t')" read -r path lno text; do
+  [ -n "$path" ] || continue
+  allowed "$path" "$text" && continue
+  add_finding project-rule "$path" "$lno" "$text"
+done <<EOF_REMOVED
+$(git diff -U0 --no-color --no-ext-diff --no-renames "$BASE" -- .workflow/rules.tsv 2>/dev/null | awk '
+    /^@@ / { s = $0; sub(/^@@ -[0-9,]+ \+/, "", s); sub(/[ ,].*$/, "", s); n = s + 0; next }
+    /^\+\+\+ / || /^--- / { next }
+    /^\+/ { t = substr($0, 2); if (t ~ /\tretired:/) { gsub(/\t/, " | ", t); printf ".workflow/rules.tsv\t%d\trule retired: %s\n", n, t }; n++ }')
+$(git diff -U0 --no-color --no-ext-diff --no-renames "$BASE" -- .workflow/lessons.md 2>/dev/null | awk '
+    /^@@ / { s = $0; sub(/^@@ -/, "", s); sub(/[ ,].*$/, "", s); n = s + 0; next }
+    /^\+\+\+ / || /^--- / { next }
+    /^-/ { t = substr($0, 2); if (t ~ /[^[:space:]]/ && t !~ /^#/) printf ".workflow/lessons.md\t%d\tlesson deleted: %s\n", n, t; n++ }')
+EOF_REMOVED
 
 [ "$FOUND" -eq 0 ] && exit 0
 printf '%s' "$OUT"

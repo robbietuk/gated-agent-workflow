@@ -77,7 +77,10 @@ redos, the code read finding what the verifier missed), run `<WF> observe PR <ar
 "<the trend, with the slices it covers>"`. At most 3; none is fine. Do not repeat single failures: they
 are recorded already.
 
-Then, once the user has approved (and the branch is pushed or the PR opened, if they asked for that), and
+Then ask once (no need to wait if they skip it): "How many tokens did this work item use, if you know (your
+editor's usage view)?" A number: `<WF> usage <tokens>`, so `/wf-retro` can measure whether its changes cost
+or save tokens. No answer: go on.
+Once the user has approved (and the branch is pushed or the PR opened, if they asked for that), and
 unless `RETRO_AFTER_PR=false` in `.workflow/config.env`: run the `wf-retro` skill in this chat in its
 **after a PR** mode, with `--item <basename of WORK_DIR>`. It ranks what keeps failing in this repo,
 proposes at most 3 repo-level fixes, and waits for the user's yes / no / later on each. It changes
