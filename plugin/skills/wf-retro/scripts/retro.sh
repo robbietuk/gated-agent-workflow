@@ -48,6 +48,12 @@
 #         observe) are listed in OBSERVED as weaker evidence. Exit 0, or 2 when it cannot run. Dependencies: bash, git, awk, sed, sort.
 set -u
 ITEM=""; SINCE=""; DIR="."
+# Master switch: SELF_AUDIT=false in .workflow/config.env turns the whole audit off (every mode of this script).
+_sa="$(git rev-parse --show-toplevel 2>/dev/null)/.workflow/config.env"
+if [ -f "$_sa" ] && [ "$(sed -n 's/^[[:space:]]*SELF_AUDIT=["'"'"']\{0,1\}\([a-z]*\).*/\1/p' "$_sa" | tail -n 1)" = false ]; then
+  echo "# wf-retro"; echo "OFF: SELF_AUDIT=false in .workflow/config.env. Nothing was read or written. Set SELF_AUDIT=true to turn the audit on."
+  exit 0
+fi
 kv() { # last KEY=value in config.env, never executed
   [ -f .workflow/config.env ] || return 0
   sed -n "s/^[[:space:]]*$1=//p" .workflow/config.env | tail -n 1 \

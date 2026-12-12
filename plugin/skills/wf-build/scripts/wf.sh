@@ -67,7 +67,7 @@ kv_set() { # $1 file, $2 key, $3 value: replace or append KEY=value
   rm -f "$tmp"
 }
 
-BUILD_CMD=""; TEST_CMD=""; LINT_CMD=""; DIFF_GUARD=""; DIFF_GUARD_EXCLUDE=""; DIFF_GUARD_EXTRA=""
+SELF_AUDIT=""; BUILD_CMD=""; TEST_CMD=""; LINT_CMD=""; DIFF_GUARD=""; DIFF_GUARD_EXCLUDE=""; DIFF_GUARD_EXTRA=""
 MAX_STOP_RUNS=""; MAX_SAME_FAILURE=""; MAX_VERIFY_ROUNDS=""; REUSE_GREEN_RUNS=""; BASE_BRANCH=""
 # shellcheck disable=SC1091
 [ -f .workflow/config.env ] && . .workflow/config.env
@@ -91,7 +91,9 @@ log_event() { # slice, event, detail
   printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "${3:-}" >> "$WORK_DIR/build-log.tsv" 2>/dev/null || true
 }
 HISTORY=".workflow/failure-history.tsv"
+audit_on() { [ "${SELF_AUDIT:-true}" != false ]; }   # SELF_AUDIT=false: no history, snapshots or work-item rows
 history_add() { # source, slice, key, detail: one line in the repo-wide failure history (never fails the caller)
+  audit_on || return 0
   # Column 7 (snapshot) is the commit that holds the failing code, when the caller set HIST_SNAP: /wf-retro
   # --replay runs a proposed rule against it. Older 6-column lines stay valid.
   local d; d="$(printf '%s' "${4:-}" | tr '\t\r\n' '   ' | cut -c1-200)"
@@ -108,6 +110,7 @@ history_add() { # source, slice, key, detail: one line in the repo-wide failure 
 # nothing when it cannot. Clean tree: HEAD.
 snapshot_tree() {
   local idx tr c=""
+  audit_on || return 0
   git rev-parse -q --verify HEAD >/dev/null 2>&1 || return 0
   if dirty_outside_workflow; then
     idx="$(mktemp)" || return 0
@@ -717,9 +720,9 @@ cmd_pr() {
       else echo "DIFF-GUARD: findings above are IMPORTANT findings for the branch check"; fi
     fi
   fi
-  item_row head "$(git rev-parse HEAD)"
+  audit_on && item_row head "$(git rev-parse HEAD)"
   # Keep the head reachable after a squash merge and branch delete, for /wf-retro --replay (local ref only).
-  git update-ref "refs/wf/head/$(safe "$(basename "$WORK_DIR")")" HEAD >/dev/null 2>&1 || true
+  audit_on && git update-ref "refs/wf/head/$(safe "$(basename "$WORK_DIR")")" HEAD >/dev/null 2>&1 || true
   log_event PR pr "$mb"
 }
 
@@ -742,6 +745,7 @@ item_row() { # field (head|tokens|note), value: set it on the active work item's
 }
 
 cmd_usage() {
+  audit_on || { echo "SKIPPED: SELF_AUDIT=false in .workflow/config.env (the self-correcting audit is off)"; exit 0; }
   need_work
   local t="${1:-}"; shift 2>/dev/null || true
   case "$t" in ''|*[!0-9]*) die "usage: wf.sh usage <tokens> [note]   (whole number, e.g. from your editor's usage view)" ;; esac
@@ -773,6 +777,7 @@ cmd_report() {
 }
 
 cmd_record() {
+  audit_on || { echo "SKIPPED: SELF_AUDIT=false in .workflow/config.env (the self-correcting audit is off)"; exit 0; }
   local area="${1:-}" key="${2:-}"; shift 2 2>/dev/null || true
   case "$area" in ci|review|ui|test|lint|types|build|process) ;;
     *) die "usage: wf.sh record ci|review|ui|test|lint|types|build|process <key> <text>   (key: a stable name, e.g. the CI check, rule id or test)" ;; esac
@@ -789,6 +794,7 @@ cmd_record() {
 # Kept apart from measured failures (source observe-*): /wf-retro weighs it as weaker evidence.
 OBS_AREAS="ci|review|ui|test|lint|types|build|process|plan|tooling|docs"
 cmd_observe() {
+  audit_on || { echo "SKIPPED: SELF_AUDIT=false in .workflow/config.env (the self-correcting audit is off)"; exit 0; }
   local sl="${1:-}" area="${2:-}" key="${3:-}"; shift 3 2>/dev/null || true
   local use="usage: wf.sh observe <S|PR> $OBS_AREAS <short-kebab-key> <what happened and what it cost>"
   [ -n "$sl" ] && [ "$(safe "$sl")" = "$sl" ] || die "$use"

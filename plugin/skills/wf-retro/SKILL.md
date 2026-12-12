@@ -18,6 +18,10 @@ This skill is run by this chat, alone: no subagents, except the read-only `verif
 **Chat titles:** run by hand, name this chat `retro · /wf-retro` (rule: **Chat titles**). Run from
 `/wf-pr`, stay in that chat.
 
+**Master switch:** `SELF_AUDIT=false` in `.workflow/config.env` turns the whole audit off. Then this skill
+does nothing: say "The self-correcting audit is off (`SELF_AUDIT=false`)" in one line and stop
+(`retro.sh` prints `OFF` and exits). `RETRO_AFTER_PR=false` only stops the automatic run after a PR.
+
 `<RETRO>` is `bash <this skill's folder>/scripts/retro.sh` (copy install: `.cursor/skills/wf-retro/scripts/retro.sh`).
 
 ## Two modes

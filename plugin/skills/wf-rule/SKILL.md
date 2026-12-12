@@ -13,6 +13,8 @@ This skill is run by this chat, alone: no subagents. It is not a work-item stage
 `.workflow/active.env` alone and does not run during `PHASE=build` (finish or pause the build first, since a
 new rule changes what the gate accepts).
 **Chat titles:** name this chat `rules · /wf-rule` (rule: **Chat titles**).
+**`SELF_AUDIT=false`** in `.workflow/config.env`: skip the replay, the candidate trial and the rule ledger
+(`retro.sh --replay`, `--rule-add`, `--rule-promote`); prove the rule with its good and bad examples only.
 
 ## 1. Pick the candidates
 - Read `.workflow/findings-ledger.md`, `.workflow/config.env` (`LINT_CMD`, `RULE_THRESHOLD`, default 2) and

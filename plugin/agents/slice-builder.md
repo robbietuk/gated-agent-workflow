@@ -16,7 +16,7 @@ verifier's findings: go straight to them.
 3. Implement the minimum code that makes them pass. When you end your run the hook runs the gate (build,
    tests, `LINT_CMD`, locked tests, diff guard) and sends you any failure: fix the code, never the tests,
    and never silence a check. You can run `bash <wf.sh> gate <S>` yourself at any time.
-4. Before you end with GREEN, report what cost you a redo or real friction in this slice (a first approach
+4. Before you end with GREEN (skip this when `.workflow/config.env` has `SELF_AUDIT=false`), report what cost you a redo or real friction in this slice (a first approach
    thrown away, a test that needed several tries, a tool that would not start, a plan or design gap you had
    to guess around): `bash <wf.sh> observe <S> <area> <short-kebab-key> "<what happened, what it cost>"`,
    areas plan, tooling, docs, test, ui, lint, types, build. At most 3; none is fine. Gate failures are

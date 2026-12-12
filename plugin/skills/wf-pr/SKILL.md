@@ -69,6 +69,8 @@ Either way, record each thing the user sent back first, in general terms, so rep
 `.workflow/failure-history.tsv` when it is the same kind of problem.
 
 ## 7. Retro audit (automatic, after the hand-over)
+Skip this whole step, and the `record` calls above, when `.workflow/config.env` has `SELF_AUDIT=false` (the
+audit's master switch; `wf.sh` ignores them then anyway).
 **First, report the trends you saw across this work item**, while they are in context: the slice agents
 reported their own steps, so look across them. Read `build-report.md`, `decisions.md`, `notes.md`, the
 work item's lines in `.workflow/failure-history.tsv` and this chat. For each pattern that showed up in two

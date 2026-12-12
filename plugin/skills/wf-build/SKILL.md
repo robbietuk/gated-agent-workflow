@@ -48,7 +48,7 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    - **A finding you think is wrong**: never drop it silently. Resume the verifier once with your
      counter-evidence (a run, a `file:line`); it decides. If it stands, fix it or brief.
    - **STOP**, or a plan problem you find yourself: **Stop and brief**.
-6. **Report what you noticed** while it is still in this chat: the audit after the PR (`/wf-retro`) cannot
+6. **Report what you noticed** (skip with `SELF_AUDIT=false`) while it is still in this chat: the audit after the PR (`/wf-retro`) cannot
    read chats. For each thing in this slice that cost a redo or real friction, and that a better plan,
    check, tool or doc would have prevented, run `<WF> observe <S> <area> <short-kebab-key> "<what happened,
    what it cost>"` (areas: plan, tooling, docs, test, ui, lint, types, build, ci, review, process). Examples:

@@ -301,6 +301,17 @@ r="$(section "$(bash "$RETRO" 2>&1)" RULES)"
 has "an ast-grep rule's hits reach the ledger (COSTLY when agents trip on it every time)" "$r" "no-swallow | 2026-11-24 | 4 | 3 / 3 | - -> - | COSTLY"
 has "a TID251 sub-key counts for a lint:TID251 rule" "$r" "ban-sleep-e2e | 2026-11-24 | 4 | 3 / 3 |"
 
+# Master switch: SELF_AUDIT=false turns every mode off and writes nothing.
+cp .workflow/retro-decisions.tsv "$TMP/dec.before"
+printf 'SELF_AUDIT=false\n' >> .workflow/config.env
+out="$(bash "$RETRO" 2>&1)"; rc=$?
+[ $rc -eq 0 ] && has "SELF_AUDIT=false: the report says the audit is off" "$out" "OFF: SELF_AUDIT=false" || bad "SELF_AUDIT=false exit $rc" "$out"
+hasnt "SELF_AUDIT=false: no offenders are listed" "$out" "## OFFENDERS"
+bash "$RETRO" --decide lint:off rejected "should not land" > /dev/null 2>&1
+cmp -s .workflow/retro-decisions.tsv "$TMP/dec.before" && ok "SELF_AUDIT=false: --decide writes nothing" || bad "--decide wrote with SELF_AUDIT=false"
+sed -i.bak '/^SELF_AUDIT=false$/d' .workflow/config.env && rm -f .workflow/config.env.bak
+has "SELF_AUDIT back on: the report runs again" "$(bash "$RETRO" 2>&1)" "## OFFENDERS"
+
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"
 
