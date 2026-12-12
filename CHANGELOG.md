@@ -59,6 +59,15 @@ Follow-ups to `/wf-retro` from the literature check (issue #35).
   The order is in `skills/wf-retro/references/check-first.md`; the worked
   examples are in `/wf-rule`'s how-to (#40).
 - Settings `GATE_AUDIT_EVERY` (default 10) and `LESSONS_EXPORT_DIR` (empty).
+- **From the literature check** (arXiv 2611.14326 falsification-gated memory,
+  Cursor Bugbot learning, Lauren Tan): `--replay` runs **decoys**
+  (`--decoy "<cmd>"`, look-alike code the rule must pass) and needs at least
+  one, plus `--min-flagged` (2) old failures, for a KEEP. Hits in today's
+  code are WEAK, not a refusal; with `--new-only` they are a backlog for a
+  cleanup work item (block new cases first). New rules start as
+  **candidates** for `RULE_TRIAL_ITEMS` (3) work items; `--rule-promote`
+  makes one active once its trial had no false alarms
+  (`review:false-alarm-<id>`). Setting `RULE_TRIAL_ITEMS` (default 3).
 
 ## [3.2.0] - not yet tagged
 

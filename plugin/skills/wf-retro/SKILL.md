@@ -120,9 +120,10 @@ for each, so the next retro counts it, and propose a remedy for it the same way 
    commit each (`chore(retro): <what> [<key>]`):
    - **A rule:** add or update the ledger row, then follow `/wf-rule` for it in this chat (its own
      branch rules apply; one rule per accepted proposal). `/wf-rule` replays the rule against this repo's
-     real history (`retro.sh --replay --key <the offender's keys>`): a rule the replay REFUSES is not
-     committed, whatever was accepted; tell the user and propose a sharper one. It also adds the rule to
-     `.workflow/rules.tsv` with the offender's keys as its targets, so later runs can tell if it worked.
+     real history and on look-alike decoys (`retro.sh --replay --key <the offender's keys> --decoy ...`): a
+     rule the replay REFUSES is not committed, whatever was accepted, and a WEAK one is narrowed first; tell
+     the user and propose a sharper one. It adds the rule to `.workflow/rules.tsv` as a **candidate** with the
+     offender's keys as its targets, so later runs can tell if it worked.
    - **Config / CI checks:** edit `.workflow/config.env` or `.workflow/ci-checks.md`, then run `LINT_CMD`
      and `TEST_CMD` once: green, or red only on violations you list (and propose a cleanup work item).
    - **A test to fix:** do not fix it here. Write the one-paragraph `/wf-start` brief (test, failures,
@@ -150,6 +151,11 @@ sharper and smaller over time, not only longer. After the offender proposals, ad
 - **`QUIET`**: run `retro.sh --replay` for it. Still flags its old failures: it is preventing them, keep it.
   Flags nothing (not running, or the code it guarded is gone): say so; that is evidence for the user, not a
   removal.
+- **`CANDIDATE`**: a rule in its trial (new or changed code only, or a warning, for `RULE_TRIAL_ITEMS`
+  work items). `READY TO PROMOTE`: propose making it an error on all code (`retro.sh --rule-promote <id>`,
+  a normal yes). `FALSE ALARMS`: it flagged good code (`review:false-alarm-<id>` keys): propose a narrower
+  version and a new replay, never promotion. A false alarm a person points out at the code read or in a
+  PR reply to a bot is recorded the same way (`wf.sh record review false-alarm-<id> "<text>"`).
 - **Wording and overlap:** rules or lessons that say the same thing, or say it at length. Propose a merge
   (`retro.sh --rule-merge <id> <into>`, the narrower scope wins) or a shorter wording (`--rule-edit`).
   Lessons: at most 15 lines, each one line. More than 15 active rules: propose merges.

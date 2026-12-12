@@ -16,13 +16,19 @@
 #            rejected / later keys stay quiet until they hit RETRO_MIN_ITEMS more work items; accepted keys
 #            come back as REGRESSED if they fail again after the decision. Dates are timestamps
 #            (YYYY-MM-DDTHH:MM:SS), so a failure later on the day of a decision counts as after it.
-#        bash retro.sh --replay --key <key>[,<key>...] [--items N] [--with "<paths>"] [--expect <regex>] -- <check>
+#        bash retro.sh --replay --key <key>[,<key>...] [--items N] [--with "<paths>"] [--expect <regex>]
+#                     [--decoy "<cmd>"]... [--min-flagged N] [--new-only] -- <check>
 #            replay test for a new rule: runs <check> in a throwaway worktree at each kept snapshot of those
 #            keys' failures in the last N work items (default 5; it must flag them), then at those work
 #            items' heads and the current HEAD (it must pass). --with copies the rule's files (config,
 #            rules/) from this tree into each worktree first. --expect: a hit counts only if the output
-#            matches the regex. Exit 0 = KEEP, 1 = WEAK or REFUSE, 2 = cannot run or nothing to replay.
-#        bash retro.sh --rule-add <id> <fires key,...> <target key,...|-> <summary>
+#            matches the regex. --decoy: a command that runs the rule on look-alike code that must pass (its
+#            good examples, rule-tests' valid cases): the falsification probes, at least one needed for KEEP.
+#            --min-flagged (default 2): old failures it must flag before a KEEP. --new-only: the rule will run
+#            on new or changed code only (warning first), so hits in today's code are a backlog for a cleanup
+#            work item, not a refusal. Exit 0 = KEEP, 1 = WEAK or REFUSE, 2 = cannot run or nothing to replay.
+#        bash retro.sh --rule-add <id> <fires key,...> <target key,...|-> <summary>   (starts as a candidate)
+#        bash retro.sh --rule-promote <id>                  (candidate -> active, after its trial)
 #        bash retro.sh --rule-edit <id> <new summary>       (reworded or simplified)
 #        bash retro.sh --rule-merge <id> <into id>          (two rules become one; keys move to <into id>)
 #        bash retro.sh --rule-retire <id> --approved-by <person> <reason>
@@ -82,19 +88,33 @@ case "${1:-}" in
       || { echo "usage: retro.sh --rule-add <id> <fires key,...> <target key,...|-> <summary>" >&2; exit 2; }
     [ -f "$RULES" ] || printf '%s\n' "$RULES_HEAD" > "$RULES"
     [ -z "$(rule_field "$id" 2)" ] || { echo "retro: rule $id is already in $RULES (use --rule-edit)" >&2; exit 2; }
-    printf '%s\t%s\t%s\t%s\tactive\t%s\n' "$(date '+%Y-%m-%d')" "$id" "$(clean "$fires" | tr -d ' ')" "$(clean "$targets" | tr -d ' ')" "$(clean "$*")" >> "$RULES"
-    rules_log "added rule $id (fires $fires, targets $targets): $*"
-    echo "RULE ADDED $id -> $RULES"; exit 0 ;;
+    printf '%s\t%s\t%s\t%s\tcandidate\t%s\n' "$(date '+%Y-%m-%d')" "$id" "$(clean "$fires" | tr -d ' ')" "$(clean "$targets" | tr -d ' ')" "$(clean "$*")" >> "$RULES"
+    rules_log "added rule $id as a candidate (fires $fires, targets $targets): $*"
+    echo "RULE ADDED $id -> $RULES as a candidate: run it on new code only or as a warning for its trial (RULE_TRIAL_ITEMS work items), then --rule-promote."; exit 0 ;;
+  --rule-promote)
+    # A candidate becomes active (an error everywhere) after a trial with no false alarms: a normal yes.
+    shift; here; id="${1:-}"
+    [ -n "$id" ] || { echo "usage: retro.sh --rule-promote <id>" >&2; exit 2; }
+    [ "$(rule_field "$id" 5)" = candidate ] || { echo "retro: no candidate rule $id in $RULES" >&2; exit 2; }
+    trial="$(kv RULE_TRIAL_ITEMS)"; case "$trial" in ''|*[!0-9]*) trial=3 ;; esac
+    added="$(rule_field "$id" 1)"
+    since="$( { [ -f .workflow/failure-history.tsv ] && awk -F'\t' 'NR > 1 && NF >= 5 { print $1 "\t" $2 }' .workflow/failure-history.tsv; [ -f .workflow/work-items.tsv ] && awk -F'\t' 'NR > 1 && $2 != "" { print $1 "\t" $2 }' .workflow/work-items.tsv; } \
+      | sort | awk -F'\t' -v a="$added" '!s[$2]++ && substr($1, 1, 10) > a { c++ } END { print c + 0 }')"
+    [ "$since" -ge "$trial" ] || { echo "retro: $id has had $since of $trial trial work items (RULE_TRIAL_ITEMS): too early to promote" >&2; exit 2; }
+    fa="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="review:false-alarm-$id" -v a="$added" 'NR > 1 && $5 == k && substr($1, 1, 10) > a { c++ } END { print c + 0 }' .workflow/failure-history.tsv)"
+    [ "${fa:-0}" -eq 0 ] || { echo "retro: $id has ${fa} false alarms (review:false-alarm-$id) in its trial: narrow it (--rule-edit, new replay) before promoting" >&2; exit 2; }
+    rules_set "$id" 5 active; rules_log "promoted rule $id to active after $since trial work items"
+    echo "RULE PROMOTED $id: make it an error on all code now (its own commit)."; exit 0 ;;
   --rule-edit)
     shift; here; id="${1:-}"; shift 2>/dev/null || true
     [ -n "$id" ] && [ -n "$*" ] || { echo "usage: retro.sh --rule-edit <id> <new summary>" >&2; exit 2; }
-    [ "$(rule_field "$id" 5)" = active ] || { echo "retro: no active rule $id in $RULES" >&2; exit 2; }
+    case "$(rule_field "$id" 5)" in active|candidate) ;; *) echo "retro: no active or candidate rule $id in $RULES" >&2; exit 2 ;; esac
     rules_set "$id" 6 "$(clean "$*")"; rules_log "reworded rule $id: $*"
     echo "RULE EDITED $id"; exit 0 ;;
   --rule-merge)
     shift; here; from="${1:-}"; into="${2:-}"
     [ -n "$from" ] && [ -n "$into" ] && [ "$from" != "$into" ] || { echo "usage: retro.sh --rule-merge <id> <into id>" >&2; exit 2; }
-    [ "$(rule_field "$from" 5)" = active ] && [ "$(rule_field "$into" 5)" = active ] || { echo "retro: both rules must be active in $RULES" >&2; exit 2; }
+    case "$(rule_field "$from" 5) $(rule_field "$into" 5)" in active\ active|candidate\ active|active\ candidate|candidate\ candidate) ;; *) echo "retro: both rules must be active or candidate in $RULES" >&2; exit 2 ;; esac
     for c in 3 4; do
       v="$(printf '%s,%s\n' "$(rule_field "$into" $c)" "$(rule_field "$from" $c)" | tr ',' '\n' | grep -v -e '^$' -e '^-$' | awk '!s[$0]++' | paste -sd, -)"
       rules_set "$into" $c "${v:--}"
@@ -108,7 +128,7 @@ case "${1:-}" in
     shift 3 2>/dev/null || true
     [ -n "$id" ] && [ -n "$by" ] && [ -n "$*" ] \
       || { echo "usage: retro.sh --rule-retire <id> --approved-by <person> <reason>   (needs that person's explicit yes to removing this one rule)" >&2; exit 2; }
-    [ "$(rule_field "$id" 5)" = active ] || { echo "retro: no active rule $id in $RULES" >&2; exit 2; }
+    case "$(rule_field "$id" 5)" in active|candidate) ;; *) echo "retro: no active or candidate rule $id in $RULES" >&2; exit 2 ;; esac
     ph="$( [ -f .workflow/active.env ] && sed -n 's/^PHASE=//p' .workflow/active.env | tail -n 1)"
     [ "$ph" != build ] || { echo "retro: refused during PHASE=build: rules are not removed in the middle of a build" >&2; exit 2; }
     rules_set "$id" 5 "retired:$(date '+%Y-%m-%d'):$(clean "$by" | tr ' :' '__')"
@@ -121,10 +141,14 @@ case "${1:-}" in
   # ---- replay test for a proposed rule --------------------------------------------------------------------
   --replay)
     shift; here
-    keys=""; n=5; with=""; expect=""
+    keys=""; n=5; with=""; expect=""; minf=2; newonly=0; decoys=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --key) keys="${2:-}"; shift 2 ;;
+        --decoy) decoys="$decoys${2:-}
+"; shift 2 ;;
+        --min-flagged) minf="${2:-}"; shift 2 ;;
+        --new-only) newonly=1; shift ;;
         --items) n="${2:-}"; shift 2 ;;
         --with) with="${2:-}"; shift 2 ;;
         --expect) expect="${2:-}"; shift 2 ;;
@@ -134,7 +158,8 @@ case "${1:-}" in
     done
     cmd="$*"
     case "$n" in ''|*[!0-9]*) n=5 ;; esac
-    [ -n "$keys" ] && [ -n "$cmd" ] || { echo "usage: retro.sh --replay --key <key>[,<key>...] [--items N] [--with \"<paths>\"] [--expect <regex>] -- <check command>" >&2; exit 2; }
+    case "$minf" in ''|*[!0-9]*) minf=2 ;; esac
+    [ -n "$keys" ] && [ -n "$cmd" ] || { echo "usage: retro.sh --replay --key <key>[,<key>...] [--items N] [--with \"<paths>\"] [--expect <regex>] [--decoy \"<cmd>\"]... [--min-flagged N] [--new-only] -- <check command>" >&2; exit 2; }
     H=.workflow/failure-history.tsv; IT=.workflow/work-items.tsv
     # The last N work items, by first date seen; then their snapshots of these keys, and their heads.
     recent="$( { [ -f "$H" ] && awk -F'\t' 'NR > 1 && NF >= 5 { print $1 "\t" $2 }' "$H"; [ -f "$IT" ] && awk -F'\t' 'NR > 1 && $2 != "" { print $1 "\t" $2 }' "$IT"; } \
@@ -144,6 +169,7 @@ case "${1:-}" in
     [ -n "$bad" ] || { echo "REPLAY: nothing to replay: no kept snapshot of $keys in the last $n work items (snapshots are kept from v3.3.0 on, in this clone only)."; exit 2; }
     echo "# wf-retro replay: $cmd"
     echo "Keys: $keys  Work items: last $n  With: ${with:-nothing, each snapshot keeps its own config}  Expect: ${expect:-any failure}"
+    echo "Decoys: $(printf '%s' "$decoys" | grep -c .)  Min flagged: $minf  Mode: $([ "$newonly" = 1 ] && echo 'new code only (existing hits = backlog)' || echo 'whole code')"
     WT="$(mktemp -d)" || exit 2
     trap 'git worktree remove --force "$WT/w" >/dev/null 2>&1; rm -rf "$WT"' EXIT
     run_at() { # sha -> prints "HIT" or "PASS" or "SKIP <why>"
@@ -168,18 +194,35 @@ EOF_BAD
       [ -n "$sha" ] || continue
       r="$(run_at "$sha")"
       case "$r" in PASS) clean_runs=$((clean_runs + 1)); echo "PASSED   merged code  ${sha:0:12}  $what" ;;
-        HIT) alarms=$((alarms + 1)); [ "$sha" = "$(git rev-parse HEAD)" ] && headbad=1
-             echo "HIT      merged code  ${sha:0:12}  $what   <- false alarm, or a real case that was merged: look"; tail -n 5 "$WT/out" | sed 's/^/         | /' ;;
+        HIT) if [ "$sha" = "$(git rev-parse HEAD)" ]; then headbad=1
+               echo "BACKLOG  current code ${sha:0:12}  $what   <- existing cases (or false alarms): look"
+             else alarms=$((alarms + 1))
+               echo "HIT      merged code  ${sha:0:12}  $what   <- false alarm, or a real case that was merged: look"; fi
+             tail -n 5 "$WT/out" | sed 's/^/         | /' ;;
         *) skipped=$((skipped + 1)); echo "SKIPPED  ${sha:0:12}  $what ($r)" ;; esac
     done <<EOF_GOOD
 $good
 EOF_GOOD
+    # Falsification probes: look-alike code the rule must leave alone (arXiv 2611.14326: without them harmful
+    # updates rose from 3.6% to 10.6%). Run from the repo, where --with's files already are.
+    nd=0; dfail=0
+    while IFS= read -r dc; do
+      [ -n "$dc" ] || continue; nd=$((nd + 1))
+      if ( cd "$ROOT" && bash -c "$dc" ) > "$WT/out" 2>&1 </dev/null; then echo "PASSED   decoy        $dc"
+      else dfail=$((dfail + 1)); echo "ALARM    decoy        $dc   <- flags look-alike code it must pass"; tail -n 5 "$WT/out" | sed 's/^/         | /'; fi
+    done <<EOF_DECOY
+$decoys
+EOF_DECOY
     echo
-    echo "Old failures flagged: $caught of $((caught + missed))   Merged code passed: $clean_runs of $((clean_runs + alarms))   Skipped: $skipped"
-    if [ "$headbad" = 1 ]; then echo "REPLAY: REFUSE - the rule fails the current code: fix those hits first (wf-rule step 4) or narrow it."; exit 1
-    elif [ "$caught" -eq 0 ]; then echo "REPLAY: REFUSE - the rule flags none of the failures it is meant to stop."; exit 1
+    echo "Old failures flagged: $caught of $((caught + missed))   Merged code passed: $clean_runs of $((clean_runs + alarms))   Decoys passed: $((nd - dfail)) of $nd   Current code: $([ "$headbad" = 1 ] && echo hits || echo clean)   Skipped: $skipped"
+    if [ "$caught" -eq 0 ]; then echo "REPLAY: REFUSE - the rule flags none of the failures it is meant to stop."; exit 1
+    elif [ "$headbad" = 1 ] && [ "$newonly" != 1 ]; then echo "REPLAY: WEAK - today's code already has hits: adopt it on new code only (--new-only, warning first) with a cleanup work item, or narrow it."; exit 1
+    elif [ "$dfail" -gt 0 ]; then echo "REPLAY: WEAK - it flags look-alike code it must pass (decoys): narrow it."; exit 1
     elif [ "$missed" -gt 0 ] || [ "$alarms" -gt 0 ]; then echo "REPLAY: WEAK - it misses some old failures or hits merged code: narrow or sharpen it, or explain each line."; exit 1
-    else echo "REPLAY: KEEP - it flags every old failure and passes the merged code."; exit 0; fi ;;
+    elif [ "$nd" -eq 0 ]; then echo "REPLAY: WEAK - no decoys: add --decoy with look-alike code it must pass (its good examples) before keeping it."; exit 1
+    elif [ "$caught" -lt "$minf" ]; then echo "REPLAY: WEAK - too few old failures to prove it ($caught flagged, --min-flagged $minf): keep it as a candidate and replay later."; exit 1
+    elif [ "$headbad" = 1 ]; then echo "REPLAY: KEEP (new code only) - it flags every old failure, passes merged code and decoys; today's hits are a backlog: open a cleanup work item."; exit 0
+    else echo "REPLAY: KEEP - it flags every old failure, passes the merged code and every decoy."; exit 0; fi ;;
 
   # ---- prune kept snapshots ------------------------------------------------------------------------------
   --prune-snaps)
@@ -366,7 +409,8 @@ if [ "$HAVE" = 1 ]; then
   IT=.workflow/work-items.tsv; [ -f "$IT" ] || IT=/dev/null
   GA="$( [ -f .workflow/gate-audit.md ] && sed -n 's/^## \([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\).*/\1/p' .workflow/gate-audit.md | tail -n 1)"
   GE="$(kv GATE_AUDIT_EVERY)"; case "$GE" in ''|*[!0-9]*) GE=10 ;; esac
-  awk -F'\t' -v decf="$DEC" -v rulef="$RF" -v itf="$IT" -v lastaudit="$GA" -v every="$GE" '
+  TRIAL="$(kv RULE_TRIAL_ITEMS)"; case "$TRIAL" in ''|*[!0-9]*) TRIAL=3 ;; esac
+  awk -F'\t' -v trial="$TRIAL" -v decf="$DEC" -v rulef="$RF" -v itf="$IT" -v lastaudit="$GA" -v every="$GE" '
     function rate(h, n) { return n > 0 ? sprintf("%.2f", h / n) : "-" }
     function haskey(list, k,   n, i, a) { # k is listed, or a listed key is a prefix of k ("lint:TID251" covers "lint:TID251:time.sleep")
       n = split(list, a, ","); for (i = 1; i <= n; i++) if (a[i] != "" && (k == a[i] || index(k, a[i] ":") == 1)) return 1
@@ -389,10 +433,10 @@ if [ "$HAVE" = 1 ]; then
       ni = 0; for (it in idate) { ni++; itn[ni] = it }
       for (i = 2; i <= ni; i++) { t = itn[i]; j = i - 1; while (j > 0 && (idate[itn[j]] > idate[t] || (idate[itn[j]] == idate[t] && itn[j] > t))) { itn[j + 1] = itn[j]; j-- } itn[j + 1] = t }
       print ""
-      act = 0; for (r = 1; r <= nr; r++) if (rst[r] == "active") act++
-      print "## RULES (adaptive ledger, " act " active: id | added | work items since | fired: times / work items | targets per work item before -> after | verdict)"
+      act = 0; cand = 0; for (r = 1; r <= nr; r++) { if (rst[r] == "active") act++; if (rst[r] == "candidate") cand++ }
+      print "## RULES (adaptive ledger, " act " active, " cand " candidate: id | added | work items since | fired: times / work items | targets per work item before -> after | verdict)"
       for (r = 1; r <= nr; r++) {
-        if (rst[r] != "active") continue
+        if (rst[r] != "active" && rst[r] != "candidate") continue
         n = items(radd[r], ""); ft = hits(rf[r], radd[r], ""); fi = fireditems(rf[r], radd[r])
         if (rt[r] == "-" || rt[r] == "") { bt = "-"; at = "-"; tb = 0; ta = 0 }
         else { nb = items("", radd[r]); tb = hits(rt[r], "", radd[r]); ta = hits(rt[r], radd[r], ""); bt = rate(tb, nb); at = rate(ta, n) }
@@ -401,9 +445,14 @@ if [ "$HAVE" = 1 ]; then
         else if (fi * 2 >= n) v = "COSTLY (it trips in " fi " of " n " work items: agents keep hitting it; make its message name the fix)"
         else if (ft == 0 && (bt == "-" || ta == 0)) v = "QUIET (no hits since added: it may be preventing the mistake, or not running; --replay shows which)"
         else v = "WORKING"
+        if (rst[r] == "candidate") { fa = hits("review:false-alarm-" rid[r], radd[r], "")
+          if (fa > 0) v = "CANDIDATE, " fa " FALSE ALARMS in its trial (review:false-alarm-" rid[r] "): narrow it before promoting"
+          else if (n < trial) v = "CANDIDATE, trial " n " of " trial " work items (new code only or a warning)"
+          else if (v ~ /^(NOT WORKING|COSTLY)/) v = "CANDIDATE, trial done but " v
+          else v = "CANDIDATE, READY TO PROMOTE (trial done, no false alarms; " v "): ask, then --rule-promote " rid[r] }
         printf "%s | %s | %d | %d / %d | %s -> %s | %s\n", rid[r], radd[r], n, ft, fi, bt, at, v
       }
-      if (act == 0) print "None in .workflow/rules.tsv yet."
+      if (act + cand == 0) print "None in .workflow/rules.tsv yet."
       else if (act > 15) print "Many rules (" act "): propose merges and rewording to keep the set small."
       print ""
       print "## MEASURE (decisions: key | decision | date | before: hits / work items | after: hits / work items | per work item before -> after)"

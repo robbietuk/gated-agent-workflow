@@ -126,10 +126,11 @@ has "a rule with no hits is QUIET" "$rules" "quiet-one | 2026-11-01 | 8 | 0 / 0 
 hasnt "a retired rule is not evaluated" "$rules" "old-one"
 out="$(bash "$RETRO" --rule-add sleep-ui lint:TID251 review:sleep-in-ui "no time.sleep in ui/" 2>&1)"
 has "--rule-add adds a rule" "$out" "RULE ADDED sleep-ui"
+has "--rule-add starts it as a candidate" "$out" "as a candidate"
 has "a new rule is TOO EARLY" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "sleep-ui | $(date '+%Y-%m-%d') | 0 | 0 / 0 |"
 [ "$(expect_rc bash "$RETRO" --rule-add sleep-ui lint:X - again)" = 2 ] && ok "--rule-add refuses a duplicate id" || bad "duplicate rule"
 expect_rc bash "$RETRO" --rule-edit sleep-ui "Use qtbot.waitUntil, not time.sleep, in ui/" >/dev/null
-grep -q '	sleep-ui	.*	active	Use qtbot.waitUntil' .workflow/rules.tsv && ok "--rule-edit rewords a rule" || bad "rule edit" "$(cat .workflow/rules.tsv)"
+grep -q '	sleep-ui	.*	candidate	Use qtbot.waitUntil' .workflow/rules.tsv && ok "--rule-edit rewords a rule" || bad "rule edit" "$(cat .workflow/rules.tsv)"
 expect_rc bash "$RETRO" --rule-merge line-length error-log >/dev/null
 grep -q '	line-length	.*	merged:error-log	' .workflow/rules.tsv && ok "--rule-merge marks the merged rule" || bad "merge status" "$(cat .workflow/rules.tsv)"
 awk -F'\t' '$2 == "error-log" { print $3 "|" $4 }' .workflow/rules.tsv | grep -qx 'lint:E501|review:missing-error-log' && ok "--rule-merge keeps keys without duplicates" || bad "merge keys" "$(cat .workflow/rules.tsv)"
@@ -152,6 +153,20 @@ printf '2026-11-08\tban-pickle\tlint:TID251:pickle\t-\tactive\tno pickle\n' >> .
 has "a narrower fires key does not count another ban" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "ban-pickle | 2026-11-08 | 2 | 0 / 0 |"
 cp "$TMP/rules.keep" .workflow/rules.tsv
 sed -i.bak '/lint:TID251:time.sleep/d' .workflow/failure-history.tsv && rm -f .workflow/failure-history.tsv.bak
+
+# A candidate rule (trial stage): shown with its trial, promoted only after RULE_TRIAL_ITEMS work items without false alarms.
+printf '2026-11-09\tcand\tlint:CAND\t-\tcandidate\ttrial rule\n' >> .workflow/rules.tsv
+has "RULES shows a candidate in its trial" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "cand | 2026-11-09 | 1 | 0 / 0 | - -> - | CANDIDATE, trial 1 of 3"
+[ "$(expect_rc bash "$RETRO" --rule-promote cand)" = 2 ] && ok "--rule-promote refuses during the trial" || bad "promote too early"
+printf 'RULE_TRIAL_ITEMS=1\n' > .workflow/config.env
+has "RULES says when a candidate is ready" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "CANDIDATE, READY TO PROMOTE"
+printf '2026-11-10\twi-i\tS1\trecord-review\treview:false-alarm-cand\tflagged a log call\n' >> .workflow/failure-history.tsv
+has "RULES shows false alarms in a trial" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "CANDIDATE, 1 FALSE ALARMS"
+[ "$(expect_rc bash "$RETRO" --rule-promote cand)" = 2 ] && ok "--rule-promote refuses a candidate with false alarms" || bad "promote with false alarm"
+sed -i.bak '/review:false-alarm-cand/d' .workflow/failure-history.tsv && rm -f .workflow/failure-history.tsv.bak
+has "--rule-promote promotes after the trial" "$(bash "$RETRO" --rule-promote cand 2>&1)" "RULE PROMOTED cand"
+grep -q '	cand	lint:CAND	-	active	' .workflow/rules.tsv && ok "a promoted rule is active" || bad "promote status" "$(cat .workflow/rules.tsv)"
+rm .workflow/config.env; cp "$TMP/rules.keep" .workflow/rules.tsv
 
 # ---- MEASURE and GATE CHECK ---------------------------------------------------------------------------
 out="$(bash "$RETRO" 2>&1)"; m="$(section "$out" MEASURE)"
@@ -199,18 +214,36 @@ printf 'import time\ntime.sleep(1)\n' > src/ui.py; git add src && git commit -q 
 printf 'import time\n' > src/ui.py; git commit -q -am "fixed"; GOODSHA="$(git rev-parse HEAD)"
 printf '2026-11-20\twi-r\tS1\trecord-review\treview:sleep-in-ui\tsleep in ui\t%s\n' "$BADSHA" >> .workflow/failure-history.tsv
 printf '2026-11-20\twi-r\t%s\t\t\n' "$GOODSHA" >> .workflow/work-items.tsv
+# Decoys: look-alike code the rule must pass (a comment that mentions sleep, a helper named sleep_until).
+mkdir -p decoys && printf '# no time.sleep here\ndef sleep_until(cond):\n    pass\n' > decoys/ok.py
+DECOY='! grep -rqE "^[^#]*time\.sleep\(" decoys'
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && has "--replay: one old failure is too few for KEEP" "$out" "WEAK - too few old failures" || bad "replay too few exit $rc" "$out"
+printf 'import time\ntime.sleep(2)\n' > src/ui.py; git commit -q -am "bad again"; BAD2="$(git rev-parse HEAD)"
+printf 'import time\n' > src/ui.py; git commit -q -am "fixed again"; GOODSHA="$(git rev-parse HEAD)"
+printf '2026-11-21\twi-s\tS1\trecord-review\treview:sleep-in-ui\tsleep in ui\t%s\n' "$BAD2" >> .workflow/failure-history.tsv
+printf '2026-11-21\twi-s\t%s\t\t\n' "$GOODSHA" >> .workflow/work-items.tsv
 out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
-[ $rc -eq 0 ] && ok "--replay KEEPs a rule that flags the old failure and passes merged code" || bad "replay keep exit $rc" "$out"
+[ $rc -eq 1 ] && has "--replay without a decoy is not a KEEP" "$out" "WEAK - no decoys" || bad "replay no decoy exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "--replay KEEPs a rule that flags the old failures and passes merged code and decoys" || bad "replay keep exit $rc" "$out"
+has "--replay runs the decoy" "$out" "PASSED   decoy"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy '! grep -rq "sleep" decoys' -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && has "--replay: a rule that flags a decoy is WEAK" "$out" "WEAK - it flags look-alike code" || bad "replay decoy alarm exit $rc" "$out"
 has "--replay flags the old snapshot" "$out" "FLAGGED  old failure  ${BADSHA:0:12}"
-has "--replay passes the merged head" "$out" "PASSED   merged code  ${GOODSHA:0:12}  wi-r head"
+has "--replay passes the merged head" "$out" "PASSED   merged code  ${GOODSHA:0:12}  wi-s head"
 out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- 'true' 2>&1)"; rc=$?
 [ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'REPLAY: REFUSE - the rule flags none' && ok "--replay refuses a rule that flags nothing" || bad "replay none exit $rc" "$out"
-out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- '! grep -rq "import time" src' 2>&1)"; rc=$?
-[ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'REPLAY: REFUSE - the rule fails the current code' && ok "--replay refuses a rule that fails the current code" || bad "replay head exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" -- '! grep -rq "import time" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'REPLAY: WEAK - today.s code already has hits' && ok "--replay: hits in today's code are WEAK, not a refusal" || bad "replay head exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" --new-only -- '! grep -rq "import time" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && ok "--new-only still needs merged code to pass (older heads with hits)" || bad "replay new-only exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --items 1 --min-flagged 1 --decoy "$DECOY" --new-only -- '! grep -rq "import time" src' 2>&1)"; rc=$?
+[ $rc -eq 0 ] && has "--new-only: today's hits are a backlog, KEEP (new code only)" "$out" "KEEP (new code only)" || bad "replay new-only keep exit $rc" "$out"
 printf 'time.sleep\n' > rules/banned.txt
 out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
 [ $rc -eq 1 ] && ok "--replay without --with misses (the rule file is not in old snapshots)" || bad "replay without --with exit $rc" "$out"
-out="$(bash "$RETRO" --replay --key review:sleep-in-ui --with rules/banned.txt -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" --with rules/banned.txt -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
 [ $rc -eq 0 ] && ok "--replay --with copies the rule into each snapshot" || bad "replay --with exit $rc" "$out"
 out="$(bash "$RETRO" --replay --key review:sleep-in-ui --expect 'BANNED' -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
 [ $rc -eq 1 ] && has "--expect: a failure without the expected text is not a hit" "$out" "MISSED" || bad "replay --expect exit $rc" "$out"

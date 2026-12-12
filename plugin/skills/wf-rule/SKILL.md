@@ -53,14 +53,23 @@ For each candidate, on a branch `wf/rule/<slug>` from the current development br
    **Replay it against real history** (the good/bad examples prove the rule works on code you wrote for it;
    the replay proves it on the code agents actually wrote here). With the history key(s) the rule is meant
    to stop (from `/wf-retro`, or the ledger row's matching `review:` key):
-   `bash <wf-retro>/scripts/retro.sh --replay --key <key>[,<key>] --with "<the rule's files>" -- <a command that
-   runs only this rule>` (e.g. `ruff check --select TID251 .`, `ast-grep scan --rule rules/<id>.yml`). It runs
-   the rule in a throwaway worktree at each kept snapshot of those failures (it must flag them) and at the
-   head of the last work items and HEAD (it must pass). Run it after step 4, so HEAD is clean.
-   **KEEP**: go on. **WEAK**: for each MISSED line, widen or sharpen the rule; for each HIT on merged code,
-   either it is a real case that was merged (say so; step 4 fixes HEAD) or the rule is too broad (narrow
-   it). **REFUSE**: the rule does not catch what it is for, or fails HEAD: fix it or drop it. "Nothing to
-   replay" (no snapshots yet, a new repo, another clone): say so; the examples are the proof for now.
+   `bash <wf-retro>/scripts/retro.sh --replay --key <key>[,<key>] --with "<the rule's files>" --decoy "<a command
+   that runs the rule on its good examples>" [--new-only] -- <a command that runs only this rule>` (e.g.
+   `ruff check --select TID251 .`, `ast-grep scan --rule rules/<id>.yml`; decoy: `ast-grep test` for its
+   `valid:` cases, or the rule on its good file). It runs the rule in a throwaway worktree at each kept
+   snapshot of those failures (it must flag them, at least `--min-flagged`, default 2), at the head of the
+   last work items (it must pass) and on the **decoys**: look-alike code it must leave alone. Decoys are the
+   falsification probes; without them a rule that is too broad looks fine (arXiv 2611.14326: harmful updates
+   3.6% with them, 10.6% without). Every rule needs at least one near miss among its good examples (a
+   comment that mentions the call, a helper with a similar name, the same call in a folder it does not
+   cover). Hits in today's code (HEAD) are existing cases: fix them in step 4, or, when there are many,
+   adopt the rule on new or changed code only (warning first) with `--new-only` and a cleanup work item:
+   block new cases first, clean up old ones after (Lauren Tan).
+   **KEEP** / **KEEP (new code only)**: go on. **WEAK**: for each MISSED line, widen or sharpen the rule; for
+   each HIT on merged code or ALARM on a decoy, narrow it, or explain why it is a real case; too few old
+   failures: add it as a candidate and replay at promotion. **REFUSE**: it flags none of the failures it is for:
+   fix it or drop it. "Nothing to replay" (no snapshots yet, a new repo, another clone): say so; the examples
+   and decoys are the proof for now.
    Keep the replay output for the rules log.
 4. **Existing cases:** run the rule over the whole repo. Fix every existing hit in the same branch, as a
    separate commit, running `TEST_CMD` after. If there are more than about 20, or a fix would change
@@ -78,7 +87,12 @@ For each candidate, on a branch `wf/rule/<slug>` from the current development br
 - Add it to the adaptive rule ledger, so every `/wf-retro` checks that it is used, works and does not slow
   work down: `bash <wf-retro>/scripts/retro.sh --rule-add <id> <fires> <targets> "<what it enforces>"`, where
   `<fires>` is the key the gate records when the rule trips (e.g. `lint:TID251`) and `<targets>` the key(s)
-  it was added to stop (e.g. `review:sleep-in-ui`), or `-`.
+  it was added to stop (e.g. `review:sleep-in-ui`), or `-`. **A new rule starts as a candidate** (a trial,
+  as Bugbot does with learned rules): for `RULE_TRIAL_ITEMS` (3) work items it runs on new or changed code
+  only, or as a warning where the tool has one. When the verifier or the user finds it flagging good code,
+  record it: `wf.sh record review false-alarm-<id> "<what it flagged>"`. `/wf-retro` offers promotion once the
+  trial is done with no false alarms (`retro.sh --rule-promote <id>`, a normal yes); then it becomes an
+  error on all code.
 - Add a dated line to `.workflow/rules-log.md` (create it if missing): pattern, rule, tool, examples
   proven, replay result, existing hits fixed, prose retired.
 - Show the user: each rule, its message, the bad/good example output, the hits fixed, and the
@@ -88,8 +102,8 @@ For each candidate, on a branch `wf/rule/<slug>` from the current development br
 ## Never
 - Loosen, disable or narrow an existing check, add a suppression, or raise a threshold to make room for a
   rule. The diff guard would refuse it anyway.
-- Write a rule without a bad example it catches and a good example it passes, or keep one the replay
-  REFUSES.
+- Write a rule without a bad example it catches, a good example it passes and at least one near-miss
+  decoy, or keep one the replay REFUSES.
 - Remove an existing rule. Rules are reworded, narrowed or merged by `/wf-retro`; removing one needs the
   user's explicit yes to that one rule (`retro.sh --rule-retire`).
 - Ship a rule that flags code you did not fix, without the user agreeing.
