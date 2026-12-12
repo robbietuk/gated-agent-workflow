@@ -76,6 +76,7 @@ jobs:
           grep -q -- '--rule-retire' plugin/skills/wf-retro/SKILL.md || { echo "::error::wf-retro lost the rule retirement step"; rc=1; }
           grep -q 'SCOPE=gate' plugin/agents/verifier.md || { echo "::error::verifier has no gate-check mode"; rc=1; }
           grep -q 'SCOPE=gate' plugin/skills/wf-retro/SKILL.md || { echo "::error::wf-retro no longer runs the gate check"; rc=1; }
+          grep -q 'Check first, words last' plugin/skills/wf-retro/SKILL.md && [ -f plugin/skills/wf-retro/references/check-first.md ] || { echo "::error::wf-retro lost check-first"; rc=1; }
           exit $rc
 
       - name: Kit scripts parse with bash -n

@@ -45,6 +45,11 @@ Follow-ups to `/wf-retro` from the literature check (issue #35).
   there one by one. Off by default: lessons stay in the repo.
 - `/wf-retro` lists Cursor Bugbot `BUGBOT.md` files and asks for Bugbot's
   learned rules once, to flag contradictions with the repo's lessons and rules.
+- **Check first, words last**: `/wf-retro` now tries a deterministic check
+  for every repeat offender (a linter setting, or an ast-grep / Semgrep
+  structural rule) before a written lesson, and says why when it cannot.
+  How-to with worked examples, including tests that only cover the happy
+  path (#38): `skills/wf-retro/references/check-first.md`.
 - Settings `GATE_AUDIT_EVERY` (default 10) and `LESSONS_EXPORT_DIR` (empty).
 
 ## [3.2.0] - not yet tagged

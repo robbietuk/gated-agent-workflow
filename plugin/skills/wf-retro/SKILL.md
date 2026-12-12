@@ -71,14 +71,23 @@ Group keys with one cause into one proposal (five ruff `E501` hits and a `B008` 
 one config gap). Leave out anything that needs judgement only, or happened for a reason that is gone.
 
 ## 3. Pick the remedy: the strongest layer that can hold it, in this repo only
+**Check first, words last.** For every offender, first try to make a machine catch it: a setting in a
+linter the repo already runs (ruff, clang-tidy, ESLint, a Roslyn analyzer), a banned-API list, or a small
+custom structural rule (ast-grep, or Semgrep if the repo has it) with a message that names the fix. Only
+when no check can express it (it needs judgement, or the check would flag good code) fall back to a written
+lesson in `.workflow/lessons.md` or a verifier instruction, and say in the proposal why a check could not do
+it. Often the answer is both: a check for the part a tool can see, a lesson for the rest. Worked examples,
+including tests that only cover the happy path: `references/check-first.md`.
+
 | Pattern in the history | Remedy (first choice) |
 |---|---|
 | A rule in RULES is `NOT WORKING` or `COSTLY` | Not a new rule: change that one (step 6) |
-| The same lint or type rule fails in the gate again and again | The rule is right and agents keep tripping on it: a repo lesson that names the approved pattern (step 5), or, if a narrower rule with a better message would steer them, `/wf-rule` |
+| The same lint or type rule fails in the gate again and again | The rule is right and agents keep tripping on it: a narrower rule with a message that names the approved pattern (`/wf-rule`); a repo lesson only if the tool cannot carry a better message |
 | A mistake the verifier or the user keeps finding by reading (`review:` keys, ledger rows) | `/wf-rule` (a lint rule, banned API, import boundary or type) |
 | The final CI or the remote pipeline fails on something the gate never runs (`ci:` keys) | Move a fast equivalent into `LINT_CMD`/`TEST_CMD`, or record the local command in `.workflow/ci-checks.md` so `/wf-pr` runs it (`FINAL_CI=local`) |
 | The same test fails in work items that did not touch its code | A brittle or flaky test: propose a bug work item (`/wf-start`) to fix it. Never skip, retry-loop or quarantine it |
-| UI keys (`ui` area): screens, QML, widgets, visual checks | A `verify: run` check the planner adds to every slice touching that UI (a repo lesson), or a missing UI test helper as a work item |
+| UI keys (`ui` area): screens, QML, widgets, visual checks | A check where the pattern is visible in code (e.g. no `time.sleep` in `ui/`, `qtbot.waitUntil` instead), else a `verify: run` check the planner adds to every slice touching that UI (a repo lesson), or a missing UI test helper as a work item |
+| Tests that only cover the happy path (`review:happy-path-only`, `review:missing-edge-case`) | A structural check for what is visible (an ast-grep rule: a test of a validator or limit with no `parametrize` / `@given`), plus a lesson for `/wf-plan` to name edge cases per criterion. `references/check-first.md` |
 | A tool that cannot start, a missing dependency, a wrong path (`build:` / `*:unclassified` with a setup error) | Fix the command in `.workflow/config.env` |
 | `locked:` keys, and many briefs, caps or verifier FIX rounds (`process` in SUMMARY) | Slices there are too big or the design is unclear: a repo lesson for `/wf-plan` (smaller slices, a design note) |
 | A one-off, or the cause is gone | Nothing: say so |
