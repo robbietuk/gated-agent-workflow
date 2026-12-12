@@ -14,6 +14,15 @@ valid:
   - |
     def helper(value):
         return check_limit(90)
+  - |
+    def test_reading_arrives(monitor):
+        monitor.start()
+        time.sleep(2)
+        qtbot.waitUntil(lambda: monitor.latest() is not None, timeout=2000)
+        assert len(monitor.readings) > 0
+        assert monitor.mean() == pytest.approx(97.5, abs=0.1)
+        for i in range(3):
+            monitor.tick()
 invalid:
   - |
     def test_limit():
@@ -21,6 +30,10 @@ invalid:
   - |
     def test_negative():
         assert clamp(-5) == 0
+  - |
+    def test_limit_with_wait(qtbot):
+        qtbot.waitUntil(lambda: ready(), timeout=2000)
+        assert check_limit(300.5) is False
   - |
     @pytest.mark.slow
     def test_scale():

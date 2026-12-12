@@ -26,6 +26,10 @@ rules:
           def $TEST(...):
             ...
       - pattern: $F(..., $N, ...)
+      # Leave out helpers that are not the code under test: waits, ranges, sizes, tolerances.
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(?!(.*\.)?(sleep|qWait|wait|waitUntil|waitSignal|wait_until|range|len|approx|isclose|round|sum|min|max|abs|int|float|str|bool|enumerate|zip|print|setdefault|get|pop|insert|resize|setGeometry|timeout)$)
       - metavariable-regex:
           metavariable: $N
           regex: ^-?\d+(\.\d+)?$

@@ -33,6 +33,10 @@ Only if none of these can express it, write a custom rule.
 | **Semgrep** | YAML: code patterns with `...` and metavariables | the syntax tree, some data flow (taint) | The repo already uses Semgrep, or you need taint tracking ("user input reaches `eval`"). |
 | **Pylint plugin** (or a clang-tidy check, a Roslyn analyzer) | Python (C++, C#) | the syntax tree **plus inference**: what a call resolves to, its type hints | The rule needs to know something about the *called* code, not only the text in front of it. |
 
+**Keep it quiet.** A check that fires on the wrong code teaches agents to ignore it. List the
+look-alikes it must not flag (here: `time.sleep(2)`, `range(3)`, `len(x) > 0`, `pytest.approx(97.5)` in a
+test) in the rule's `valid:` cases before you widen it.
+
 Rule of thumb: start with ast-grep. Move to a plugin only when the pattern needs to look across files
 or at types, and say so in the rule's header.
 
@@ -83,6 +87,8 @@ rule:
         stopBy: end
         kind: argument_list
         has: { any: [{ kind: integer }, { kind: float }, { kind: unary_operator, has: { any: [{ kind: integer }, { kind: float }] } }] }
+        not:                            # ... that is not a helper: sleep, range, len, waitUntil, approx, ...
+          inside: { kind: call, has: { field: function, regex: '(^|\.)(sleep|waitUntil|range|len|approx|...)$' } }
     - not:                              # and the test is not already data-driven
         inside: { kind: decorated_definition, has: { kind: decorator, regex: (parametrize|given|example) } }
 ```
@@ -113,6 +119,7 @@ rules:
             ...
       - pattern: $F(..., $N, ...)
       - metavariable-regex: { metavariable: $N, regex: ^-?\d+(\.\d+)?$ }
+      - metavariable-regex: { metavariable: $F, regex: '^(?!(.*\.)?(sleep|waitUntil|range|len|approx|...)$)' }
 ```
 Test: a `.py` file next to the rule with `# ruleid: numeric-test-not-parametrized` above each line that
 must match and `# ok: ...` above each that must not, then `semgrep --test --metrics=off <folder>`.
