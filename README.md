@@ -11,6 +11,7 @@ fixes. Built for regulated (medical-device) software, where traceability and hum
 - **Docs site:** [robbietuk.github.io/gated-agent-workflow](https://robbietuk.github.io/gated-agent-workflow/) - the guide, slides and cheat sheet as web pages (sources in [`docs/`](docs)).
 - **Guide:** [docs/guide/index.html](docs/guide/index.html) (Markdown source: [docs/guide.md](docs/guide.md)) - tracks, walkthroughs, gates, limits, setup, FAQ.
 - **Slides:** [docs/slides/index.html](docs/slides/index.html) - 17 slides with speaker notes; arrow keys to move.
+- **Self-correcting audit:** [docs/retro-audit.md](docs/retro-audit.md) - how build and PR reporting feed `/wf-retro`, and how it ranks repeats and proposes fixes.
 - **Cheat sheet:** [docs/cheatsheet.html](docs/cheatsheet.html) - one printable page with every command.
 - **Kit:** one plugin in [`plugin/`](plugin) for both Cursor and Claude Code: install it from this repo as a marketplace, as a local plugin, or copy it into a repo with [`tools/install-into-repo.sh`](tools/install-into-repo.sh). See [Install](#install).
 
@@ -203,6 +204,10 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/failure-history.tsv` | Every red gate, verifier FIX, brief, final-CI failure and code-read send-back, one stable key per line (`lint:E501`, `test:tests/ui/test_x.py::test_btn`, `ci:windows-build`), across work items. Written by `wf.sh`; read by `/wf-retro`. Commit it |
 | `.workflow/retro-decisions.tsv`, `.workflow/retro-log.md` | Your yes / no / later on each `/wf-retro` proposal, so a rejected idea is not proposed again until it spreads, and an accepted fix that fails again is flagged |
 | `.workflow/lessons.md` | Repo lessons you accepted from `/wf-retro` (at most 15 lines). `/wf-plan` reads it and `wf.sh slice-start` prints it |
+| `.workflow/rules.tsv`, `.workflow/rules-log.md` | The adaptive rule ledger: each rule `/wf-rule` added, the key it fires as and the keys it targets. Every `/wf-retro` re-checks each rule (used, working, costly); removing one needs your explicit yes. Commit it |
+| `.workflow/work-items.tsv` | One row per work item at the PR stage (head commit, tokens if you gave them), so `/wf-retro` measures per work item, clean ones included, and replays new rules against merged code. Commit it |
+| `.workflow/gate-audit.md` | Dated results of the verifier's independent check of the gate itself (every `GATE_AUDIT_EVERY` work items) |
+| `refs/wf/snap/...` (local git refs) | The failing code at each red gate and recorded finding, kept so `/wf-retro --replay` can test a new rule on it. Never pushed |
 | `<work item>/allowed-suppressions.txt` | Suppressions you agreed to (`<path>\|<text>\|<decision>`), which the diff guard lets through |
 
 ## Requirements
@@ -485,12 +490,23 @@ commit of the slice that locked it, committed or not, and prints how to restore 
 - **Retro audit after each PR.** Every failure is recorded with a stable key in
   `.workflow/failure-history.tsv`: the gate does it on each red run (lint rule ids, compiler diagnostics,
   failing tests, diff-guard kinds), and `/wf-pr` adds each failing final-CI check and each thing you send
-  back at the code read (`wf.sh record`). When you approve the PR, `/wf-pr` runs `/wf-retro`: it ranks the
+  back at the code read (`wf.sh record`). Nothing reads the chats: agents write what they noticed while it
+  is in context (`wf.sh observe`), the slice writer its own redos and friction, `/wf-pr` the trends across
+  the work item, and the audit weighs those as weaker evidence than measured failures. When you approve the PR, `/wf-pr` runs `/wf-retro`: it ranks the
   keys hit in `RETRO_MIN_ITEMS` (2) or more work items, reads the code behind the big ones, and proposes at
   most 3 fixes in this repo at the strongest layer (a `/wf-rule` rule, a fast check moved into
   `LINT_CMD`, a work item for a brittle test, a line in `.workflow/lessons.md`). You answer yes / no /
   later per item and can add what you have noticed yourself; nothing changes without a yes, and nothing
   is ever loosened. Turn the automatic run off with `RETRO_AFTER_PR=false`.
+- **Rules that adapt, and proof they help.** A new rule is replayed against this repo's own history before
+  it is kept (`retro.sh --replay`: it must flag the kept snapshots of the old failures, pass the merged
+  code and pass look-alike decoys), then runs as a candidate on new code for a short trial before it becomes
+  an error everywhere. Every retro then re-checks each rule in `.workflow/rules.tsv`: is it used, did its target mistakes
+  stop, and does it trip agents so often it costs more than it saves. It proposes rewording, merging or a
+  stronger layer to keep the set small and clear; removing a rule is a separate question that needs your
+  explicit yes. It reports each decision's before/after per work item and tokens per work item
+  (`wf.sh usage`), and every `GATE_AUDIT_EVERY` (10) work items the verifier checks the gate itself for
+  holes. Lessons stay in the repo unless you set `LESSONS_EXPORT_DIR` to share proven ones.
 - **A fresh verifier.** It starts with a clean context, is read-only, and gets an evidence packet from
   `wf.sh evidence`. Every finding needs a criterion or lens and a concrete failing input with `file:line`.
   For regulated work, consider giving it a different model family from the writer (set `model:` in
