@@ -225,6 +225,34 @@ git rev-parse -q --verify refs/wf/snap/wi-a/$BADSHA >/dev/null && bad "old snaps
 git rev-parse -q --verify refs/wf/snap/wi-r/$BADSHA >/dev/null && git rev-parse -q --verify refs/wf/head/wi-r >/dev/null && ok "--prune-snaps keeps the recent work items' refs" || bad "recent refs dropped"
 [ "$(expect_rc bash "$RETRO" --prune-snaps --keep lots)" = 2 ] && ok "--prune-snaps refuses a bad --keep" || bad "prune bad keep"
 
+# Same-day decisions: timestamps order a decision and a later failure on the same day.
+printf '2026-11-20T15:00:00\twi-j\tS1\tgate-types\ttypes:same-day\tx\n2026-11-21T09:00:00\twi-k\tS1\tgate-types\ttypes:same-day\tx\n' >> .workflow/failure-history.tsv
+printf '2026-11-21T08:00:00\ttypes:same-day\taccepted\t1\tfix\n' >> .workflow/retro-decisions.tsv
+printf '2026-11-21T10:00:00\twi-k\tS2\tgate-types\ttypes:same-day\tx\n' >> .workflow/failure-history.tsv
+out="$(bash "$RETRO" 2>&1)"
+has "a failure later on the day of an accepted decision is REGRESSED" "$(section "$out" OFFENDERS)" "| types:same-day | types | 2 | 3 | 2026-11-21 | 0 | REGRESSED (accepted 2026-11-21, 2 hits since)"
+grep -qx '\*.tsv merge=union' .workflow/.gitattributes && ok "--decide sets up the union merge" || bad "no .gitattributes from --decide"
+grep -qE '	ci:windows-build	accepted' .workflow/retro-decisions.tsv && tail -n 2 .workflow/retro-decisions.tsv | head -n 1 | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' && ok "--decide writes a timestamp" || bad "decide timestamp" "$(cat .workflow/retro-decisions.tsv)"
+
+# End to end: real ast-grep and ruff output -> wf.sh keys -> history -> the rule ledger sees the rule fire.
+WFSH="$(dirname "$RETRO")/../../wf-build/scripts/wf.sh"
+cat > "$TMP/gate.log" <<'LOG'
+error[no-swallowed-alarm-error]: Do not swallow exceptions in alarm code: a lost alarm is a hazard.
+  ┌─ src/alarms/a.py:1:1
+  │
+1 │ ╭ try:
+src/ui/w.py:3:1: TID251 `time.sleep` is banned: use qtbot.waitUntil
+LOG
+keys="$(bash "$WFSH" keys "$TMP/gate.log" lint | cut -f1 | tr '\n' ' ')"
+[ "$keys" = "lint:no-swallowed-alarm-error lint:TID251:time.sleep " ] && ok "wf.sh keys reads ast-grep and ruff TID251 lines" || bad "e2e keys" "$keys"
+for wi in wi-e2e-1 wi-e2e-2 wi-e2e-3; do
+  for k in $keys; do printf '2026-11-25T10:00:00\t%s\tS1\tgate-lint\t%s\tx\n' "$wi" "$k" >> .workflow/failure-history.tsv; done
+done
+printf '2026-11-24\tno-swallow\tlint:no-swallowed-alarm-error\t-\tactive\tlog and re-raise\n2026-11-24\tban-sleep-e2e\tlint:TID251\t-\tactive\tno sleeps\n' >> .workflow/rules.tsv
+r="$(section "$(bash "$RETRO" 2>&1)" RULES)"
+has "an ast-grep rule's hits reach the ledger (COSTLY when agents trip on it every time)" "$r" "no-swallow | 2026-11-24 | 3 | 3 / 3 | - -> - | COSTLY"
+has "a TID251 sub-key counts for a lint:TID251 rule" "$r" "ban-sleep-e2e | 2026-11-24 | 3 | 3 / 3 |"
+
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"
 
