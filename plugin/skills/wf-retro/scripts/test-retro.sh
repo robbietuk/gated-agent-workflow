@@ -108,6 +108,156 @@ tail -n 1 .workflow/retro-decisions.tsv | grep -q "	ci:windows-build	accepted	2	
 out="$(bash "$RETRO" 2>&1)"
 hasnt "an accepted key with no new hits leaves the offenders" "$(section "$out" OFFENDERS)" "ci:windows-build"
 
+# ---- adaptive rule ledger (## RULES) --------------------------------------------------------------------
+{
+  printf 'added\tid\tfires\ttargets\tstatus\tsummary\n'
+  printf '2026-11-05\terror-log\tlint:E501\treview:missing-error-log\tactive\tlog errors with the alarm id\n'
+  printf '2026-11-06\tunused-var\tlint:NOPE\tbuild:-Wunused-variable\tactive\tno unused variables\n'
+  printf '2026-11-08\tline-length\tlint:E501\t-\tactive\tshort lines\n'
+  printf '2026-11-01\tquiet-one\tlint:NEVER\t-\tactive\tnever fires\n'
+  printf '2026-11-01\told-one\tlint:OLD\t-\tretired:2026-11-02:Robert\tgone\n'
+} > .workflow/rules.tsv
+out="$(bash "$RETRO" 2>&1)"; rules="$(section "$out" RULES)"
+has "RULES counts active rules only" "$out" "## RULES (adaptive ledger, 4 active"
+has "a rule whose target dropped is WORKING" "$rules" "error-log | 2026-11-05 | 5 | 2 / 2 | 0.25 -> 0.20 | WORKING"
+has "a rule whose target did not drop is NOT WORKING" "$rules" "unused-var | 2026-11-06 | 4 | 0 / 0 | 0.00 -> 0.50 | NOT WORKING"
+has "a rule that trips in most work items is COSTLY" "$rules" "line-length | 2026-11-08 | 2 | 2 / 2 | - -> - | COSTLY"
+has "a rule with no hits is QUIET" "$rules" "quiet-one | 2026-11-01 | 8 | 0 / 0 | - -> - | QUIET"
+hasnt "a retired rule is not evaluated" "$rules" "old-one"
+out="$(bash "$RETRO" --rule-add sleep-ui lint:TID251 review:sleep-in-ui "no time.sleep in ui/" 2>&1)"
+has "--rule-add adds a rule" "$out" "RULE ADDED sleep-ui"
+has "--rule-add starts it as a candidate" "$out" "as a candidate"
+has "a new rule is TOO EARLY" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "sleep-ui | $(date '+%Y-%m-%d') | 0 | 0 / 0 |"
+[ "$(expect_rc bash "$RETRO" --rule-add sleep-ui lint:X - again)" = 2 ] && ok "--rule-add refuses a duplicate id" || bad "duplicate rule"
+expect_rc bash "$RETRO" --rule-edit sleep-ui "Use qtbot.waitUntil, not time.sleep, in ui/" >/dev/null
+grep -q '	sleep-ui	.*	candidate	Use qtbot.waitUntil' .workflow/rules.tsv && ok "--rule-edit rewords a rule" || bad "rule edit" "$(cat .workflow/rules.tsv)"
+expect_rc bash "$RETRO" --rule-merge line-length error-log >/dev/null
+grep -q '	line-length	.*	merged:error-log	' .workflow/rules.tsv && ok "--rule-merge marks the merged rule" || bad "merge status" "$(cat .workflow/rules.tsv)"
+awk -F'\t' '$2 == "error-log" { print $3 "|" $4 }' .workflow/rules.tsv | grep -qx 'lint:E501|review:missing-error-log' && ok "--rule-merge keeps keys without duplicates" || bad "merge keys" "$(cat .workflow/rules.tsv)"
+[ "$(expect_rc bash "$RETRO" --rule-retire quiet-one "no longer needed")" = 2 ] && ok "--rule-retire refuses without --approved-by" || bad "retire without approval"
+grep -q '	quiet-one	.*	active	' .workflow/rules.tsv && ok "the rule stays active after a refused retire" || bad "refused retire changed the rule"
+printf 'WORK_DIR=.workflow/wi-x\nPHASE=build\n' > .workflow/active.env
+[ "$(expect_rc bash "$RETRO" --rule-retire quiet-one --approved-by Robert "during a build")" = 2 ] && ok "--rule-retire refuses during PHASE=build" || bad "retire during build"
+rm .workflow/active.env
+out="$(bash "$RETRO" --rule-retire quiet-one --approved-by Robert "the type now makes it impossible" 2>&1)"
+has "--rule-retire with a named approval retires it" "$out" "RULE RETIRED quiet-one (approved by Robert)"
+has "--rule-retire prints the line for the person to confirm" "$out" "rule quiet-one: never fires | fires lint:NEVER"
+grep -q 'RETIRED rule quiet-one, approved by Robert' .workflow/rules-log.md && ok "the retirement is logged" || bad "rules-log" "$(cat .workflow/rules-log.md)"
+
+# A fires key covers its sub-keys: lint:TID251 counts lint:TID251:time.sleep.
+cp .workflow/rules.tsv "$TMP/rules.keep"
+printf '2026-11-08\tban-sleep\tlint:TID251\t-\tactive\tno sleeps\n' >> .workflow/rules.tsv
+printf '2026-11-09\twi-h\tS1\tgate-lint\tlint:TID251:time.sleep\tsleep\n' >> .workflow/failure-history.tsv
+has "a fires key matches its sub-keys" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "ban-sleep | 2026-11-08 | 2 | 1 / 1 |"
+printf '2026-11-08\tban-pickle\tlint:TID251:pickle\t-\tactive\tno pickle\n' >> .workflow/rules.tsv
+has "a narrower fires key does not count another ban" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "ban-pickle | 2026-11-08 | 2 | 0 / 0 |"
+cp "$TMP/rules.keep" .workflow/rules.tsv
+sed -i.bak '/lint:TID251:time.sleep/d' .workflow/failure-history.tsv && rm -f .workflow/failure-history.tsv.bak
+
+# A candidate rule (trial stage): shown with its trial, promoted only after RULE_TRIAL_ITEMS work items without false alarms.
+printf '2026-11-09\tcand\tlint:CAND\t-\tcandidate\ttrial rule\n' >> .workflow/rules.tsv
+has "RULES shows a candidate in its trial" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "cand | 2026-11-09 | 1 | 0 / 0 | - -> - | CANDIDATE, trial 1 of 3"
+[ "$(expect_rc bash "$RETRO" --rule-promote cand)" = 2 ] && ok "--rule-promote refuses during the trial" || bad "promote too early"
+printf 'RULE_TRIAL_ITEMS=1\n' > .workflow/config.env
+has "RULES says when a candidate is ready" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "CANDIDATE, READY TO PROMOTE"
+printf '2026-11-10\twi-i\tS1\trecord-review\treview:false-alarm-cand\tflagged a log call\n' >> .workflow/failure-history.tsv
+has "RULES shows false alarms in a trial" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "CANDIDATE, 1 FALSE ALARMS"
+[ "$(expect_rc bash "$RETRO" --rule-promote cand)" = 2 ] && ok "--rule-promote refuses a candidate with false alarms" || bad "promote with false alarm"
+sed -i.bak '/review:false-alarm-cand/d' .workflow/failure-history.tsv && rm -f .workflow/failure-history.tsv.bak
+has "--rule-promote promotes after the trial" "$(bash "$RETRO" --rule-promote cand 2>&1)" "RULE PROMOTED cand"
+grep -q '	cand	lint:CAND	-	active	' .workflow/rules.tsv && ok "a promoted rule is active" || bad "promote status" "$(cat .workflow/rules.tsv)"
+rm .workflow/config.env; cp "$TMP/rules.keep" .workflow/rules.tsv
+
+# ---- MEASURE and GATE CHECK ---------------------------------------------------------------------------
+out="$(bash "$RETRO" 2>&1)"; m="$(section "$out" MEASURE)"
+has "MEASURE shows before -> after for a decision" "$m" "build:-Wunused-variable | accepted | 2026-11-06 | 0 / 5 | 2 / 4 | 0.00 -> 0.50"
+has "MEASURE shows the failure trend" "$m" "Failure lines per work item: last 5"
+has "MEASURE says when no tokens are recorded" "$m" "none recorded"
+printf 'date\twork_item\thead\ttokens\tnote\n2026-11-10\twi-i\t\t200000\t\n2026-11-11\twi-clean\t\t100000\t\n2026-11-02\twi-b\t\t400000\t\n' > .workflow/work-items.tsv
+m="$(section "$(bash "$RETRO" 2>&1)" MEASURE)"
+has "a clean work item counts in the trend" "$m" "Failure lines per work item: last 5 0.80"
+has "tokens per work item are reported" "$m" "Tokens per work item (where recorded): last 2 150000, earlier 1 400000"
+has "the gate check is due when never done" "$(section "$(bash "$RETRO" 2>&1)" "GATE CHECK")" "DUE: never done"
+printf '# Gate checks\n\n## 2026-11-09 - verifier\nno holes\n' > .workflow/gate-audit.md
+has "the gate check is not due right after one" "$(section "$(bash "$RETRO" 2>&1)" "GATE CHECK")" "Not due: last 2026-11-09, 2 work items since"
+
+# ---- --gate --------------------------------------------------------------------------------------------
+printf 'TEST_CMD="pytest -q || true"\nLINT_CMD="ruff check . | tee lint.log"\nDIFF_GUARD=false\n' > .workflow/config.env
+out="$(bash "$RETRO" --gate 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "--gate runs" || bad "--gate exit $rc" "$out"
+has "--gate prints the gate commands" "$out" 'TEST_CMD=pytest -q || true'
+has "--gate flags a command that can pass when it fails" "$out" "SUSPECT TEST_CMD can pass when it fails"
+has "--gate flags a pipe without pipefail" "$out" "SUSPECT LINT_CMD pipes into another command"
+has "--gate flags DIFF_GUARD=false" "$out" "SUSPECT DIFF_GUARD=false"
+has "--gate lists earlier gate checks" "$out" "## 2026-11-09 - verifier"
+rm .workflow/config.env
+
+# ---- --export and shared lessons -----------------------------------------------------------------------
+[ "$(expect_rc bash "$RETRO" --export python "a lesson")" = 2 ] && ok "--export is off without LESSONS_EXPORT_DIR" || bad "export without dir"
+SH="$TMP/shared"; mkdir -p "$SH"
+printf 'LESSONS_EXPORT_DIR="%s"\n' "$SH" > .workflow/config.env
+out="$(bash "$RETRO" --export python "[ui/] use qtbot.waitUntil, not sleeps [test:ui] (2026-11-10)" 2>&1)"
+has "--export writes to the shared folder" "$out" "EXPORTED to $SH/python.md"
+grep -q '^- \[ui/\] use qtbot.waitUntil, not sleeps \[test:ui\] (2026-11-10) (from repo dir, ' "$SH/python.md" && ok "--export names the source repo" || bad "export line" "$(cat "$SH/python.md")"
+has "--export does not duplicate" "$(bash "$RETRO" --export python "[ui/] use qtbot.waitUntil, not sleeps [test:ui] (2026-11-10)" 2>&1)" "already in"
+has "shared lessons not in this repo are offered" "$(bash "$RETRO" 2>&1)" "## SHARED LESSONS"
+printf '# Repo lessons\n- [ui/] use qtbot.waitUntil, not sleeps [test:ui] (2026-11-10)\n' > .workflow/lessons.md
+hasnt "a shared lesson already adopted is not offered" "$(bash "$RETRO" 2>&1)" "## SHARED LESSONS"
+rm .workflow/config.env
+mkdir -p .cursor && printf 'Never use sleeps\n' > .cursor/BUGBOT.md
+has "Bugbot rule files are listed" "$(section "$(bash "$RETRO" 2>&1)" BUGBOT)" ".cursor/BUGBOT.md"
+rm -rf .cursor
+
+# ---- --replay ------------------------------------------------------------------------------------------
+mkdir -p src rules
+printf 'import time\ntime.sleep(1)\n' > src/ui.py; git add src && git commit -q -m "bad"; BADSHA="$(git rev-parse HEAD)"
+printf 'import time\n' > src/ui.py; git commit -q -am "fixed"; GOODSHA="$(git rev-parse HEAD)"
+printf '2026-11-20\twi-r\tS1\trecord-review\treview:sleep-in-ui\tsleep in ui\t%s\n' "$BADSHA" >> .workflow/failure-history.tsv
+printf '2026-11-20\twi-r\t%s\t\t\n' "$GOODSHA" >> .workflow/work-items.tsv
+# Decoys: look-alike code the rule must pass (a comment that mentions sleep, a helper named sleep_until).
+mkdir -p decoys && printf '# no time.sleep here\ndef sleep_until(cond):\n    pass\n' > decoys/ok.py
+DECOY='! grep -rqE "^[^#]*time\.sleep\(" decoys'
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && has "--replay: one old failure is too few for KEEP" "$out" "WEAK - too few old failures" || bad "replay too few exit $rc" "$out"
+printf 'import time\ntime.sleep(2)\n' > src/ui.py; git commit -q -am "bad again"; BAD2="$(git rev-parse HEAD)"
+printf 'import time\n' > src/ui.py; git commit -q -am "fixed again"; GOODSHA="$(git rev-parse HEAD)"
+printf '2026-11-21\twi-s\tS1\trecord-review\treview:sleep-in-ui\tsleep in ui\t%s\n' "$BAD2" >> .workflow/failure-history.tsv
+printf '2026-11-21\twi-s\t%s\t\t\n' "$GOODSHA" >> .workflow/work-items.tsv
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && has "--replay without a decoy is not a KEEP" "$out" "WEAK - no decoys" || bad "replay no decoy exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "--replay KEEPs a rule that flags the old failures and passes merged code and decoys" || bad "replay keep exit $rc" "$out"
+has "--replay runs the decoy" "$out" "PASSED   decoy"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy '! grep -rq "sleep" decoys' -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && has "--replay: a rule that flags a decoy is WEAK" "$out" "WEAK - it flags look-alike code" || bad "replay decoy alarm exit $rc" "$out"
+has "--replay flags the old snapshot" "$out" "FLAGGED  old failure  ${BADSHA:0:12}"
+has "--replay passes the merged head" "$out" "PASSED   merged code  ${GOODSHA:0:12}  wi-s head"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- 'true' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'REPLAY: REFUSE - the rule flags none' && ok "--replay refuses a rule that flags nothing" || bad "replay none exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" -- '! grep -rq "import time" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'REPLAY: WEAK - today.s code already has hits' && ok "--replay: hits in today's code are WEAK, not a refusal" || bad "replay head exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" --new-only -- '! grep -rq "import time" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && ok "--new-only still needs merged code to pass (older heads with hits)" || bad "replay new-only exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --items 1 --min-flagged 1 --decoy "$DECOY" --new-only -- '! grep -rq "import time" src' 2>&1)"; rc=$?
+[ $rc -eq 0 ] && has "--new-only: today's hits are a backlog, KEEP (new code only)" "$out" "KEEP (new code only)" || bad "replay new-only keep exit $rc" "$out"
+printf 'time.sleep\n' > rules/banned.txt
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && ok "--replay without --with misses (the rule file is not in old snapshots)" || bad "replay without --with exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" --with rules/banned.txt -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "--replay --with copies the rule into each snapshot" || bad "replay --with exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --expect 'BANNED' -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && has "--expect: a failure without the expected text is not a hit" "$out" "MISSED" || bad "replay --expect exit $rc" "$out"
+[ "$(expect_rc bash "$RETRO" --replay --key review:nothing -- true)" = 2 ] && ok "--replay with nothing to replay exits 2" || bad "replay nothing"
+[ -z "$(git worktree list | sed 1d)" ] && ok "--replay removes its worktrees" || bad "worktrees left" "$(git worktree list)"
+
+# ---- --prune-snaps -------------------------------------------------------------------------------------
+git update-ref refs/wf/snap/wi-a/$BADSHA $BADSHA; git update-ref refs/wf/snap/wi-r/$BADSHA $BADSHA; git update-ref refs/wf/head/wi-r $GOODSHA
+out="$(bash "$RETRO" --prune-snaps --keep 2 2>&1)"
+has "--prune-snaps reports what it removed" "$out" "PRUNED 1 snapshot refs"
+git rev-parse -q --verify refs/wf/snap/wi-a/$BADSHA >/dev/null && bad "old snapshot ref kept" || ok "--prune-snaps drops refs of older work items"
+git rev-parse -q --verify refs/wf/snap/wi-r/$BADSHA >/dev/null && git rev-parse -q --verify refs/wf/head/wi-r >/dev/null && ok "--prune-snaps keeps the recent work items' refs" || bad "recent refs dropped"
+[ "$(expect_rc bash "$RETRO" --prune-snaps --keep lots)" = 2 ] && ok "--prune-snaps refuses a bad --keep" || bad "prune bad keep"
+
 # Same-day decisions: timestamps order a decision and a later failure on the same day.
 printf '2026-11-20T15:00:00\twi-j\tS1\tgate-types\ttypes:same-day\tx\n2026-11-21T09:00:00\twi-k\tS1\tgate-types\ttypes:same-day\tx\n' >> .workflow/failure-history.tsv
 printf '2026-11-21T08:00:00\ttypes:same-day\taccepted\t1\tfix\n' >> .workflow/retro-decisions.tsv
@@ -116,6 +266,25 @@ out="$(bash "$RETRO" 2>&1)"
 has "a failure later on the day of an accepted decision is REGRESSED" "$(section "$out" OFFENDERS)" "| types:same-day | types | 2 | 3 | 2026-11-21 | 0 | REGRESSED (accepted 2026-11-21, 2 hits since)"
 grep -qx '\*.tsv merge=union' .workflow/.gitattributes && ok "--decide sets up the union merge" || bad "no .gitattributes from --decide"
 grep -qE '	ci:windows-build	accepted' .workflow/retro-decisions.tsv && tail -n 2 .workflow/retro-decisions.tsv | head -n 1 | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' && ok "--decide writes a timestamp" || bad "decide timestamp" "$(cat .workflow/retro-decisions.tsv)"
+
+# End to end: real ast-grep and ruff output -> wf.sh keys -> history -> the rule ledger sees the rule fire.
+WFSH="$(dirname "$RETRO")/../../wf-build/scripts/wf.sh"
+cat > "$TMP/gate.log" <<'LOG'
+error[no-swallowed-alarm-error]: Do not swallow exceptions in alarm code: a lost alarm is a hazard.
+  ┌─ src/alarms/a.py:1:1
+  │
+1 │ ╭ try:
+src/ui/w.py:3:1: TID251 `time.sleep` is banned: use qtbot.waitUntil
+LOG
+keys="$(bash "$WFSH" keys "$TMP/gate.log" lint | cut -f1 | tr '\n' ' ')"
+[ "$keys" = "lint:no-swallowed-alarm-error lint:TID251:time.sleep " ] && ok "wf.sh keys reads ast-grep and ruff TID251 lines" || bad "e2e keys" "$keys"
+for wi in wi-e2e-1 wi-e2e-2 wi-e2e-3; do
+  for k in $keys; do printf '2026-11-25T10:00:00\t%s\tS1\tgate-lint\t%s\tx\n' "$wi" "$k" >> .workflow/failure-history.tsv; done
+done
+printf '2026-11-24\tno-swallow\tlint:no-swallowed-alarm-error\t-\tactive\tlog and re-raise\n2026-11-24\tban-sleep-e2e\tlint:TID251\t-\tactive\tno sleeps\n' >> .workflow/rules.tsv
+r="$(section "$(bash "$RETRO" 2>&1)" RULES)"
+has "an ast-grep rule's hits reach the ledger (COSTLY when agents trip on it every time)" "$r" "no-swallow | 2026-11-24 | 3 | 3 / 3 | - -> - | COSTLY"
+has "a TID251 sub-key counts for a lint:TID251 rule" "$r" "ban-sleep-e2e | 2026-11-24 | 3 | 3 / 3 |"
 
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"

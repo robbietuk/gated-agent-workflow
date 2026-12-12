@@ -180,11 +180,11 @@ git checkout -q -- tests/state_test.sh
 
 # ---- failure history (read by /wf-retro) ---------------------------------------------------------------
 H=.workflow/failure-history.tsv
-[ -f $H ] && head -n 1 $H | grep -q '^date	work_item	slice	source	key	detail$' && ok "failure history has its header" || bad "failure history header" "$(head -n 3 $H 2>/dev/null)"
+[ -f $H ] && head -n 1 $H | grep -q '^date	work_item	slice	source	key	detail	snapshot$' && ok "failure history has its header" || bad "failure history header" "$(head -n 3 $H 2>/dev/null)"
 grep -q '	gate-tests	' $H && ok "a red gate is recorded in the failure history" || bad "red gate not in history" "$(cat $H)"
 grep -q '	gate-locked	locked:tests/state_test.sh	' $H && ok "a locked-test edit is recorded" || bad "locked edit not in history" "$(cat $H)"
 grep -q '	verify-FIX	process:verifier-fix	' $H && ok "a FIX verdict is recorded" || bad "FIX not in history"
-grep -q '	brief	process:brief	plan issue$' $H && ok "a brief is recorded" || bad "brief not in history"
+grep -q '	brief	process:brief	plan issue	$' $H && ok "a brief is recorded" || bad "brief not in history"
 [ -f .workflow/.gitattributes ] && grep -qx '\*.tsv merge=union' .workflow/.gitattributes && ok "the history is union-merged (.workflow/.gitattributes)" || bad "no union merge for the history"
 head -n 2 $H | tail -n 1 | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}	' && ok "history lines carry a timestamp" || bad "history timestamp" "$(head -n 2 $H)"
 # Keys from real tool output (ruff full and concise, ast-grep, pyrefly, clang-tidy, pytest).
@@ -218,6 +218,28 @@ rm -f keys.log odd.log
 expect "record adds a CI failure" 0 "RECORDED" $W record ci qt-build "Qt build failed on Windows runner"
 grep -q '	record-ci	ci:qt-build	Qt build failed' $H && ok "record writes area:key and text" || bad "record line" "$(tail -n 2 $H)"
 expect "record refuses an unknown area" 2 "usage" $W record nonsense key text
+
+# ---- snapshots and work items (for /wf-retro --replay and its measurements) -----------------------------
+snap="$(awk -F'\t' '$4 == "gate-tests" && $7 != "" { s = $7 } END { print s }' $H)"
+[ -n "$snap" ] && git cat-file -e "$snap^{commit}" 2>/dev/null && ok "a red gate keeps the failing code as a commit" || bad "red gate snapshot" "$(cat $H)"
+git for-each-ref --format='%(refname)' refs/wf/snap | grep -q "/$snap\$" && ok "the snapshot is kept by a refs/wf/snap ref" || bad "snapshot ref" "$(git for-each-ref refs/wf/snap)"
+[ -z "$(git status --porcelain -- . ':(exclude).workflow')" ] && ok "snapshots leave the working tree and index alone" || bad "snapshot changed the tree" "$(git status --porcelain)"
+rsnap="$(awk -F'\t' '$5 == "ci:qt-build" { print $7 }' $H)"
+[ "$rsnap" = "$(git rev-parse HEAD)" ] && ok "record on a clean tree points at HEAD" || bad "record snapshot" "$rsnap"
+grep -q "^[0-9-]*	2026-01-01-demo	$(git rev-parse HEAD)	" .workflow/work-items.tsv 2>/dev/null && ok "pr writes the work item's head to work-items.tsv" || bad "work-items row" "$(cat .workflow/work-items.tsv 2>/dev/null)"
+expect "usage records tokens" 0 "RECORDED 120000 tokens" $W usage 120000 "two verifier rounds"
+awk -F'\t' '$2 == "2026-01-01-demo" && $4 == "120000" && $5 == "two verifier rounds"' .workflow/work-items.tsv | grep -q . && [ "$(grep -c 2026-01-01-demo .workflow/work-items.tsv)" = 1 ] \
+  && ok "usage updates the same row" || bad "usage row" "$(cat .workflow/work-items.tsv)"
+expect "usage refuses a non-number" 2 "usage" $W usage lots
+[ "$(git rev-parse -q --verify refs/wf/head/2026-01-01-demo)" = "$(git rev-parse HEAD)" ] && ok "pr keeps the head under refs/wf/head/" || bad "head ref" "$(git for-each-ref refs/wf/head)"
+
+# ---- banned-API keys name what is banned ---------------------------------------------------------------
+cp .workflow/config.env .workflow/config.env.keep
+printf '%s\n' 'LINT_CMD="printf \"%s\\n\" \"src/a.py:3:1: TID251 \\\`time.sleep\\\` is banned: use qtbot.waitUntil\" \"src/b.py:1:1: E501 Line too long\"; exit 1"' >> .workflow/config.env
+expect "a red lint gate on the branch" 1 "" $W gate PR
+grep -q '	gate-lint	lint:TID251:time.sleep	' $H && ok "a TID251 hit is keyed by the banned name" || bad "TID251 key" "$(grep gate-lint $H; cat $D/runs/gate-PR.log)"
+grep -q '	gate-lint	lint:E501	' $H && ok "other ruff codes keep their plain key" || bad "E501 key" "$(grep gate-lint $H)"
+mv .workflow/config.env.keep .workflow/config.env
 
 echo
 echo "$PASS passed, $FAIL failed"

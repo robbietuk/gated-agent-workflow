@@ -69,6 +69,9 @@ Either way, record each thing the user sent back first, in general terms, so rep
 `.workflow/failure-history.tsv` when it is the same kind of problem.
 
 ## 7. Retro audit (automatic, after the hand-over)
+First, ask once (no need to wait if they skip it): "How many tokens did this work item use, if you know (your
+editor's usage view)?" A number: `<WF> usage <tokens>`, so `/wf-retro` can measure whether its changes cost
+or save tokens. No answer: go on.
 Once the user has approved (and the branch is pushed or the PR opened, if they asked for that), and
 unless `RETRO_AFTER_PR=false` in `.workflow/config.env`: run the `wf-retro` skill in this chat in its
 **after a PR** mode, with `--item <basename of WORK_DIR>`. It ranks what keeps failing in this repo,
