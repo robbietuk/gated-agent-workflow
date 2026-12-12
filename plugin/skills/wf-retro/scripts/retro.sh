@@ -14,7 +14,8 @@
 #        bash retro.sh --decide <key> accepted|rejected|later <remedy or reason>
 #            records the user's answer in .workflow/retro-decisions.tsv (the one thing this script writes).
 #            rejected / later keys stay quiet until they hit RETRO_MIN_ITEMS more work items; accepted keys
-#            come back as REGRESSED if they fail again after the decision.
+#            come back as REGRESSED if they fail again after the decision. Dates are timestamps
+#            (YYYY-MM-DDTHH:MM:SS), so a failure later on the day of a decision counts as after it.
 # Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## THIS WORK ITEM, ## LEDGER,
 #         ## DECIDED). Exit 0, or 2 when it cannot run. Dependencies: bash, git, awk, sed, sort.
 set -u
@@ -28,8 +29,9 @@ if [ "${1:-}" = --decide ]; then
   cd "$ROOT" && mkdir -p .workflow || exit 2
   F=.workflow/retro-decisions.tsv
   [ -f "$F" ] || printf 'date\tkey\tdecision\tseen_items\tremedy\n' > "$F"
+  [ -f .workflow/.gitattributes ] || printf '*.tsv merge=union\n' > .workflow/.gitattributes
   n="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="$key" 'NR > 1 && $5 == k { s[$2] = 1 } END { c = 0; for (i in s) c++; print c }' .workflow/failure-history.tsv)"
-  printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d')" "$key" "$dec" "${n:-0}" "$(printf '%s' "$*" | tr '\t\r\n' '   ')" >> "$F"
+  printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$key" "$dec" "${n:-0}" "$(printf '%s' "$*" | tr '\t\r\n' '   ')" >> "$F"
   echo "DECIDED $key: $dec (seen in ${n:-0} work items) -> $F"
   exit 0
 fi
@@ -67,7 +69,7 @@ if [ ! -s "$H" ] || [ "$(wc -l < "$H")" -le 1 ]; then
   echo "brief, and every 'wf.sh record' from /wf-pr. Run /wf-retro again after a few work items."
   HAVE=0
 else HAVE=1; fi
-LAST="$( [ -f "$DEC" ] && awk -F'\t' 'NR>1 && $1 ~ /^[0-9]/ {d=$1} END{print d}' "$DEC")"
+LAST="$( [ -f "$DEC" ] && awk -F'\t' 'NR>1 && $1 ~ /^[0-9]/ {d=substr($1, 1, 10)} END{print d}' "$DEC")"
 echo "Last retro: ${LAST:-never}  Work item: ${ITEM:-none given}  Since: ${SINCE:-all history}  RETRO_MIN_ITEMS=$MIN_ITEMS"
 
 if [ "$HAVE" = 1 ]; then
@@ -107,7 +109,7 @@ if [ "$HAVE" = 1 ]; then
       if ((k in dk) && $1 > dd[k]) { after[k]++; if (!((k SUBSEP $2) in aftit)) { aftit[k SUBSEP $2] = 1; afteritems[k]++ } }
     }
     END {
-      printf "History: %d failure lines, %d work items, %s to %s\n\n", total, nitems, minday, maxday
+      printf "History: %d failure lines, %d work items, %s to %s\n\n", total, nitems, substr(minday, 1, 10), substr(maxday, 1, 10)
       print "## SUMMARY (area | failure lines | work items hit)"
       na = 0; for (a in atimes) { na++; an[na] = a; av[na] = atimes[a] * 1000 + aitems[a] }
       sortdesc(an, av, na)
@@ -122,13 +124,13 @@ if [ "$HAVE" = 1 ]; then
         if (items[k] < minitems && times[k] < 3) continue
         st = "open"
         if (k in dk) {
-          if (dk[k] == "accepted") { if (after[k] > 0) st = "REGRESSED (accepted " dd[k] ", " after[k] " hits since)"; else continue }
-          else if (dk[k] == "rejected" || dk[k] == "later") { if (afteritems[k] >= minitems) st = "REOPENED (" dk[k] " " dd[k] ", " afteritems[k] " work items since)"; else continue }
+          if (dk[k] == "accepted") { if (after[k] > 0) st = "REGRESSED (accepted " substr(dd[k], 1, 10) ", " after[k] " hits since)"; else continue }
+          else if (dk[k] == "rejected" || dk[k] == "later") { if (afteritems[k] >= minitems) st = "REOPENED (" dk[k] " " substr(dd[k], 1, 10) ", " afteritems[k] " work items since)"; else continue }
         }
         n++; on[n] = k; ov[n] = items[k] * 100000 + times[k]; okst[k] = st
       }
       sortdesc(on, ov, n)
-      for (i = 1; i <= n; i++) { k = on[i]; printf "%d | %s | %s | %d | %d | %s | %d | %s | %s\n", i, k, ar[k], items[k], times[k], last[k], initem[k] + 0, okst[k], ex[k] }
+      for (i = 1; i <= n; i++) { k = on[i]; printf "%d | %s | %s | %d | %d | %s | %d | %s | %s\n", i, k, ar[k], items[k], times[k], substr(last[k], 1, 10), initem[k] + 0, okst[k], ex[k] }
       if (n == 0) print "None: nothing has come back often enough yet."
       print ""
       print "## THIS WORK ITEM" (item == "" ? " (no --item given)" : " (" item ": key | area | times here | work items repo-wide)")
@@ -140,7 +142,7 @@ if [ "$HAVE" = 1 ]; then
       q = 0
       for (k in dk) { if (k in times) { if ((dk[k] == "accepted" && after[k] == 0) || (dk[k] != "accepted" && afteritems[k] < minitems)) {
         w = 0; for (it in itemfirst) if (itemfirst[it] > dd[k]) w++
-        printf "%s | %s | %s | %d | %d\n", k, dk[k], dd[k], after[k] + 0, w; q++ } } }
+        printf "%s | %s | %s | %d | %d\n", k, dk[k], substr(dd[k], 1, 10), after[k] + 0, w; q++ } } }
       if (q == 0) print "None."
     }' "$DEC" "$H"
 fi

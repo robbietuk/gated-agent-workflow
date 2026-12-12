@@ -40,6 +40,12 @@ Nothing yet.
   must be scoped and evidence-backed, GitHub PR review comments from people
   are recorded when `gh` works, and every run proposes pruning: a regressed
   fix moves to a stronger layer, lessons a check now enforces are deleted.
+- Failure keys understand ruff's full (multi-line) output and ast-grep's
+  `error[rule-id]:` lines, not only the concise `path:line:col: CODE` form.
+  `wf.sh keys <log>` prints the keys a log would give.
+- The history files are union-merged (`.workflow/.gitattributes`, written by
+  `wf.sh` and `retro.sh`), so parallel branches never conflict on them, and
+  carry timestamps, so a failure later on the day of a decision counts.
 - Settings `RETRO_AFTER_PR` (default true), `RETRO_MIN_ITEMS` (2),
   `RETRO_UI_PATTERN`.
 
@@ -50,7 +56,7 @@ Nothing yet.
 - `wf.sh verdict` takes an optional reason; `wf.sh slice-start` prints
   `.workflow/lessons.md`, and `/wf-plan` reads it.
 
-## [3.1.0] - not yet tagged
+## [3.1.0] - 2026-12-11
 
 ### Added
 
@@ -74,7 +80,7 @@ Nothing yet.
 - `/wf-start` uses `audit.sh` to propose `LINT_CMD` and offers `/wf-audit`.
 - `/wf-rule` reads `.workflow/tooling-audit.md` to pick a tool the repo runs.
 
-## [3.0.0] - not yet tagged
+## [3.0.0] - 2026-12-11
 
 A leaner build stage (proposal: "lean build stage for the gated workflow").
 Research on Grok Build / Cursor subagents, Anthropic, Cognition and HumanLayer

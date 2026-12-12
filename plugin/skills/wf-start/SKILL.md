@@ -31,7 +31,8 @@ The workflow keeps its per-repo files in `.workflow/`. This skill ships them in 
   CI should run locally at the end or on the remote after a push (`FINAL_CI`, `PUSH_FOR_CI`). Write them
   into `.workflow/config.env`. Suggest committing `.workflow/config.env`, `.workflow/kit/` and the
   repo-wide history `/wf-retro` learns from (`.workflow/failure-history.tsv`, `retro-decisions.tsv`,
-  `lessons.md`) so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/slices/`,
+  `lessons.md`, and `.workflow/.gitattributes`, which union-merges the `.tsv` files so branches never
+  conflict on them) so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/slices/`,
   `.workflow/*/runs/` and `.workflow/*/build-log.tsv` (local state written by `wf.sh`).
 - **`.workflow/kit/VERSION` missing or different from `kit/VERSION`:** the plugin was updated. Offer to refresh
   `.workflow/kit/` from `kit/`. Never overwrite `.workflow/config.env`; instead list any settings in
