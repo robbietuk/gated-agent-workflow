@@ -46,14 +46,24 @@ flowchart TD
   plan --> build["/wf-build<br/>one slice at a time"]
   build --> pr["/wf-pr<br/>final CI + PR description"]
   pr --> read(["Your code read"])
+  read -- approved --> retro["/wf-retro<br/>self-correcting audit:<br/>up to 3 repo fixes"]
+  retro --> decide(["You: yes / no / later"])
+  decide -. "rules, checks, lessons<br/>for the next work item" .-> plan
   build -- "brief (a slice cannot finish)" --> esc["/wf-escalate<br/>you pick an option"]
   pr -- "you send it back" --> esc
   esc -- resume --> build
   esc -- replan --> plan
   esc -- rethink --> brain
   classDef you fill:#fff3cd,stroke:#b8860b,color:#000
-  class start,brain,plan,debug,read,esc you
+  class start,brain,plan,debug,read,esc,decide you
 ```
+
+**Learning from every PR.** Every red gate, verifier verdict, failing CI check and thing you send back is
+written to `.workflow/failure-history.tsv` as it happens, and each agent adds what it noticed (`wf.sh
+observe`). After you approve a PR, `/wf-retro` ranks what keeps coming back and proposes fixes to the repo:
+a lint rule first, a written lesson last. Each rule is proven on real history, trialled, and re-checked at
+every audit. How it works end to end: [docs/retro-audit.md](docs/retro-audit.md). Off switch:
+`SELF_AUDIT=false`.
 
 **Inside `/wf-build`, per slice.** Two loops run without you: the gate loop (implement until `wf.sh gate`
 is green) and the verifier loop (at most 2 fix rounds, resuming the same verifier). Each has a cap, and
@@ -67,13 +77,14 @@ flowchart TD
   lock -- "no, they already pass" --> t
   lock -- "yes: committed and locked" --> impl["Implement"]
   impl --> gate{"wf.sh gate<br/>build, tests, lint,<br/>verify: run, locked tests,<br/>diff guard"}
-  gate -- "RED (the stop hook also re-runs it)" --> impl
+  gate -- "RED (the stop hook also re-runs it;<br/>wf.sh records what failed)" --> impl
   gate -- "5 red runs, or the same failure 3 times" --> brief["wf.sh brief<br/>work kept on wf-backup/...<br/>you choose an option"]
   gate -- GREEN --> ver{"One verifier subagent<br/>(fresh, read-only)"}
   ver -- "FIX: fix, re-gate,<br/>resume the same verifier (max 2)" --> impl
   ver -. "MINOR findings" .-> note["wf.sh note<br/>parked for your code read"]
   ver -- "STOP, or FIX cap" --> brief
-  ver -- PASS --> commit["wf.sh commit<br/>only if green on this exact tree"]
+  ver -- PASS --> obs["wf.sh observe<br/>the slice's own redos and friction<br/>(for /wf-retro, max 3)"]
+  obs --> commit["wf.sh commit<br/>only if green on this exact tree"]
   commit --> more{"More slices?"}
   more -- yes --> s
   more -- "no (2+ slices: one branch verifier first)" --> pr(["/wf-pr"])
@@ -107,6 +118,7 @@ refresh `.workflow/kit/`. Details: [Updating](#updating).
 | `/wf-plan` | `outline.md`: thin vertical slices, each with req IDs, acceptance criteria (`verify: test`, `run` or `manual`) and tests to write | Yes: the outline |
 | `/wf-build` (start a new chat) | One commit per slice, each locked test-first, gated by `wf.sh` and passed by the verifier; `build-report.md` | Only if a slice stops with a brief |
 | `/wf-pr` | Final CI once, `pr-description.md` with a traceability table | Yes: your code read. It never merges |
+| `/wf-retro` (runs at the end of `/wf-pr`) | Up to 3 proposed fixes for what keeps failing in this repo, with evidence | Yes: each one, yes / no / later |
 
 Bugs: `/wf-start` -> `/wf-debug` (reproduce, lock a failing test, root cause; you approve) -> `/wf-build` ->
 `/wf-pr`. Small change: `/wf-start` -> `/wf-plan` (one slice) -> `/wf-build` -> `/wf-pr`. When a slice
@@ -497,7 +509,8 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   most 3 fixes in this repo at the strongest layer (a `/wf-rule` rule, a fast check moved into
   `LINT_CMD`, a work item for a brittle test, a line in `.workflow/lessons.md`). You answer yes / no /
   later per item and can add what you have noticed yourself; nothing changes without a yes, and nothing
-  is ever loosened. Turn the automatic run off with `RETRO_AFTER_PR=false`.
+  is ever loosened. Turn the automatic run off with `RETRO_AFTER_PR=false`, or the whole audit with
+  `SELF_AUDIT=false`. Full description: [docs/retro-audit.md](docs/retro-audit.md).
 - **Rules that adapt, and proof they help.** A new rule is replayed against this repo's own history before
   it is kept (`retro.sh --replay`: it must flag the kept snapshots of the old failures, pass the merged
   code and pass look-alike decoys), then runs as a candidate on new code for a short trial before it becomes
