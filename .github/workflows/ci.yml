@@ -52,7 +52,9 @@ jobs:
 
       - name: retro.sh runs on this repo
         if: ${{ !cancelled() }}
-        run: bash plugin/skills/wf-retro/scripts/retro.sh . | grep -q '^# wf-retro'
+        run: |
+          out="$(bash plugin/skills/wf-retro/scripts/retro.sh .)"
+          printf '%s\n' "$out" | grep -q '^# wf-retro'
 
       - name: /wf-pr runs the retro audit and records CI and code-read failures
         if: ${{ !cancelled() }}
