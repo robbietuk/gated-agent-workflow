@@ -76,8 +76,8 @@ linter the repo already runs (ruff, clang-tidy, ESLint, a Roslyn analyzer), a ba
 custom structural rule (ast-grep, or Semgrep if the repo has it) with a message that names the fix. Only
 when no check can express it (it needs judgement, or the check would flag good code) fall back to a written
 lesson in `.workflow/lessons.md` or a verifier instruction, and say in the proposal why a check could not do
-it. Often the answer is both: a check for the part a tool can see, a lesson for the rest. Worked examples,
-including tests that only cover the happy path: `references/check-first.md`.
+it. Often the answer is both: a check for the part a tool can see, a lesson for the rest. The order, and
+where the worked examples are: `references/check-first.md`.
 
 | Pattern in the history | Remedy (first choice) |
 |---|---|
@@ -87,7 +87,7 @@ including tests that only cover the happy path: `references/check-first.md`.
 | The final CI or the remote pipeline fails on something the gate never runs (`ci:` keys) | Move a fast equivalent into `LINT_CMD`/`TEST_CMD`, or record the local command in `.workflow/ci-checks.md` so `/wf-pr` runs it (`FINAL_CI=local`) |
 | The same test fails in work items that did not touch its code | A brittle or flaky test: propose a bug work item (`/wf-start`) to fix it. Never skip, retry-loop or quarantine it |
 | UI keys (`ui` area): screens, QML, widgets, visual checks | A check where the pattern is visible in code (e.g. no `time.sleep` in `ui/`, `qtbot.waitUntil` instead), else a `verify: run` check the planner adds to every slice touching that UI (a repo lesson), or a missing UI test helper as a work item |
-| Tests that only cover the happy path (`review:happy-path-only`, `review:missing-edge-case`) | A structural check for what is visible (an ast-grep rule: a test of a validator or limit with no `parametrize` / `@given`), plus a lesson for `/wf-plan` to name edge cases per criterion. `references/check-first.md` |
+| Tests that only cover the happy path (`review:happy-path-only`, `review:missing-edge-case`) | A structural check for what is visible (an ast-grep rule: a test of a validator or limit with no `parametrize` / `@given`), plus a lesson for `/wf-plan` to name edge cases per criterion |
 | A tool that cannot start, a missing dependency, a wrong path (`build:` / `*:unclassified` with a setup error) | Fix the command in `.workflow/config.env` |
 | `locked:` keys, and many briefs, caps or verifier FIX rounds (`process` in SUMMARY) | Slices there are too big or the design is unclear: a repo lesson for `/wf-plan` (smaller slices, a design note) |
 | A one-off, or the cause is gone | Nothing: say so |
@@ -160,9 +160,17 @@ quiet. Only when the user, asked about that one rule on its own (never inside th
 bundled with other items), answers with an explicit yes: show the rule, its RULES line, its replay result
 and why removal is proposed (a type or a stronger check now makes the mistake impossible, or the code it
 guarded is gone), and ask "Remove rule <id>? This needs your explicit yes." Then record it with
-`retro.sh --rule-retire <id> --approved-by <their name> "<reason>"` and remove it from the tool's config in its
-own commit, with a `decisions.md` entry (the diff guard treats a removed check as loosened lint).
-Deleting a line from `.workflow/lessons.md` follows the same rule.
+`retro.sh --rule-retire <id> --approved-by <their name> "<reason>"` (refused during `PHASE=build`) and remove it
+from the tool's config in its own commit, with a `decisions.md` entry. Show the user the line it prints.
+The name alone proves nothing, so the change also shows up where a person reads: the diff guard reports
+every `retired:` status in `rules.tsv` and every deleted line of `.workflow/lessons.md` as a `project-rule`
+finding (and a removed check as loosened lint), so it is in front of the user at the code read unless
+their decision is in the allow-file. Deleting a lesson follows the same rule.
+
+**Housekeeping:** `wf.sh` keeps the failing code of each red gate under local `refs/wf/snap/` (the files as
+they were, untracked non-ignored ones included) and each work item's head under `refs/wf/head/`, for the
+replay. When more than 20 work items have them, run `<RETRO> --prune-snaps --keep 20` and say how many
+went. It deletes only those local refs, never branches or history.
 
 ## 7. Check the gate itself (when GATE CHECK says DUE, or the user asks)
 Every check in the workflow trusts the gate; built-in gates miss their own defects. Run `<RETRO> --gate`

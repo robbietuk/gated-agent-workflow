@@ -22,7 +22,10 @@ Follow-ups to `/wf-retro` from the literature check (issue #35).
   item before and after, and a verdict (WORKING, NOT WORKING, COSTLY, QUIET,
   TOO EARLY). It proposes rewording, merging or a stronger layer to keep the
   rules few and concise. Removing a rule needs the user's explicit yes to that
-  one rule, asked on its own, and is recorded with who approved it.
+  one rule, asked on its own, and is recorded with who approved it. It is
+  refused during a build, and the diff guard reports every retired rule and
+  every deleted lesson line as a `project-rule` finding, so a person sees each
+  removal at the code read.
 - **Replay test for new rules** (`retro.sh --replay`). Runs a rule in a
   throwaway worktree at the kept snapshots of the failures it targets (it
   must flag them) and at recent work items' heads and HEAD (it must pass).
@@ -30,7 +33,12 @@ Follow-ups to `/wf-retro` from the literature check (issue #35).
   committed.
 - `wf.sh` keeps the failing code of every red gate and `record` as a local
   commit under `refs/wf/snap/` (working tree and index untouched, never
-  pushed), in a new `snapshot` column of `failure-history.tsv`.
+  pushed), in a new `snapshot` column of `failure-history.tsv`, and each work
+  item's head under `refs/wf/head/` so replay still finds it after a squash
+  merge. `retro.sh --prune-snaps --keep N` drops the refs of older work items.
+- Ruff `TID251` (banned API) failures are keyed by the banned name
+  (`lint:TID251:time.sleep`), and a rule's fires key covers its sub-keys, so
+  two ban rules can be told apart.
 - **Measurements** (`## MEASURE`): each decision's key per work item before
   and after, failure lines per work item, and tokens per work item.
   `.workflow/work-items.tsv` (written by `wf.sh pr`) counts clean work items
@@ -48,8 +56,8 @@ Follow-ups to `/wf-retro` from the literature check (issue #35).
 - **Check first, words last**: `/wf-retro` now tries a deterministic check
   for every repeat offender (a linter setting, or an ast-grep / Semgrep
   structural rule) before a written lesson, and says why when it cannot.
-  How-to with worked examples, including tests that only cover the happy
-  path (#38): `skills/wf-retro/references/check-first.md`.
+  The order is in `skills/wf-retro/references/check-first.md`; the worked
+  examples are in `/wf-rule`'s how-to (#40).
 - Settings `GATE_AUDIT_EVERY` (default 10) and `LESSONS_EXPORT_DIR` (empty).
 
 ## [3.2.0] - not yet tagged

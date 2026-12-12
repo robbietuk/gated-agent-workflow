@@ -201,6 +201,15 @@ expect "usage records tokens" 0 "RECORDED 120000 tokens" $W usage 120000 "two ve
 awk -F'\t' '$2 == "2026-01-01-demo" && $4 == "120000" && $5 == "two verifier rounds"' .workflow/work-items.tsv | grep -q . && [ "$(grep -c 2026-01-01-demo .workflow/work-items.tsv)" = 1 ] \
   && ok "usage updates the same row" || bad "usage row" "$(cat .workflow/work-items.tsv)"
 expect "usage refuses a non-number" 2 "usage" $W usage lots
+[ "$(git rev-parse -q --verify refs/wf/head/2026-01-01-demo)" = "$(git rev-parse HEAD)" ] && ok "pr keeps the head under refs/wf/head/" || bad "head ref" "$(git for-each-ref refs/wf/head)"
+
+# ---- banned-API keys name what is banned ---------------------------------------------------------------
+cp .workflow/config.env .workflow/config.env.keep
+printf '%s\n' 'LINT_CMD="printf \"%s\\n\" \"src/a.py:3:1: TID251 \\\`time.sleep\\\` is banned: use qtbot.waitUntil\" \"src/b.py:1:1: E501 Line too long\"; exit 1"' >> .workflow/config.env
+expect "a red lint gate on the branch" 1 "" $W gate PR
+grep -q '	gate-lint	lint:TID251:time.sleep	' $H && ok "a TID251 hit is keyed by the banned name" || bad "TID251 key" "$(grep gate-lint $H; cat $D/runs/gate-PR.log)"
+grep -q '	gate-lint	lint:E501	' $H && ok "other ruff codes keep their plain key" || bad "E501 key" "$(grep gate-lint $H)"
+mv .workflow/config.env.keep .workflow/config.env
 
 echo
 echo "$PASS passed, $FAIL failed"

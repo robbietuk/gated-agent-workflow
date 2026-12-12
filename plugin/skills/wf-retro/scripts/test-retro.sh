@@ -135,9 +135,23 @@ grep -q '	line-length	.*	merged:error-log	' .workflow/rules.tsv && ok "--rule-me
 awk -F'\t' '$2 == "error-log" { print $3 "|" $4 }' .workflow/rules.tsv | grep -qx 'lint:E501|review:missing-error-log' && ok "--rule-merge keeps keys without duplicates" || bad "merge keys" "$(cat .workflow/rules.tsv)"
 [ "$(expect_rc bash "$RETRO" --rule-retire quiet-one "no longer needed")" = 2 ] && ok "--rule-retire refuses without --approved-by" || bad "retire without approval"
 grep -q '	quiet-one	.*	active	' .workflow/rules.tsv && ok "the rule stays active after a refused retire" || bad "refused retire changed the rule"
+printf 'WORK_DIR=.workflow/wi-x\nPHASE=build\n' > .workflow/active.env
+[ "$(expect_rc bash "$RETRO" --rule-retire quiet-one --approved-by Robert "during a build")" = 2 ] && ok "--rule-retire refuses during PHASE=build" || bad "retire during build"
+rm .workflow/active.env
 out="$(bash "$RETRO" --rule-retire quiet-one --approved-by Robert "the type now makes it impossible" 2>&1)"
 has "--rule-retire with a named approval retires it" "$out" "RULE RETIRED quiet-one (approved by Robert)"
+has "--rule-retire prints the line for the person to confirm" "$out" "rule quiet-one: never fires | fires lint:NEVER"
 grep -q 'RETIRED rule quiet-one, approved by Robert' .workflow/rules-log.md && ok "the retirement is logged" || bad "rules-log" "$(cat .workflow/rules-log.md)"
+
+# A fires key covers its sub-keys: lint:TID251 counts lint:TID251:time.sleep.
+cp .workflow/rules.tsv "$TMP/rules.keep"
+printf '2026-11-08\tban-sleep\tlint:TID251\t-\tactive\tno sleeps\n' >> .workflow/rules.tsv
+printf '2026-11-09\twi-h\tS1\tgate-lint\tlint:TID251:time.sleep\tsleep\n' >> .workflow/failure-history.tsv
+has "a fires key matches its sub-keys" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "ban-sleep | 2026-11-08 | 2 | 1 / 1 |"
+printf '2026-11-08\tban-pickle\tlint:TID251:pickle\t-\tactive\tno pickle\n' >> .workflow/rules.tsv
+has "a narrower fires key does not count another ban" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "ban-pickle | 2026-11-08 | 2 | 0 / 0 |"
+cp "$TMP/rules.keep" .workflow/rules.tsv
+sed -i.bak '/lint:TID251:time.sleep/d' .workflow/failure-history.tsv && rm -f .workflow/failure-history.tsv.bak
 
 # ---- MEASURE and GATE CHECK ---------------------------------------------------------------------------
 out="$(bash "$RETRO" 2>&1)"; m="$(section "$out" MEASURE)"
@@ -202,6 +216,14 @@ out="$(bash "$RETRO" --replay --key review:sleep-in-ui --expect 'BANNED' -- '! g
 [ $rc -eq 1 ] && has "--expect: a failure without the expected text is not a hit" "$out" "MISSED" || bad "replay --expect exit $rc" "$out"
 [ "$(expect_rc bash "$RETRO" --replay --key review:nothing -- true)" = 2 ] && ok "--replay with nothing to replay exits 2" || bad "replay nothing"
 [ -z "$(git worktree list | sed 1d)" ] && ok "--replay removes its worktrees" || bad "worktrees left" "$(git worktree list)"
+
+# ---- --prune-snaps -------------------------------------------------------------------------------------
+git update-ref refs/wf/snap/wi-a/$BADSHA $BADSHA; git update-ref refs/wf/snap/wi-r/$BADSHA $BADSHA; git update-ref refs/wf/head/wi-r $GOODSHA
+out="$(bash "$RETRO" --prune-snaps --keep 2 2>&1)"
+has "--prune-snaps reports what it removed" "$out" "PRUNED 1 snapshot refs"
+git rev-parse -q --verify refs/wf/snap/wi-a/$BADSHA >/dev/null && bad "old snapshot ref kept" || ok "--prune-snaps drops refs of older work items"
+git rev-parse -q --verify refs/wf/snap/wi-r/$BADSHA >/dev/null && git rev-parse -q --verify refs/wf/head/wi-r >/dev/null && ok "--prune-snaps keeps the recent work items' refs" || bad "recent refs dropped"
+[ "$(expect_rc bash "$RETRO" --prune-snaps --keep lots)" = 2 ] && ok "--prune-snaps refuses a bad --keep" || bad "prune bad keep"
 
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"

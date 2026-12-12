@@ -28,6 +28,8 @@
 #            the adaptive rule ledger, .workflow/rules.tsv. "fires" are the history keys the rule produces
 #            when it trips (e.g. lint:TID251); "targets" the keys it was added to stop (e.g. review:sleep-in-ui).
 #            Every run re-evaluates each active rule (## RULES). Retiring needs a named person's approval.
+#        bash retro.sh --prune-snaps [--keep N]
+#            delete the local refs/wf/snap/ and refs/wf/head/ refs of all but the last N work items (default 20).
 #        bash retro.sh --gate
 #            facts for the independent gate check: the gate commands and settings, scripted SUSPECT lines
 #            (an exit code that can be hidden, no tests or lint in the gate, ...), files to read.
@@ -105,9 +107,13 @@ case "${1:-}" in
     [ -n "$id" ] && [ -n "$by" ] && [ -n "$*" ] \
       || { echo "usage: retro.sh --rule-retire <id> --approved-by <person> <reason>   (needs that person's explicit yes to removing this one rule)" >&2; exit 2; }
     [ "$(rule_field "$id" 5)" = active ] || { echo "retro: no active rule $id in $RULES" >&2; exit 2; }
+    ph="$( [ -f .workflow/active.env ] && sed -n 's/^PHASE=//p' .workflow/active.env | tail -n 1)"
+    [ "$ph" != build ] || { echo "retro: refused during PHASE=build: rules are not removed in the middle of a build" >&2; exit 2; }
     rules_set "$id" 5 "retired:$(date '+%Y-%m-%d'):$(clean "$by" | tr ' :' '__')"
     rules_log "RETIRED rule $id, approved by $by: $*"
     echo "RULE RETIRED $id (approved by $by). Remove it from the tool's config in its own commit; the diff guard will ask for a decisions.md entry."
+    echo "FOR THE PERSON TO CONFIRM (the diff guard shows this change at the code read):"
+    echo "  rule $id: $(rule_field "$id" 6) | fires $(rule_field "$id" 3) | targets $(rule_field "$id" 4) | retired by $by: $*"
     exit 0 ;;
 
   # ---- replay test for a proposed rule --------------------------------------------------------------------
@@ -172,6 +178,22 @@ EOF_GOOD
     elif [ "$caught" -eq 0 ]; then echo "REPLAY: REFUSE - the rule flags none of the failures it is meant to stop."; exit 1
     elif [ "$missed" -gt 0 ] || [ "$alarms" -gt 0 ]; then echo "REPLAY: WEAK - it misses some old failures or hits merged code: narrow or sharpen it, or explain each line."; exit 1
     else echo "REPLAY: KEEP - it flags every old failure and passes the merged code."; exit 0; fi ;;
+
+  # ---- prune kept snapshots ------------------------------------------------------------------------------
+  --prune-snaps)
+    shift; here; keep=20
+    [ "${1:-}" = --keep ] && keep="${2:-}"
+    case "$keep" in ''|*[!0-9]*) echo "usage: retro.sh --prune-snaps [--keep <work items, default 20>]" >&2; exit 2 ;; esac
+    H=.workflow/failure-history.tsv; IT=.workflow/work-items.tsv
+    recent="$( { [ -f "$H" ] && awk -F'\t' 'NR > 1 && NF >= 5 { print $1 "\t" $2 }' "$H"; [ -f "$IT" ] && awk -F'\t' 'NR > 1 && $2 != "" { print $1 "\t" $2 }' "$IT"; } \
+      | sort | awk -F'\t' '!s[$2]++ { print $2 }' | tail -n "$keep")"
+    gone=0; kept=0
+    for r in $(git for-each-ref --format='%(refname)' refs/wf/snap refs/wf/head); do
+      wi="${r#refs/wf/snap/}"; wi="${wi#refs/wf/head/}"; wi="${wi%%/*}"
+      if printf '%s\n' "$recent" | tr -cd 'A-Za-z0-9_.\n-' | grep -qxF "$wi"; then kept=$((kept + 1)); else git update-ref -d "$r" && gone=$((gone + 1)); fi
+    done
+    echo "PRUNED $gone snapshot refs of work items older than the last $keep; kept $kept. (Only local refs/wf/ refs; branches and history are untouched.)"
+    exit 0 ;;
 
   # ---- facts for the independent gate check -------------------------------------------------------------
   --gate)
@@ -344,7 +366,9 @@ if [ "$HAVE" = 1 ]; then
   GE="$(kv GATE_AUDIT_EVERY)"; case "$GE" in ''|*[!0-9]*) GE=10 ;; esac
   awk -F'\t' -v decf="$DEC" -v rulef="$RF" -v itf="$IT" -v lastaudit="$GA" -v every="$GE" '
     function rate(h, n) { return n > 0 ? sprintf("%.2f", h / n) : "-" }
-    function haskey(list, k) { return index("," list ",", "," k ",") > 0 }
+    function haskey(list, k,   n, i, a) { # k is listed, or a listed key is a prefix of k ("lint:TID251" covers "lint:TID251:time.sleep")
+      n = split(list, a, ","); for (i = 1; i <= n; i++) if (a[i] != "" && (k == a[i] || index(k, a[i] ":") == 1)) return 1
+      return 0 }
     function hits(list, from, to,   i, it, h, kk) { # hits of any key in list, in work items dated (from, to]
       h = 0; for (i = 1; i <= ni; i++) { it = itn[i]; if (idate[it] > from && (to == "" || idate[it] <= to)) for (kk in khit) { split(kk, p, SUBSEP); if (p[2] == it && haskey(list, p[1])) h += khit[kk] } }
       return h }

@@ -121,7 +121,10 @@ snapshot_tree() {
 # gcc/clang, MSVC, dotnet, pytest, ctest, jest); anything else falls back to "<step>:unclassified".
 failure_keys() { # $1 log, $2 step
   grep -v -e '^# ' -e '^\$ ' "$1" 2>/dev/null | awk -v step="$2" '
-    function add(k, ex) { if (k == "" || (k in seen) || n >= 8) return; seen[k] = 1; n++; sub(/^[ \t]+/, "", ex); printf "%s\t%s\n", k, substr(ex, 1, 160) }
+    function add(k, ex,   b) {
+      # A banned-API hit names what is banned, so two ban rules can be told apart: lint:TID251:time.sleep.
+      if (k == "lint:TID251" && match(ex, /`[^`]+` is banned/)) { b = substr(ex, RSTART + 1, RLENGTH - 1); sub(/`.*$/, "", b); k = k ":" b }
+      if (k == "" || (k in seen) || n >= 8) return; seen[k] = 1; n++; sub(/^[ \t]+/, "", ex); printf "%s\t%s\n", k, substr(ex, 1, 160) }
     {
       line = $0
       if (match(line, /^(suppression|skipped-test|weakened-ci|loosened-lint|project-rule) /)) { add("guard:" substr(line, 1, RLENGTH - 1), line); next }
@@ -707,6 +710,8 @@ cmd_pr() {
     fi
   fi
   item_row head "$(git rev-parse HEAD)"
+  # Keep the head reachable after a squash merge and branch delete, for /wf-retro --replay (local ref only).
+  git update-ref "refs/wf/head/$(safe "$(basename "$WORK_DIR")")" HEAD >/dev/null 2>&1 || true
   log_event PR pr "$mb"
 }
 
