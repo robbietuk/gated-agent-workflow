@@ -38,6 +38,14 @@ can express the rule, and ask first; if the repo lacks the basic tool for a lang
 ast-grep is the fallback for project-specific rules: a YAML file per rule in the repo's `rules/` folder
 (`sgconfig.yml` at the root), with its own tests in `rule-tests/`, run by `ast-grep scan` and `ast-grep test`.
 
+**Start from an example when one fits.** `examples/` in this skill's folder holds proven starter rules
+(Python first, C++ too): Ruff families and bans, import boundaries, Pyrefly strict, pytest settings, no
+sleeps or network in tests, the Qt GUI thread, property and parametrized tests, clang-tidy, warning flags,
+banned C functions, sanitizers. Each has the config, the message, bad and good examples and the hazard
+(`examples/README.md`). Copy and narrow it rather than writing from scratch. For a new pattern, follow
+`examples/how-to-write-a-check.md` (ast-grep first; Semgrep; a Pylint plugin when the rule needs to know
+what a call resolves to).
+
 ## 3. Write the rule
 For each candidate, on a branch `wf/rule/<slug>` from the current development branch:
 1. **The rule**, as narrow as the pattern: scoped to the folders where it applies (device code, not

@@ -1,0 +1,17 @@
+# Example: Pyrefly strict on new code only (python/pyrefly-strict-new-code).
+# In pyproject.toml: [tool.pyrefly] and [[tool.pyrefly.sub-config]]. Legacy code keeps the default checks;
+# every module under a strict path must be fully annotated and free of implicit Any.
+# Add a folder to the strict list when it is new or once it is clean; never remove one.
+project-includes = ["**/*.py"]
+
+[errors]
+unused-ignore = "error"          # a `# type: ignore` that no longer hides anything must go
+
+[[sub-config]]
+matches = "new/**"               # your new packages, e.g. "src/monitor/alarms/**"
+
+[sub-config.errors]
+unannotated-parameter = "error"
+unannotated-return = "error"
+implicit-any = "error"           # parameters, type arguments, empty containers that silently become Any
+explicit-any = "error"           # `Any` written by hand: use a Protocol, a TypeVar or `object`

@@ -100,7 +100,8 @@ proposed commands into `.workflow/config.env`. Stop here unless they say yes.
 
 ## 6. Apply (only what the user picked)
 On a branch `wf/audit/<YYYY-MM-DD>` from the current development branch:
-1. One commit per recommendation: the config file or setting (start from the checklist's starter config,
+1. One commit per recommendation: the config file or setting (start from the matching example in
+   `wf-rule/examples/` where there is one, else the checklist's starter config,
    as strict as the code passes today, plus the rules that matter), the dev dependency, the CI step.
    `chore(lint): <tool> for <language> - <what it checks>`.
 2. Run the new check over the whole repo. Existing violations:

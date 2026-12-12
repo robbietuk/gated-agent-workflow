@@ -108,6 +108,20 @@ tail -n 1 .workflow/retro-decisions.tsv | grep -q "	ci:windows-build	accepted	2	
 out="$(bash "$RETRO" 2>&1)"
 hasnt "an accepted key with no new hits leaves the offenders" "$(section "$out" OFFENDERS)" "ci:windows-build"
 
+# EXAMPLES: offenders that fit a shipped example rule (wf-rule/examples/index.tsv) are matched to it.
+{
+  printf '2026-11-09\twi-h\tS1\tgate-lint\tlint:BLE001\tsrc/alarm.py:9:12: BLE001 Do not catch blind exception\n'
+  printf '2026-11-10\twi-i\tS1\tgate-lint\tlint:BLE001\tsrc/alarm.py:20:12: BLE001 Do not catch blind exception\n'
+  printf '2026-11-09\twi-h\tS1\tgate-tests\ttest:tests/test_pump.py::test_flow\tFAILED TimeoutError: timed out waiting for flow\n'
+  printf '2026-11-10\twi-i\tS1\tgate-tests\ttest:tests/test_pump.py::test_flow\tFAILED TimeoutError: timed out waiting for flow\n'
+} >> .workflow/failure-history.tsv
+out="$(bash "$RETRO" 2>&1)"
+ex="$(section "$out" EXAMPLES)"
+has "a blind-except lint offender is matched to the Ruff example" "$ex" "python/ruff-bug-rules"
+has "a timing-out test is matched to the no-sleep example" "$ex" "python/no-sleep-in-tests"
+has "a compiler-warning offender is matched to the warning-flags example" "$ex" "cpp/warning-flags"
+hasnt "examples that fit no offender are not listed" "$ex" "cpp/sanitizers"
+
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"
 

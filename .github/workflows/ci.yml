@@ -68,7 +68,7 @@ jobs:
 
       - name: Kit scripts parse with bash -n
         if: ${{ !cancelled() }}
-        run: for f in plugin/hooks/*.sh plugin/skills/*/scripts/*.sh tools/*.sh; do bash -n "$f" || exit 1; done
+        run: for f in plugin/hooks/*.sh plugin/skills/*/scripts/*.sh plugin/skills/wf-rule/examples/*.sh tools/*.sh; do bash -n "$f" || exit 1; done
 
       - name: Capture session-start output
         if: ${{ !cancelled() }}
@@ -173,6 +173,36 @@ jobs:
             echo "::error::the gate must not run CI_CMD (full CI runs once in /wf-pr)"; exit 1
           fi
 
+  examples:
+    name: Example rules (bad flagged, good passes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the example tools (versions the examples were proven with)
+        run: |
+          python -m pip install --quiet ruff==0.16.9 pyrefly==1.5.3 import-linter==2.17 pytest==9.1.1 \
+            hypothesis==6.173.2 pytest-socket==0.8.1 pytest-cov==7.1.0 diff-cover==12.0.0 \
+            ast-grep-cli==0.51.3 semgrep==1.189.0 pylint==4.2.0
+          command -v clang-tidy > /dev/null || { sudo apt-get update -q && sudo apt-get install -yq clang-tidy; }
+          clang-tidy --version | head -n 1; g++ --version | head -n 1
+
+      - name: Every example proves itself (EXAMPLES_STRICT=1, no skips)
+        run: EXAMPLES_STRICT=1 bash plugin/skills/wf-rule/examples/test-examples.sh
+
+      - name: Skills point at the examples
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          grep -q 'examples/how-to-write-a-check.md' plugin/skills/wf-rule/SKILL.md || { echo "::error::wf-rule no longer points at the how-to"; rc=1; }
+          grep -q 'wf-rule/examples' plugin/skills/wf-audit/references/checklist.md || { echo "::error::wf-audit checklist no longer offers the examples"; rc=1; }
+          grep -q '\*\*EXAMPLES\*\*' plugin/skills/wf-retro/SKILL.md || { echo "::error::wf-retro no longer reads the EXAMPLES section"; rc=1; }
+          exit $rc
+
   installer:
     name: Copy installer
     runs-on: ubuntu-latest
@@ -187,7 +217,7 @@ jobs:
       - name: Installer creates the expected files
         run: |
           R="$RUNNER_TEMP/fresh repo"; rc=0
-          for f in .cursor/skills/wf-audit/scripts/audit.sh .cursor/skills/wf-retro/scripts/retro.sh .cursor/hooks.json .cursor/hooks/stop-gate.sh .cursor/hooks/diff-guard.sh .cursor/rules/agentic-workflow.mdc .cursor/agents/researcher.md \
+          for f in .cursor/skills/wf-audit/scripts/audit.sh .cursor/skills/wf-retro/scripts/retro.sh .cursor/skills/wf-rule/examples/index.tsv .cursor/hooks.json .cursor/hooks/stop-gate.sh .cursor/hooks/diff-guard.sh .cursor/rules/agentic-workflow.mdc .cursor/agents/researcher.md \
                    .cursor/agents/verifier.md .cursor/skills/wf-build/scripts/wf.sh \
                    .cursor/skills/wf-start/SKILL.md .cursor/skills/wf-start/kit/VERSION .workflow/config.env \
                    .workflow/kit/VERSION .workflow/kit/scaling.md .workflow/kit/ci-procedure.md .workflow/kit/templates/spec.md; do

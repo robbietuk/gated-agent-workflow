@@ -1,0 +1,27 @@
+id: py-numeric-test-not-parametrized
+valid:
+  - |
+    @pytest.mark.parametrize("value", [0, -1, 300, 301])
+    def test_limit(value):
+        assert check_limit(value) == (0 <= value <= 300)
+  - |
+    @given(st.floats())
+    def test_never_crashes(x):
+        clamp(x)
+  - |
+    def test_label_text(window):
+        assert window.title() == "Monitor"
+  - |
+    def helper(value):
+        return check_limit(90)
+invalid:
+  - |
+    def test_limit():
+        assert check_limit(90) is True
+  - |
+    def test_negative():
+        assert clamp(-5) == 0
+  - |
+    @pytest.mark.slow
+    def test_scale():
+        assert scale(2.5, 4) == 10.0

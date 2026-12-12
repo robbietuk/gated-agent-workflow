@@ -171,7 +171,7 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 |---|---|
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
-| `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples |
+| `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples. Ships proven example rules for Python and C++ (`skills/wf-rule/examples/`) and a how-to for writing your own check |
 | `skills/wf-audit` | `/wf-audit`: checks which formatters, linters, type checkers, compiler warning settings, analyzers and import/ban rules each language in the repo has and enforces, recommends what to add for agents, and proposes `LINT_CMD` / `CI_CMD`. `scripts/audit.sh` is the read-only inventory, `test-audit.sh` its self-test |
 | `skills/wf-retro` | `/wf-retro`: the self-correcting audit. Runs at the end of every `/wf-pr` (and by hand): ranks the failures that keep coming back in this repo (lint, types, tests, UI, final CI, code-read findings), proposes at most 3 repo-level fixes, and applies only the ones you accept. `scripts/retro.sh` is the read-only ranking, `test-retro.sh` its self-test |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |

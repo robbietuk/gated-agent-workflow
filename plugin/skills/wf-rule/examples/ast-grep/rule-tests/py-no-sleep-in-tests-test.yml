@@ -1,0 +1,10 @@
+id: py-no-sleep-in-tests
+valid:
+  - "qtbot.waitUntil(lambda: window.ready, timeout=2000)"
+  - "with qtbot.waitSignal(worker.finished, timeout=2000): worker.start()"
+  - "clock.advance(5)"
+invalid:
+  - "time.sleep(0.5)"
+  - "sleep(1)"
+  - "await asyncio.sleep(0.1)"
+  - "QTest.qWait(200)"

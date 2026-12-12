@@ -1,0 +1,8 @@
+id: cpp-no-raw-new-delete
+valid:
+  - "auto p = std::make_unique<Sensor>(id);"
+  - "std::vector<int> v(10);"
+invalid:
+  - "Sensor* p = new Sensor(id);"
+  - "delete p;"
+  - "int* a = new int[10]; delete[] a;"

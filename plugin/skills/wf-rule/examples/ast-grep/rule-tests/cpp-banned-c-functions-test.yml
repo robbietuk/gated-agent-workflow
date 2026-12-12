@@ -1,0 +1,12 @@
+id: cpp-banned-c-functions
+valid:
+  - "std::snprintf(buf, sizeof(buf), \"%d\", value);"
+  - "std::string name = first + last;"
+  - "int r = dist(rng);"
+  - "obj.rand();"
+invalid:
+  - "strcpy(dst, src);"
+  - "sprintf(buf, \"%d\", value);"
+  - "std::strcat(dst, src);"
+  - "int r = rand() % 6;"
+  - "srand(time(nullptr));"

@@ -1,0 +1,5 @@
+# ast-grep project for the example rules. In your repo: copy the rules you adopt into your own rules/ and
+# rule-tests/ folders (sgconfig.yml at the repo root), then `ast-grep test` and `ast-grep scan`.
+ruleDirs: [rules]
+testConfigs:
+  - testDir: rule-tests

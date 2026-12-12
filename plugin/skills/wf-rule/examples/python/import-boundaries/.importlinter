@@ -1,0 +1,24 @@
+# Example: import boundaries for a device app (python/import-boundaries), import-linter.
+# In pyproject.toml use [tool.importlinter] and [[tool.importlinter.contracts]]. Run: lint-imports
+# Rename "monitor" to your top-level package and the layers to your folders. Tests live outside the
+# package, so they may import anything.
+[importlinter]
+root_package = monitor
+
+[importlinter:contract:layers]
+name = Layers: ui -> services -> device (a layer may import only the layers below it)
+type = layers
+layers =
+    monitor.ui
+    monitor.services
+    monitor.device
+
+[importlinter:contract:ui-not-device]
+name = UI must not import device or driver code directly; go through monitor.services
+type = forbidden
+source_modules =
+    monitor.ui
+forbidden_modules =
+    monitor.device
+# Reaching the device through the service layer is the point, so indirect imports are allowed.
+allow_indirect_imports = True
