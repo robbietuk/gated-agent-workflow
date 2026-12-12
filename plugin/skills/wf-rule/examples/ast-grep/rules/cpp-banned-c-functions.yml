@@ -1,0 +1,15 @@
+# Example rule (cpp/banned-functions). Retro keys: review:buffer-overflow, review:unsafe-string, ci:*cert*.
+id: cpp-banned-c-functions
+language: cpp
+severity: error
+message: >-
+  `$F` is banned here: it does not check the size of its output (strcpy, strcat, sprintf, gets) or it is a
+  weak, shared-state random source (rand, srand), and an overflow corrupts memory silently. Use
+  `std::string` / `std::string_view`, `snprintf` with `sizeof(buf)` (and check the result), `std::format`
+  (C++20) or `fmt::format`, and `<random>` (`std::mt19937` seeded once) instead.
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: ^(std::)?(strcpy|strcat|sprintf|vsprintf|gets|rand|srand)$
+    pattern: $F

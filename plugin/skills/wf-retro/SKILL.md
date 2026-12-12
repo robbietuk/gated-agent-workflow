@@ -41,6 +41,8 @@ recent history only). It is read-only. It prints:
   and verifier verdicts (`process:` keys) only count in SUMMARY: their causes show up as other keys. Status `open` is
   new; `REGRESSED` means the user accepted a fix before and it failed again (the fix did not work: say
   so first); `REOPENED` means a rejected or parked key spread again.
+- **EXAMPLES**: the kit's proven example rules (`wf-rule/examples/`) whose pattern fits an offender, by
+  offender number. When one fits, propose it (narrowed to this repo) instead of inventing a rule.
 - **OBSERVED**: what agents reported themselves (`wf.sh observe`): each slice agent's redos and friction,
   and the PR agent's trends across the work item. Listed when seen in `RETRO_MIN_ITEMS` work items, with
   how many work items also had a measured failure under the same key. Observations are weaker evidence
@@ -102,6 +104,11 @@ where the worked examples are: `references/check-first.md`.
 | A tool that cannot start, a missing dependency, a wrong path (`build:` / `*:unclassified` with a setup error) | Fix the command in `.workflow/config.env` |
 | `locked:` keys, and many briefs, caps or verifier FIX rounds (`process` in SUMMARY) | Slices there are too big or the design is unclear: a repo lesson for `/wf-plan` (smaller slices, a design note) |
 | A one-off, or the cause is gone | Nothing: say so |
+
+**A check before a lesson.** Before proposing a line in `lessons.md`, ask whether a deterministic check
+could catch it: a built-in rule switched on, a ban with a message, or a small ast-grep / Semgrep rule
+(`wf-rule/examples/how-to-write-a-check.md`). If it can, propose the check (via `/wf-rule`); a lesson is
+for what only judgement can see, and says why no check fits.
 
 Every remedy is **repo-level**: config, checks, tests, or the repo's own lessons file. Never change the
 kit's skills, the global rules, or other repos from here.

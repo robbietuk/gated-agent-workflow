@@ -1,0 +1,35 @@
+# The same check as ast-grep's py-numeric-test-not-parametrized, in Semgrep. Pick one tool per repo.
+# Run: semgrep scan --config semgrep/ --metrics=off --error tests/      Test: semgrep --test semgrep/
+rules:
+  - id: numeric-test-not-parametrized
+    languages: [python]
+    severity: WARNING
+    message: >-
+      $TEST checks a numeric input with one hand-picked value ($N), so it only covers the happy path.
+      Use @pytest.mark.parametrize over the edge cases (zero, negative, the limit, just over and under it,
+      a huge value, NaN and inf for floats), or a Hypothesis @given property test.
+    paths:
+      include: ["test_*.py", "*_test.py"]
+    patterns:
+      - pattern-inside: |
+          def $TEST(...):
+            ...
+      - metavariable-regex:
+          metavariable: $TEST
+          regex: ^test_
+      - pattern-not-inside: |
+          @pytest.mark.parametrize(...)
+          def $TEST(...):
+            ...
+      - pattern-not-inside: |
+          @given(...)
+          def $TEST(...):
+            ...
+      - pattern: $F(..., $N, ...)
+      # Leave out helpers that are not the code under test: waits, ranges, sizes, tolerances.
+      - metavariable-regex:
+          metavariable: $F
+          regex: ^(?!(.*\.)?(sleep|qWait|wait|waitUntil|waitSignal|wait_until|range|len|approx|isclose|round|sum|min|max|abs|int|float|str|bool|enumerate|zip|print|setdefault|get|pop|insert|resize|setGeometry|timeout)$)
+      - metavariable-regex:
+          metavariable: $N
+          regex: ^-?\d+(\.\d+)?$
