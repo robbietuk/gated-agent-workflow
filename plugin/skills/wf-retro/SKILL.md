@@ -36,16 +36,25 @@ recent history only). It is read-only. It prints:
   and verifier verdicts (`process:` keys) only count in SUMMARY: their causes show up as other keys. Status `open` is
   new; `REGRESSED` means the user accepted a fix before and it failed again (the fix did not work: say
   so first); `REOPENED` means a rejected or parked key spread again.
-- **THIS WORK ITEM**, **DECIDED** (earlier answers, still quiet) and **LEDGER** (checkable review findings
-  at `RULE_THRESHOLD` with no rule yet).
+- **THIS WORK ITEM**, **DECIDED** (earlier answers that are still quiet, with how many work items have run
+  since: an accepted fix quiet across several work items is working) and **LEDGER** (checkable review
+  findings at `RULE_THRESHOLD` with no rule yet).
 
 Trust the counts; do not recount by hand. No history yet: say so in one line and stop.
+
+**Review comments from people (optional, when the PR is on GitHub and `gh` works):** human review is the
+richest source of repeat mistakes, and the code read is only one reviewer. Read the PR's review comments
+(`gh api repos/<owner>/<repo>/pulls/<n>/comments` and `.../reviews`), leave out bots and your own, and
+record each one that names a kind of mistake (not a one-off taste call) with
+`wf.sh record review <short-kebab-key> "<the comment, in general terms>"`, reusing existing keys. Then run
+`<RETRO>` again. No `gh`, no PR, or another host: skip this silently.
 
 ## 2. Look at each offender before proposing anything
 For each offender you will propose (mode caps above), read enough to name the cause, not the symptom:
 the example line, the gate log if it still exists (`<work item>/runs/gate-<S>.log`), the code or test it
 points at, `decisions.md` entries for briefs, and `.workflow/ci-checks.md` for CI keys. Label the cause
-**measured** (the logs show it), **inferred** (read from the code) or **guess**.
+**measured** (the logs show it), **inferred** (read from the code) or **guess**. A proposal resting only on a guess is not shown: a lesson
+without evidence is how memories go wrong.
 Group keys with one cause into one proposal (five ruff `E501` hits and a `B008` in the same module may be
 one config gap). Leave out anything that needs judgement only, or happened for a reason that is gone.
 
@@ -70,6 +79,7 @@ Show one numbered list. For each proposal:
 <n>. <offender in plain words> - <area>, <work items> work items, <times> times, last <date>[, REGRESSED]
    Evidence: <key(s)>; <example line or file:line>   Cause: <one line> (<measured|inferred|guess>)
    Proposal: <the change, where it goes, effort S/M/L>   Without it: <what keeps happening>
+   Works if: <key(s)> stop appearing in the next <RETRO_MIN_ITEMS x 2> work items
 ```
 Then ask: "Reply with a decision per number: **yes** (do it), **no** (not a problem here), or **later**.
 And is anything else going wrong again and again that is not on this list?" Then **stop and wait**.
@@ -94,13 +104,23 @@ for each, so the next retro counts it, and propose a remedy for it the same way 
      work items, cause) into `retro-log.md` and tell the user to start it.
    - **A repo lesson:** add one line to `.workflow/lessons.md` (create it with a `# Repo lessons` heading
      and the note "Read by /wf-plan and printed by wf.sh slice-start. Each line: what to do, why, evidence
-     key, date. Delete a line when a check enforces it."). Write it as an instruction with the fix:
-     "- UI slices: add `verify: run` with the screenshot test for each screen touched; UI tests failed in 4
-     of the last 6 work items [test:tests/ui/...] (2026-12-12)". At most 15 lines: if full, propose which
-     line a check could replace instead.
+     key, date. Delete a line when a check enforces it."). One line, as narrow as the evidence: it starts
+     with its scope (the folders or kind of slice it applies to), names the fix, and ends with the key and
+     date: "- [ui/, *.qml] Add `verify: run` with the screenshot test for each screen touched: UI tests failed
+     in 4 of the last 6 work items [test:tests/ui/...] (2026-12-12)". Broad, unscoped lessons do more harm
+     than good. At most 15 lines: if full, propose which line a check could replace instead.
 4. Show the user the commits and the check results. Leave merging and pushing to them. Medical-device
    repos: a new check or a changed gate command is a change to the verification toolchain; say so, so
    the user can log it the way their process asks.
+
+## 6. Keep it small (every run)
+The rules and lessons only grow unless something removes them. Each run, after the proposals:
+- An accepted remedy that is `REGRESSED` did not work: propose the next stronger layer (a lesson becomes a
+  check; a check gets a better message or a narrower scope), never a second lesson for the same key.
+- A lesson whose key has been quiet for 10 or more work items (DECIDED) and that a check now enforces, or
+  that no longer matches the code: propose deleting it.
+- Conflicting or overlapping lessons: propose merging them, with the narrower scope winning.
+Show these as numbered items in the same list; they need a yes like any other.
 
 ## Never
 - Apply, commit or edit anything before the user answers.

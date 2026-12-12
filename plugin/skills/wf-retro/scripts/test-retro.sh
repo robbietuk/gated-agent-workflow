@@ -79,7 +79,7 @@ has "marks hits in the given work item" "$off" "| ci:windows-build | ci | 2 | 2 
 this="$(section "$out" "THIS WORK ITEM")"
 has "lists the work item's own failures" "$this" "types:bad-assignment | types | 1 | 1"
 dec="$(section "$out" DECIDED)"
-has "a quiet decision is listed" "$dec" "lint:E501 | rejected | 2026-11-02 | 0"
+has "a quiet decision is listed, with the work items since" "$dec" "lint:E501 | rejected | 2026-11-02 | 0 | 5"
 led="$(section "$out" LEDGER)"
 has "ledger rows at the threshold with no rule are listed" "$led" "sleeps in the UI thread | 3"
 hasnt "ledger rows with a rule are not" "$led" "bare except"

@@ -34,6 +34,12 @@ Nothing yet.
   caps, verifier FIX/STOP verdicts and briefs.
 - `wf.sh record <area> <key> <text>`: `/wf-pr` records each failing final-CI
   check and each thing the user sends back at the code read.
+- After a literature check (closed-loop behavioural rules, falsification-gated
+  memory, human-gated self-improvement, Lauren Tan's lint-first pyramid):
+  each proposal states what "works" means (its keys stop appearing), lessons
+  must be scoped and evidence-backed, GitHub PR review comments from people
+  are recorded when `gh` works, and every run proposes pruning: a regressed
+  fix moves to a stronger layer, lessons a check now enforces are deleted.
 - Settings `RETRO_AFTER_PR` (default true), `RETRO_MIN_ITEMS` (2),
   `RETRO_UI_PATTERN`.
 

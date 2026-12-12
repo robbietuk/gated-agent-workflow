@@ -98,7 +98,7 @@ if [ "$HAVE" = 1 ]; then
       if (!(k in times)) { order[++nk] = k; first[k] = $1 }
       times[k]++; last[k] = $1
       if (!((k SUBSEP $2) in seenitem)) { seenitem[k SUBSEP $2] = 1; items[k]++ }
-      if (!($2 in allitems)) { allitems[$2] = 1; nitems++; if (minday == "" || $1 < minday) minday = $1 }
+      if (!($2 in allitems)) { allitems[$2] = 1; nitems++; itemfirst[$2] = $1; if (minday == "" || $1 < minday) minday = $1 }
       if ($1 > maxday) maxday = $1
       if ($6 != "" && ex[k] == "") ex[k] = $6
       a = area(k, $6); ar[k] = a; atimes[a]++
@@ -136,9 +136,11 @@ if [ "$HAVE" = 1 ]; then
       if (item != "") for (i = 1; i <= nk; i++) { k = order[i]; if (initem[k] > 0) { printf "%s | %s | %d | %d\n", k, ar[k], initem[k], items[k]; m++ } }
       if (item != "" && m == 0) print "No failures recorded for this work item."
       print ""
-      print "## DECIDED (earlier retros, still quiet: key | decision | date | hits since)"
+      print "## DECIDED (earlier retros, still quiet: key | decision | date | hits since | work items since)"
       q = 0
-      for (k in dk) { if (k in times) { if ((dk[k] == "accepted" && after[k] == 0) || (dk[k] != "accepted" && afteritems[k] < minitems)) { printf "%s | %s | %s | %d\n", k, dk[k], dd[k], after[k] + 0; q++ } } }
+      for (k in dk) { if (k in times) { if ((dk[k] == "accepted" && after[k] == 0) || (dk[k] != "accepted" && afteritems[k] < minitems)) {
+        w = 0; for (it in itemfirst) if (itemfirst[it] > dd[k]) w++
+        printf "%s | %s | %s | %d | %d\n", k, dk[k], dd[k], after[k] + 0, w; q++ } } }
       if (q == 0) print "None."
     }' "$DEC" "$H"
 fi
