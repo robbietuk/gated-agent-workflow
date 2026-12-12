@@ -9,6 +9,41 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.2.0] - not yet tagged
+
+### Added
+
+- **`/wf-retro`**, a self-correcting audit that runs at the end of every
+  `/wf-pr` (and by hand). It ranks the failures that keep coming back in
+  this repository across work items (lint and type rules, compiler
+  diagnostics, failing tests, UI tests and checks, final-CI checks, code-read
+  findings), reads the code behind the big repeat offenders, and proposes at
+  most 3 repo-level fixes at the strongest layer: a `/wf-rule` rule, a fast
+  check moved into `LINT_CMD`, a work item for a brittle test, or a line in
+  `.workflow/lessons.md`. The user answers yes / no / later per item and can
+  add their own observations; nothing is applied without a yes, on its own
+  `wf/retro/<date>` branch, and no check is ever loosened.
+- `skills/wf-retro/scripts/retro.sh`: the read-only ranking (offenders,
+  per-area summary, this work item's failures, earlier decisions, ledger rule
+  candidates) and `--decide` to record an answer. Rejected or parked keys stay
+  quiet until they spread again (REOPENED); accepted ones that fail again are
+  flagged REGRESSED. Self-test: `test-retro.sh`.
+- `.workflow/failure-history.tsv`: `wf.sh` now records every red gate (with
+  stable keys parsed from ruff, pyrefly, mypy, eslint, tsc, clang-tidy,
+  gcc/clang, MSVC, dotnet, pytest, ctest and jest output), locked-test edits,
+  caps, verifier FIX/STOP verdicts and briefs.
+- `wf.sh record <area> <key> <text>`: `/wf-pr` records each failing final-CI
+  check and each thing the user sends back at the code read.
+- Settings `RETRO_AFTER_PR` (default true), `RETRO_MIN_ITEMS` (2),
+  `RETRO_UI_PATTERN`.
+
+### Changed
+
+- `/wf-pr` records CI and code-read failures and ends with the retro audit
+  (new step 7).
+- `wf.sh verdict` takes an optional reason; `wf.sh slice-start` prints
+  `.workflow/lessons.md`, and `/wf-plan` reads it.
+
 ## [3.1.0] - not yet tagged
 
 ### Added

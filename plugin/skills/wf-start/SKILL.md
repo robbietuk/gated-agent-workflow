@@ -29,8 +29,9 @@ The workflow keeps its per-repo files in `.workflow/`. This skill ships them in 
   report on what is missing) and, if the repo has one, the
   slow full-CI entry point `CI_CMD` such as `make ci` (run once at the PR stage only). Ask whether the full
   CI should run locally at the end or on the remote after a push (`FINAL_CI`, `PUSH_FOR_CI`). Write them
-  into `.workflow/config.env`. Suggest committing `.workflow/config.env` and
-  `.workflow/kit/` so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/slices/`,
+  into `.workflow/config.env`. Suggest committing `.workflow/config.env`, `.workflow/kit/` and the
+  repo-wide history `/wf-retro` learns from (`.workflow/failure-history.tsv`, `retro-decisions.tsv`,
+  `lessons.md`) so the team shares them, and ignoring `.workflow/active.env`, `.workflow/*/slices/`,
   `.workflow/*/runs/` and `.workflow/*/build-log.tsv` (local state written by `wf.sh`).
 - **`.workflow/kit/VERSION` missing or different from `kit/VERSION`:** the plugin was updated. Offer to refresh
   `.workflow/kit/` from `kit/`. Never overwrite `.workflow/config.env`; instead list any settings in

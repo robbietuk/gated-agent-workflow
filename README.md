@@ -173,6 +173,7 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
 | `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples |
 | `skills/wf-audit` | `/wf-audit`: checks which formatters, linters, type checkers, compiler warning settings, analyzers and import/ban rules each language in the repo has and enforces, recommends what to add for agents, and proposes `LINT_CMD` / `CI_CMD`. `scripts/audit.sh` is the read-only inventory, `test-audit.sh` its self-test |
+| `skills/wf-retro` | `/wf-retro`: the self-correcting audit. Runs at the end of every `/wf-pr` (and by hand): ranks the failures that keep coming back in this repo (lint, types, tests, UI, final CI, code-read findings), proposes at most 3 repo-level fixes, and applies only the ones you accept. `scripts/retro.sh` is the read-only ranking, `test-retro.sh` its self-test |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
 | `agents/` | Three subagents. Read-only: `verifier` (one per slice, and one for the branch) and `researcher`. Writing, optional: `slice-builder` (only with `BUILD_MODE=subagent`). In Claude Code read-only agents cannot write or edit files but can run Bash, so read-only there rests on their instructions |
 | `skills/wf-build/scripts/wf.sh` | The deterministic half of the build: slice state, locking tests, the gate (build, tests, lint, locked tests, diff guard), verdicts, refusing a commit that is not green on the exact tree, briefs, traceability, the build report. `test-wf.sh` is its self-test |
@@ -199,6 +200,9 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/ci-checks.md` | The repo's CI checks, found on first use |
 | `.workflow/tooling-audit.md` | The last `/wf-audit` report: checks per language, recommendations, proposed commands |
 | `.workflow/findings-ledger.md` | Review findings a tool could have caught, counted across work items; `/wf-rule` turns repeats into rules |
+| `.workflow/failure-history.tsv` | Every red gate, verifier FIX, brief, final-CI failure and code-read send-back, one stable key per line (`lint:E501`, `test:tests/ui/test_x.py::test_btn`, `ci:windows-build`), across work items. Written by `wf.sh`; read by `/wf-retro`. Commit it |
+| `.workflow/retro-decisions.tsv`, `.workflow/retro-log.md` | Your yes / no / later on each `/wf-retro` proposal, so a rejected idea is not proposed again until it spreads, and an accepted fix that fails again is flagged |
+| `.workflow/lessons.md` | Repo lessons you accepted from `/wf-retro` (at most 15 lines). `/wf-plan` reads it and `wf.sh slice-start` prints it |
 | `<work item>/allowed-suppressions.txt` | Suppressions you agreed to (`<path>\|<text>\|<decision>`), which the diff guard lets through |
 
 ## Requirements
@@ -478,6 +482,15 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   error message that tells the next agent the fix, proves it on good and bad examples, and fixes the
   existing cases on its own branch. Each rule moves a class of mistake from the verifier and a fix round
   to the gate, which costs nothing.
+- **Retro audit after each PR.** Every failure is recorded with a stable key in
+  `.workflow/failure-history.tsv`: the gate does it on each red run (lint rule ids, compiler diagnostics,
+  failing tests, diff-guard kinds), and `/wf-pr` adds each failing final-CI check and each thing you send
+  back at the code read (`wf.sh record`). When you approve the PR, `/wf-pr` runs `/wf-retro`: it ranks the
+  keys hit in `RETRO_MIN_ITEMS` (2) or more work items, reads the code behind the big ones, and proposes at
+  most 3 fixes in this repo at the strongest layer (a `/wf-rule` rule, a fast check moved into
+  `LINT_CMD`, a work item for a brittle test, a line in `.workflow/lessons.md`). You answer yes / no /
+  later per item and can add what you have noticed yourself; nothing changes without a yes, and nothing
+  is ever loosened. Turn the automatic run off with `RETRO_AFTER_PR=false`.
 - **A fresh verifier.** It starts with a clean context, is read-only, and gets an evidence packet from
   `wf.sh evidence`. Every finding needs a criterion or lens and a concrete failing input with `file:line`.
   For regulated work, consider giving it a different model family from the writer (set `model:` in

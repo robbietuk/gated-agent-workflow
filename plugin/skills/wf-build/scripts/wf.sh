@@ -16,17 +16,21 @@
 #   lock <S> <test>... [-- <stub>...]  run the tests (they must fail), commit them, lock them
 #   gate [<S>] [--reuse]           build, tests, lint, run checks, locked tests, diff guard; logs the tree hash
 #   evidence <S>                   the verifier's packet: slice block, commits, locked tests, gate result
-#   verdict <S> PASS|FIX|STOP      record the verifier's verdict; FIX counts a round (cap: MAX_VERIFY_ROUNDS)
+#   verdict <S> PASS|FIX|STOP [why]  record the verifier's verdict; FIX counts a round (cap: MAX_VERIFY_ROUNDS)
 #   note <S> <text>                park a minor finding for the PR description
 #   commit <S> <summary>           commit the slice, only if PASS and the gate is green on this tree
 #   brief <S|PR> <reason>          keep the work on a backup branch, start the decisions.md entry, stop
 #   pr                             traceability matrix, manual checks, whole-branch diff guard
 #   report                         build report from the event log
+#   record <area> <key> <text>     add a failure found outside the gate (final CI, the user's code read) to
+#                                  the repo's failure history, for /wf-retro
 #
 # Exit codes: 0 ok / green; 1 refused or red (reason printed); 2 cannot run (setup or usage);
 #             3 a locked test changed; 4 the red-run cap is reached (run `brief`).
 # State: .workflow/active.env (WORK_DIR, PHASE, SLICE, ...), $WORK_DIR/slices/<S>.env (script-owned),
 #        $WORK_DIR/locked-tests.txt ("<S>|<path>"), $WORK_DIR/runs/ (gate logs), $WORK_DIR/build-log.tsv.
+#        Repo-wide: .workflow/failure-history.tsv, one line per failure key (red gates, FIX verdicts, briefs,
+#        recorded CI and code-read findings), kept across work items and read by /wf-retro. Commit it.
 # Dependencies: bash (3.2+), git, sed, grep, awk, sort, paste, mktemp, cksum. No jq, no python.
 
 set -u
@@ -79,6 +83,39 @@ sget() { kv_get "$(slice_env "$1")" "$2"; }
 sset() { kv_set "$(slice_env "$1")" "$2" "$3"; }
 log_event() { # slice, event, detail
   printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "${3:-}" >> "$WORK_DIR/build-log.tsv" 2>/dev/null || true
+}
+HISTORY=".workflow/failure-history.tsv"
+history_add() { # source, slice, key, detail: one line in the repo-wide failure history (never fails the caller)
+  local d; d="$(printf '%s' "${4:-}" | tr '\t\r\n' '   ' | cut -c1-200)"
+  [ -f "$HISTORY" ] || printf 'date\twork_item\tslice\tsource\tkey\tdetail\n' > "$HISTORY" 2>/dev/null || return 0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d')" "$(basename "${WORK_DIR:-none}")" "$2" "$1" \
+    "$(printf '%s' "$3" | tr '\t\r\n ' '____' | cut -c1-120)" "$d" >> "$HISTORY" 2>/dev/null || true
+}
+# Stable keys for what failed in a gate log, so the same mistake counts as the same thing across work items:
+# a lint/type rule id, a compiler diagnostic, a failing test, a diff-guard kind. Prints "key<TAB>example",
+# at most 8 keys. Pure text matching on common tool output (ruff, pyrefly, mypy, eslint, tsc, clang-tidy,
+# gcc/clang, MSVC, dotnet, pytest, ctest, jest); anything else falls back to "<step>:unclassified".
+failure_keys() { # $1 log, $2 step
+  grep -v -e '^# ' -e '^\$ ' "$1" 2>/dev/null | awk -v step="$2" '
+    function add(k, ex) { if (k == "" || (k in seen) || n >= 8) return; seen[k] = 1; n++; sub(/^[ \t]+/, "", ex); printf "%s\t%s\n", k, substr(ex, 1, 160) }
+    {
+      line = $0
+      if (match(line, /^(suppression|skipped-test|weakened-ci|loosened-lint|project-rule) /)) { add("guard:" substr(line, 1, RLENGTH - 1), line); next }
+      if (match(line, /^(FAILED|FAIL|ERROR)[ :]+[^ ]+(::|\.py|\.ts|\.js|\.sh|Test|_test|test_)[^ ]*/)) {
+        t = substr(line, RSTART, RLENGTH); sub(/^(FAILED|FAIL|ERROR)[ :]+/, "", t); sub(/\[.*$/, "", t); add("test:" t, line); next }
+      if (match(line, /[0-9]+\/[0-9]+ Test +#[0-9]+: [^ ]+ .*(Failed|\*\*\*)/)) {
+        t = line; sub(/^.*Test +#[0-9]+: /, "", t); sub(/ .*$/, "", t); add("test:" t, line); next }
+      if (match(line, /^ *(✕|×) /)) { t = line; sub(/^ *(✕|×) /, "", t); sub(/ \([0-9]+ ?m?s\)$/, "", t); add("test:" t, line); next }
+      if (match(line, /\[-W[a-zA-Z0-9=_-]+\]/)) { add("build:" substr(line, RSTART + 1, RLENGTH - 2), line); next }
+      if (match(line, /(error|warning) (C|CS|LNK|MSB|NU|CA|IDE|TS)[0-9]+/)) { t = substr(line, RSTART, RLENGTH); sub(/^(error|warning) /, "", t)
+        add((t ~ /^TS/ ? "types:" : (t ~ /^(CA|IDE)/ ? "lint:" : "build:")) t, line); next }
+      if (match(line, /:[0-9]+:[0-9]+: [A-Z]+[0-9]+ /)) { t = substr(line, RSTART, RLENGTH); sub(/^:[0-9]+:[0-9]+: /, "", t); sub(/ $/, "", t); add("lint:" t, line); next }
+      if (match(line, /^ *[0-9]+:[0-9]+ +(error|warning) +.* [@a-z0-9\/-]+$/)) { t = line; sub(/^.* /, "", t); add("lint:" t, line); next }
+      if (match(line, /\[[a-z][a-z0-9]*(-[a-z0-9]+)+(\.[a-z0-9-]+)*(,[a-z0-9.-]+)*\] *$/)) { t = substr(line, RSTART + 1, RLENGTH - 1); sub(/\] *$/, "", t); sub(/,.*$/, "", t)
+        add((line ~ /^(ERROR|WARN)[ :]/ ? "types:" : (line ~ /\.(c|cc|cpp|cxx|h|hpp):/ || step == "lint" ? "lint:" : "types:")) t, line); next }
+      if (match(line, /error: [^[]*\[[a-z-]+\] *$/)) { t = substr(line, RSTART, RLENGTH); sub(/^.*\[/, "", t); sub(/\].*$/, "", t); add("types:" t, line); next }
+    }
+    END { if (n == 0) printf "%s:unclassified\t\n", step }'
 }
 need_slice_arg() {
   [ -n "${1:-}" ] || die "missing slice id (e.g. S1)"
@@ -255,6 +292,10 @@ cmd_slice_start() {
   printf '%s\n' "$blk"
   echo "---- design constraints: read 'Patterns to follow', 'Interfaces and data' and 'Risks and hazards' in"
   for d in design.md spec.md bug-report.md; do [ -f "$WORK_DIR/$d" ] && echo "     $WORK_DIR/$d"; done
+  if [ -s .workflow/lessons.md ]; then
+    echo "---- repo lessons (.workflow/lessons.md, from /wf-retro: mistakes that kept coming back here) ----"
+    grep -E '^[[:space:]]*- ' .workflow/lessons.md | head -n 20
+  fi
   echo "NEXT: write the failing tests listed above, then: wf.sh lock $s <test files>"
 }
 
@@ -337,7 +378,7 @@ cmd_gate() {
   done
   [ -n "$s" ] || s="$(kv_get "$ACTIVE" SLICE)"
   need_slice_arg "$s"
-  local log="$WORK_DIR/runs/gate-$s.log" tree rc=0 step="" changed base reds sig prev pn same=1 guard
+  local log="$WORK_DIR/runs/gate-$s.log" tree rc=0 step="" runfail="" changed base reds sig prev pn same=1 guard
   tree="$(tree_hash)"
   # Reuse a green run of exactly these files.
   if [ "$reuse" = true ] && [ "${REUSE_GREEN_RUNS:-true}" != false ] && [ -f "$log" ] \
@@ -348,6 +389,7 @@ cmd_gate() {
   if ! changed="$(check_locks "$s")"; then
     { echo "# gate $s | $(date '+%Y-%m-%d %H:%M:%S')"; echo "# tree ${tree:-unknown} | HEAD $(git rev-parse HEAD)"; echo "locked tests changed:"; echo "$changed"; echo "# exit 3"; } > "$log"
     log_event "$s" gate-locked "$(printf '%s' "$changed" | tr '\n' ' ')"
+    printf '%s\n' "$changed" | while IFS= read -r c; do [ -n "$c" ] && history_add gate-locked "$s" "locked:$c" "locked test edited"; done
     echo "LOCKED-TEST-CHANGED $s:"; printf '%s\n' "$changed"
     echo "Locked tests define done. Keep your edit in a stash, then restore them:"
     echo "  git stash push -m 'wf: locked-test edit $s' -- $(printf '%s' "$changed" | tr '\n' ' ')"
@@ -380,7 +422,7 @@ cmd_gate() {
       [ -n "$rcmd" ] || continue
       echo "\$ $rcmd   # verify: run" >> "$log"
       ( bash -c "$rcmd" ) >> "$log" 2>&1 </dev/null; rc=$?
-      [ "$rc" -eq 0 ] || { step="run-check"; break; }
+      [ "$rc" -eq 0 ] || { step="run-check"; runfail="$rcmd"; break; }
     done <<EOF_RUNS
 $rlist
 EOF_RUNS
@@ -419,7 +461,13 @@ EOF_RUNS
   fi
   echo "$sig $same" > "$WORK_DIR/runs/.same-$s"
   log_event "$s" gate-red "$step run $reds"
+  if [ "$step" = run-check ]; then
+    history_add gate-run-check "$s" "run:$runfail" "verify: run check failed"
+  else
+    failure_keys "$log" "$step" | while IFS="$(printf '\t')" read -r a c; do history_add "gate-$step" "$s" "$a" "$c"; done
+  fi
   if [ "$reds" -ge "$MAX_STOP_RUNS" ] || { [ "$MAX_SAME_FAILURE" -gt 0 ] && [ "$same" -ge "$MAX_SAME_FAILURE" ]; }; then
+    history_add cap "$s" "process:cap-$step" "gate capped after $reds red runs"
     if [ "$reds" -ge "$MAX_STOP_RUNS" ]; then echo "CAP $s: red $reds runs in a row (MAX_STOP_RUNS=$MAX_STOP_RUNS)."
     else echo "CAP $s: the same $step failure $same runs in a row (MAX_SAME_FAILURE=$MAX_SAME_FAILURE): retrying is not converging."; fi
     echo "Stop changing code and keep the work as it is. Run: wf.sh brief $s \"<what you tried and why it does not converge>\""
@@ -464,11 +512,12 @@ cmd_evidence() {
 cmd_verdict() {
   need_work; need_slice_arg "${1:-}"
   local s="$1" v="${2:-}" n
-  case "$v" in PASS|FIX|STOP) ;; *) die "usage: wf.sh verdict <S> PASS|FIX|STOP" ;; esac
+  case "$v" in PASS|FIX|STOP) ;; *) die "usage: wf.sh verdict <S> PASS|FIX|STOP [<one-line reason>]" ;; esac
   n="$(sget "$s" VERIFY_ROUNDS)"; case "$n" in ''|*[!0-9]*) n=0 ;; esac
   sset "$s" VERDICT "$v"
   [ "$v" = PASS ] && sset "$s" VERDICT_TREE "$(tree_hash)"
   log_event "$s" "verdict-$v" "round $n"
+  case "$v" in FIX|STOP) history_add "verify-$v" "$s" "process:verifier-$(printf '%s' "$v" | tr 'A-Z' 'a-z')" "${3:-verifier verdict $v}" ;; esac
   case "$v" in
     PASS) echo "PASS recorded for $s. NEXT: wf.sh commit $s \"<summary>\"" ;;
     STOP) echo "STOP recorded for $s. NEXT: wf.sh brief $s \"<the plan issue>\"" ;;
@@ -582,6 +631,7 @@ cmd_brief() {
 - Decision: <filled by /wf-escalate with the user's answer>
 EOF
   log_event "$s" brief "$reason"
+  history_add brief "$s" "process:brief" "$reason"
   echo "BRIEF started for $s. Work kept on $br. PHASE=escalated (the stop hook is now silent)."
   echo "NEXT: fill the '<...>' fields of the last entry in $WORK_DIR/decisions.md, show it to the user as it is, ask for an option number, and stop."
 }
@@ -654,6 +704,18 @@ cmd_report() {
   cat "$f"
 }
 
+cmd_record() {
+  local area="${1:-}" key="${2:-}"; shift 2 2>/dev/null || true
+  case "$area" in ci|review|ui|test|lint|types|build|process) ;;
+    *) die "usage: wf.sh record ci|review|ui|test|lint|types|build|process <key> <text>   (key: a stable name, e.g. the CI check, rule id or test)" ;; esac
+  [ -n "$key" ] && [ -n "$*" ] || die "usage: wf.sh record <area> <key> <text>"
+  mkdir -p .workflow 2>/dev/null || die "cannot create .workflow"
+  local sl; sl="$(kv_get "$ACTIVE" SLICE)"; [ -n "$sl" ] || sl=PR
+  history_add "record-$area" "$sl" "$area:$key" "$*"
+  [ -n "$WORK_DIR" ] && [ -d "$WORK_DIR" ] && log_event "$sl" record "$area:$key $*"
+  echo "RECORDED in $HISTORY: $area:$key"
+}
+
 # ---- dispatch ------------------------------------------------------------------------------------------
 cmd="${1:-}"; shift || true
 case "$cmd" in
@@ -669,7 +731,8 @@ case "$cmd" in
   brief)         cmd_brief "$@" ;;
   pr)            cmd_pr "$@" ;;
   report)        cmd_report "$@" ;;
+  record)        cmd_record "$@" ;;
   tree)          tree_hash ;;
-  ''|-h|--help|help) sed -n '2,30p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
+  ''|-h|--help|help) sed -n '2,35p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command: $cmd (wf.sh help)" ;;
 esac

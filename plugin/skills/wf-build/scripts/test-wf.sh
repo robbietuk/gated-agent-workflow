@@ -178,6 +178,17 @@ echo "# tampered" >> tests/state_test.sh
 expect "the branch gate catches an earlier slice's locked test" 3 "tests/state_test.sh" $W gate PR
 git checkout -q -- tests/state_test.sh
 
+# ---- failure history (read by /wf-retro) ---------------------------------------------------------------
+H=.workflow/failure-history.tsv
+[ -f $H ] && head -n 1 $H | grep -q '^date	work_item	slice	source	key	detail$' && ok "failure history has its header" || bad "failure history header" "$(head -n 3 $H 2>/dev/null)"
+grep -q '	gate-tests	' $H && ok "a red gate is recorded in the failure history" || bad "red gate not in history" "$(cat $H)"
+grep -q '	gate-locked	locked:tests/state_test.sh	' $H && ok "a locked-test edit is recorded" || bad "locked edit not in history" "$(cat $H)"
+grep -q '	verify-FIX	process:verifier-fix	' $H && ok "a FIX verdict is recorded" || bad "FIX not in history"
+grep -q '	brief	process:brief	plan issue$' $H && ok "a brief is recorded" || bad "brief not in history"
+expect "record adds a CI failure" 0 "RECORDED" $W record ci qt-build "Qt build failed on Windows runner"
+grep -q '	record-ci	ci:qt-build	Qt build failed' $H && ok "record writes area:key and text" || bad "record line" "$(tail -n 2 $H)"
+expect "record refuses an unknown area" 2 "usage" $W record nonsense key text
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

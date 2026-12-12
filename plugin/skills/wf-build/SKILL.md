@@ -37,7 +37,7 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
 4. `<WF> evidence <S>` and launch one **`verifier`** subagent with that packet verbatim and `SCOPE=slice`.
    Run it in the foreground and wait for its verdict (Grok Build launches subagents in the background
    unless told not to: `run_in_background: false`). Keep its agent ID.
-5. Record its verdict with `<WF> verdict <S> PASS|FIX|STOP`, then:
+5. Record its verdict with `<WF> verdict <S> PASS|FIX|STOP "<for FIX or STOP: the main finding in a few general words>"` (the reason goes into the repo's failure history for `/wf-retro`), then:
    - **MINOR** findings: `<WF> note <S> "<finding>"` each. They never start a fix round.
    - Any finding tagged `[checkable: ...]`, fixed or not: `<WF> note <S> "checkable: <tool - rule>: <finding>"`
      (`/wf-pr` adds these to the findings ledger).
