@@ -22,6 +22,7 @@
 #   brief <S|PR> <reason>          keep the work on a backup branch, start the decisions.md entry, stop
 #   pr                             traceability matrix, manual checks, whole-branch diff guard
 #   report                         build report from the event log
+#   keys <log> [step]              print the failure keys the gate would record for a log (to check parsing)
 #   record <area> <key> <text>     add a failure found outside the gate (final CI, the user's code read) to
 #                                  the repo's failure history, for /wf-retro
 #
@@ -88,12 +89,14 @@ HISTORY=".workflow/failure-history.tsv"
 history_add() { # source, slice, key, detail: one line in the repo-wide failure history (never fails the caller)
   local d; d="$(printf '%s' "${4:-}" | tr '\t\r\n' '   ' | cut -c1-200)"
   [ -f "$HISTORY" ] || printf 'date\twork_item\tslice\tsource\tkey\tdetail\n' > "$HISTORY" 2>/dev/null || return 0
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d')" "$(basename "${WORK_DIR:-none}")" "$2" "$1" \
+  # Append-only and committed from every branch: union-merge it so two branches never conflict on it.
+  [ -f .workflow/.gitattributes ] || printf '*.tsv merge=union\n' > .workflow/.gitattributes 2>/dev/null || true
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$(basename "${WORK_DIR:-none}")" "$2" "$1" \
     "$(printf '%s' "$3" | tr '\t\r\n ' '____' | cut -c1-120)" "$d" >> "$HISTORY" 2>/dev/null || true
 }
 # Stable keys for what failed in a gate log, so the same mistake counts as the same thing across work items:
 # a lint/type rule id, a compiler diagnostic, a failing test, a diff-guard kind. Prints "key<TAB>example",
-# at most 8 keys. Pure text matching on common tool output (ruff, pyrefly, mypy, eslint, tsc, clang-tidy,
+# at most 8 keys. Pure text matching on common tool output (ruff full and concise, ast-grep, pyrefly, mypy, eslint, tsc, clang-tidy,
 # gcc/clang, MSVC, dotnet, pytest, ctest, jest); anything else falls back to "<step>:unclassified".
 failure_keys() { # $1 log, $2 step
   grep -v -e '^# ' -e '^\$ ' "$1" 2>/dev/null | awk -v step="$2" '
@@ -106,6 +109,8 @@ failure_keys() { # $1 log, $2 step
       if (match(line, /[0-9]+\/[0-9]+ Test +#[0-9]+: [^ ]+ .*(Failed|\*\*\*)/)) {
         t = line; sub(/^.*Test +#[0-9]+: /, "", t); sub(/ .*$/, "", t); add("test:" t, line); next }
       if (match(line, /^ *(✕|×) /)) { t = line; sub(/^ *(✕|×) /, "", t); sub(/ \([0-9]+ ?m?s\)$/, "", t); add("test:" t, line); next }
+      if (match(line, /^(error|warning|help|hint|info|note)\[[A-Za-z0-9_.-]+\]: /)) { t = substr(line, RSTART, RLENGTH); sub(/^[a-z]+\[/, "", t); sub(/\]: $/, "", t); add("lint:" t, line); next }
+      if (match(line, /^[A-Z]+[0-9]+ (\[\*\] )?[A-Z`]/)) { t = line; sub(/ .*$/, "", t); add("lint:" t, line); next }
       if (match(line, /\[-W[a-zA-Z0-9=_-]+\]/)) { add("build:" substr(line, RSTART + 1, RLENGTH - 2), line); next }
       if (match(line, /(error|warning) (C|CS|LNK|MSB|NU|CA|IDE|TS)[0-9]+/)) { t = substr(line, RSTART, RLENGTH); sub(/^(error|warning) /, "", t)
         add((t ~ /^TS/ ? "types:" : (t ~ /^(CA|IDE)/ ? "lint:" : "build:")) t, line); next }
@@ -732,7 +737,8 @@ case "$cmd" in
   pr)            cmd_pr "$@" ;;
   report)        cmd_report "$@" ;;
   record)        cmd_record "$@" ;;
+  keys)          [ -f "${1:-}" ] || die "usage: wf.sh keys <gate log> [step]"; failure_keys "$1" "${2:-lint}" ;;
   tree)          tree_hash ;;
-  ''|-h|--help|help) sed -n '2,35p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
+  ''|-h|--help|help) sed -n '2,36p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command: $cmd (wf.sh help)" ;;
 esac

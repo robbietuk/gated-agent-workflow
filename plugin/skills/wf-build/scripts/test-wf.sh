@@ -185,6 +185,26 @@ grep -q '	gate-tests	' $H && ok "a red gate is recorded in the failure history" 
 grep -q '	gate-locked	locked:tests/state_test.sh	' $H && ok "a locked-test edit is recorded" || bad "locked edit not in history" "$(cat $H)"
 grep -q '	verify-FIX	process:verifier-fix	' $H && ok "a FIX verdict is recorded" || bad "FIX not in history"
 grep -q '	brief	process:brief	plan issue$' $H && ok "a brief is recorded" || bad "brief not in history"
+[ -f .workflow/.gitattributes ] && grep -qx '\*.tsv merge=union' .workflow/.gitattributes && ok "the history is union-merged (.workflow/.gitattributes)" || bad "no union merge for the history"
+head -n 2 $H | tail -n 1 | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}	' && ok "history lines carry a timestamp" || bad "history timestamp" "$(head -n 2 $H)"
+# Keys from real tool output (ruff full and concise, ast-grep, pyrefly, clang-tidy, pytest).
+cat > keys.log <<'KEYS'
+I001 [*] Import block is un-sorted or un-formatted
+ --> t.py:1:1
+E722 Do not use bare `except`
+ --> t.py:4:1
+src/a.py:10:5: S110 `try`-`except`-`pass` detected
+error[py-no-sleep-in-tests]: Do not sleep in tests
+ERROR Argument `int` is not assignable to parameter `x` [bad-argument-type]
+foo.cpp:20:3: warning: use nullptr [modernize-use-nullptr]
+FAILED tests/ui/test_screen.py::test_button - AssertionError
+KEYS
+keys="$($W keys keys.log lint | cut -f1 | tr '\n' ' ')"
+[ "$keys" = "lint:I001 lint:E722 lint:S110 lint:py-no-sleep-in-tests types:bad-argument-type lint:modernize-use-nullptr test:tests/ui/test_screen.py::test_button " ] \
+  && ok "failure keys from ruff (full + concise), ast-grep, pyrefly, clang-tidy, pytest" || bad "failure keys" "$keys"
+echo "something odd" > odd.log
+[ "$($W keys odd.log build | cut -f1)" = "build:unclassified" ] && ok "unknown output falls back to <step>:unclassified" || bad "fallback key"
+rm -f keys.log odd.log
 expect "record adds a CI failure" 0 "RECORDED" $W record ci qt-build "Qt build failed on Windows runner"
 grep -q '	record-ci	ci:qt-build	Qt build failed' $H && ok "record writes area:key and text" || bad "record line" "$(tail -n 2 $H)"
 expect "record refuses an unknown area" 2 "usage" $W record nonsense key text
