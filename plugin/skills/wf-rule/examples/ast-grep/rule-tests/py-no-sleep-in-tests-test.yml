@@ -3,6 +3,10 @@ valid:
   - "qtbot.waitUntil(lambda: window.ready, timeout=2000)"
   - "with qtbot.waitSignal(worker.finished, timeout=2000): worker.start()"
   - "clock.advance(5)"
+  # near misses (decoys): look-alike code the rule must leave alone
+  - "device.enter_sleep()"
+  - "assert monitor.sleep_timeout == 5"
+  - "log.info(\"time.sleep would be wrong here\")"
 invalid:
   - "time.sleep(0.5)"
   - "sleep(1)"

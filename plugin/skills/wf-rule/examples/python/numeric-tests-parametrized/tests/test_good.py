@@ -29,3 +29,9 @@ def test_limit_never_raises(value: float) -> None:
 
 def test_label() -> None:
     assert label("spo2") == "SPO2"
+
+
+# Near misses (decoys): numbers that are not inputs under test (sizes, ranges, tolerances, waits).
+def test_labels_for_many_names() -> None:
+    names = [f"ch{i}" for i in range(3)]
+    assert len([label(n) for n in names]) == 3

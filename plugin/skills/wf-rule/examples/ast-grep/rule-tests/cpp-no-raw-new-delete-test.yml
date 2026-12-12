@@ -2,6 +2,10 @@ id: cpp-no-raw-new-delete
 valid:
   - "auto p = std::make_unique<Sensor>(id);"
   - "std::vector<int> v(10);"
+  # near misses (decoys): look-alike code the rule must leave alone
+  - "auto w = new_widget(parent);"
+  - "store.delete_item(id);"
+  - "// never write: new Sensor(id)"
 invalid:
   - "Sensor* p = new Sensor(id);"
   - "delete p;"

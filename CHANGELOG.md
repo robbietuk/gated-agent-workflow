@@ -13,6 +13,11 @@ Nothing yet.
 
 ### Added
 
+- **Near misses in every example's proof** (literature check: falsification
+  probes, arXiv 2611.14326): each ast-grep rule test lists look-alike code the
+  rule must pass, the Ruff examples' good files carry decoys, and
+  `test-examples.sh` fails if a rule test has none. "Adopting one" adds the
+  step for a repo's own rules.
 - **Example rules** (`skills/wf-rule/examples/`, issue #36): a starter set of
   proven checks for static analysis and tests, Python first with C++
   examples. Python: Ruff bug-finding families, TID251 bans with fix-it

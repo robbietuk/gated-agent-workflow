@@ -4,6 +4,10 @@ valid:
   - "std::string name = first + last;"
   - "int r = dist(rng);"
   - "obj.rand();"
+  # near misses (decoys): look-alike code the rule must leave alone
+  - "log_error(\"sprintf failed\");"
+  - "int strcpy_calls = count_strcpy(log);"
+  - "// strcpy(dst, src) is banned here"
 invalid:
   - "strcpy(dst, src);"
   - "sprintf(buf, \"%d\", value);"

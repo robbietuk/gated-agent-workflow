@@ -44,8 +44,12 @@ All ast-grep rules live in one project, [`ast-grep/`](ast-grep/) (`rules/` + `ru
 
 ## Adopting one
 1. Read its README and copy the config or rule into the repo, scoped to the folders where it applies.
-2. Run it over the whole repo. A few hits with safe fixes: fix them in a separate commit. More: run it on
+2. Prove it on this repo's own code: its bad example is flagged, its good example passes, and so does at
+   least one **near miss** (look-alike code it must leave alone, like a comment that names the call or a
+   method with the same name). The ast-grep rule tests list theirs under "near misses"; add your own.
+   With history, `/wf-rule` also replays it (`retro.sh --replay --decoy ...`) and adds it as a candidate.
+3. Run it over the whole repo. A few hits with safe fixes: fix them in a separate commit. More: run it on
    changed files only for now, or as a warning, and open a cleanup work item. Never add suppressions.
-3. Add it to `LINT_CMD` (fast) or `CI_CMD` (slow) and run `LINT_CMD` and `TEST_CMD`.
-4. Medical-device repos: adding a check is a verification-toolchain change; log it with the hazard the
+4. Add it to `LINT_CMD` (fast) or `CI_CMD` (slow) and run `LINT_CMD` and `TEST_CMD`.
+5. Medical-device repos: adding a check is a verification-toolchain change; log it with the hazard the
    README names.

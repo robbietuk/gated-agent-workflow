@@ -17,3 +17,12 @@ def load_profile(data: bytes) -> object:
 
 def stamp(clock: Clock) -> datetime:
     return clock()
+
+
+# Near misses (decoys): look-alike code the bans must leave alone.
+def sleep_mode_label(asleep: bool) -> str:
+    return "time.sleep is banned; this is the device's sleep mode" if asleep else "awake"
+
+
+def pickled_name(name: str) -> str:
+    return name.replace("pickle", "pickled")

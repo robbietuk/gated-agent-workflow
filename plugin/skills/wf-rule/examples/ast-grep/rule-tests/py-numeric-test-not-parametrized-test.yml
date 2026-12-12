@@ -14,6 +14,7 @@ valid:
   - |
     def helper(value):
         return check_limit(90)
+  # near miss (decoy): waits, sizes, ranges and tolerances are numbers, but not inputs under test
   - |
     def test_reading_arrives(monitor):
         monitor.start()
