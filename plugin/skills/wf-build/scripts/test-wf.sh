@@ -202,6 +202,16 @@ KEYS
 keys="$($W keys keys.log lint | cut -f1 | tr '\n' ' ')"
 [ "$keys" = "lint:I001 lint:E722 lint:S110 lint:py-no-sleep-in-tests types:bad-argument-type lint:modernize-use-nullptr test:tests/ui/test_screen.py::test_button " ] \
   && ok "failure keys from ruff (full + concise), ast-grep, pyrefly, clang-tidy, pytest" || bad "failure keys" "$keys"
+# CRLF output (native Windows tools) gives the same keys as LF output.
+sed 's/$/\r/' keys.log > keys-crlf.log
+keyscr="$($W keys keys-crlf.log lint | cut -f1 | tr '\n' ' ')"
+[ "$keyscr" = "$keys" ] && ok "CRLF tool output gives the same failure keys" || bad "CRLF keys" "$keyscr"
+# Many errors: one key per distinct rule, at most 8, the first ones in the log.
+for i in 1 2 3 4 5 6 7 8 9 10; do echo "src/m.py:$i:1: E70$i statement"; echo "src/n.py:$i:1: E70$i statement"; done > many.log
+many="$($W keys many.log lint | cut -f1)"
+[ "$(printf '%s\n' "$many" | wc -l | tr -d ' ')" = 8 ] && [ "$(printf '%s\n' "$many" | head -n 1)" = "lint:E701" ] \
+  && ok "a long log gives at most 8 distinct keys, in log order" || bad "many keys" "$many"
+rm -f keys-crlf.log many.log
 echo "something odd" > odd.log
 [ "$($W keys odd.log build | cut -f1)" = "build:unclassified" ] && ok "unknown output falls back to <step>:unclassified" || bad "fallback key"
 rm -f keys.log odd.log

@@ -123,7 +123,8 @@ snapshot_tree() {
 # at most 8 keys. Pure text matching on common tool output (ruff full and concise, ast-grep, pyrefly, mypy, eslint, tsc, clang-tidy,
 # gcc/clang, MSVC, dotnet, pytest, ctest, jest); anything else falls back to "<step>:unclassified".
 failure_keys() { # $1 log, $2 step
-  grep -v -e '^# ' -e '^\$ ' "$1" 2>/dev/null | awk -v step="$2" '
+  # CR is dropped first: native Windows tools print CRLF, and a trailing \r breaks every end-of-line anchor.
+  tr -d '\r' < "$1" 2>/dev/null | grep -v -e '^# ' -e '^\$ ' | awk -v step="$2" '
     function add(k, ex,   b) {
       # A banned-API hit names what is banned, so two ban rules can be told apart: lint:TID251:time.sleep.
       if (k == "lint:TID251" && match(ex, /`[^`]+` is banned/)) { b = substr(ex, RSTART + 1, RLENGTH - 1); sub(/`.*$/, "", b); k = k ":" b }
