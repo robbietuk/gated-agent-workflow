@@ -9,6 +9,42 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.3.0] - not yet tagged
+
+### Added
+
+- **Near misses in every example's proof** (literature check: falsification
+  probes, arXiv 2611.14326): each ast-grep rule test lists look-alike code the
+  rule must pass, the Ruff examples' good files carry decoys, and
+  `test-examples.sh` fails if a rule test has none. "Adopting one" adds the
+  step for a repo's own rules.
+- **Example rules** (`skills/wf-rule/examples/`, issue #36): a starter set of
+  proven checks for static analysis and tests, Python first with C++
+  examples. Python: Ruff bug-finding families, TID251 bans with fix-it
+  messages, import-linter boundaries, Pyrefly strict on new code, strict
+  pytest settings, no network in unit tests (pytest-socket), no sleeps in
+  tests and nothing blocking on the Qt GUI thread (ast-grep), Hypothesis
+  property tests, parametrized edge-case tests, a diff-cover floor. C++:
+  clang-tidy starter, strict warning flags, banned C functions and raw
+  new/delete (ast-grep), an ASan/UBSan preset. Each has the config, the
+  agent-facing message, a bad example it flags and a good one it passes,
+  the `/wf-retro` keys it answers and the hazard it helps with. Nothing is
+  switched on: `/wf-audit`, `/wf-rule` and `/wf-retro` offer them.
+- `examples/how-to-write-a-check.md`: how to write your own deterministic
+  check, with one worked example ("a test of a numeric input that is not
+  parametrized") as an ast-grep rule, a Semgrep rule and a Pylint plugin.
+- `examples/test-examples.sh` proves every example; a new CI job runs it with
+  all tools installed.
+- `retro.sh` prints an `## EXAMPLES` section: the shipped examples whose
+  pattern fits each repeat offender (`examples/index.tsv`).
+
+### Changed
+
+- `/wf-retro` proposes a deterministic check before a line in
+  `.workflow/lessons.md`; a lesson is for what no check can express.
+- `/wf-audit` and `/wf-rule` start from the matching example when there is
+  one.
+
 ## [3.2.0] - not yet tagged
 
 ### Added

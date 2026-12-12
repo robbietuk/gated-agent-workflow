@@ -16,8 +16,9 @@
 #            rejected / later keys stay quiet until they hit RETRO_MIN_ITEMS more work items; accepted keys
 #            come back as REGRESSED if they fail again after the decision. Dates are timestamps
 #            (YYYY-MM-DDTHH:MM:SS), so a failure later on the day of a decision counts as after it.
-# Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## THIS WORK ITEM, ## LEDGER,
-#         ## DECIDED). Exit 0, or 2 when it cannot run. Dependencies: bash, git, awk, sed, sort.
+# Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## EXAMPLES, ## THIS WORK ITEM,
+#         ## DECIDED, ## LEDGER). EXAMPLES lists the kit's example rules (wf-rule/examples/index.tsv) whose
+#         pattern fits an offender. Exit 0, or 2 when it cannot run. Dependencies: bash, git, awk, sed, sort.
 set -u
 ITEM=""; SINCE=""; DIR="."
 if [ "${1:-}" = --decide ]; then
@@ -58,6 +59,10 @@ UI_PAT="$(kv RETRO_UI_PATTERN)"
 [ -n "$UI_PAT" ] || UI_PAT='(^|[/_:.-])(ui|gui|view|views|widget|widgets|qml|frontend|components|screens|pages|e2e|playwright|visual)([/_:.-]|$)|\.(qml|ui|tsx|jsx|vue|svelte|css|scss|xaml)([^a-z]|$)'
 RULE_T="$(kv RULE_THRESHOLD)"; case "$RULE_T" in ''|*[!0-9]*) RULE_T=2 ;; esac
 
+# The kit's example rules, next to this skill in both installs (plugin and .cursor/skills copy).
+IDX="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../wf-rule/examples/index.tsv"
+[ -f "$IDX" ] || IDX=""
+
 H=.workflow/failure-history.tsv
 DEC=.workflow/retro-decisions.tsv
 LEDGER=.workflow/findings-ledger.md
@@ -75,7 +80,7 @@ echo "Last retro: ${LAST:-never}  Work item: ${ITEM:-none given}  Since: ${SINCE
 if [ "$HAVE" = 1 ]; then
   # One awk pass: aggregate per key, then print the sections. Decisions are read first (file 1).
   [ -f "$DEC" ] || DEC=/dev/null
-  UIPAT="$UI_PAT" awk -F'\t' -v item="$ITEM" -v since="$SINCE" -v minitems="$MIN_ITEMS" '
+  UIPAT="$UI_PAT" awk -F'\t' -v idx="$IDX" -v item="$ITEM" -v since="$SINCE" -v minitems="$MIN_ITEMS" '
     function sortdesc(nm, v, n,   i, j, tn, tv) { # insertion sort, largest value first; ties keep input order
       for (i = 2; i <= n; i++) { tn = nm[i]; tv = v[i]; j = i - 1
         while (j > 0 && v[j] < tv) { nm[j + 1] = nm[j]; v[j + 1] = v[j]; j-- }
@@ -90,7 +95,10 @@ if [ "$HAVE" = 1 ]; then
       if (p == "review") return "review"
       return "process"
     }
-    BEGIN { uipat = ENVIRON["UIPAT"] }
+    BEGIN { uipat = ENVIRON["UIPAT"]; nx = 0
+      if (idx != "") while ((getline ln < idx) > 0) {
+        if (ln ~ /^#/ || ln ~ /^id\t/ || ln == "") continue
+        split(ln, c, "\t"); nx++; xid[nx] = c[1]; xlayer[nx] = c[3]; xre[nx] = c[4]; xwhat[nx] = c[5] } }
     FNR == NR { if (FNR > 1 && NF >= 3) { dk[$2] = $3; dd[$2] = $1; ds[$2] = $4 + 0 } ; next }
     FNR == 1 { next }
     NF < 5 { next }
@@ -132,6 +140,12 @@ if [ "$HAVE" = 1 ]; then
       sortdesc(on, ov, n)
       for (i = 1; i <= n; i++) { k = on[i]; printf "%d | %s | %s | %d | %d | %s | %d | %s | %s\n", i, k, ar[k], items[k], times[k], substr(last[k], 1, 10), initem[k] + 0, okst[k], ex[k] }
       if (n == 0) print "None: nothing has come back often enough yet."
+      print ""
+      print "## EXAMPLES (shipped example rules that fit an offender: offender # | example | layer | what it adds; README: wf-rule/examples/<example>/)"
+      e = 0
+      for (i = 1; i <= n; i++) { line = tolower(on[i] " " ex[on[i]])
+        for (j = 1; j <= nx; j++) if (line ~ xre[j]) { printf "%d | %s | %s | %s\n", i, xid[j], xlayer[j], xwhat[j]; e++ } }
+      if (e == 0) print (nx == 0 ? "None (the example index was not found next to this skill)." : "None fit.")
       print ""
       print "## THIS WORK ITEM" (item == "" ? " (no --item given)" : " (" item ": key | area | times here | work items repo-wide)")
       m = 0

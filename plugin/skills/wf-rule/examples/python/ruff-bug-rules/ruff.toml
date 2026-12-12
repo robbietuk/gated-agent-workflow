@@ -1,0 +1,27 @@
+# Example: Ruff bug-finding rules beyond the defaults (python/ruff-bug-rules).
+# In pyproject.toml put each table under tool.ruff: [lint] -> [tool.ruff.lint], and so on.
+# Start with the families your code already passes, then add the rest one family per commit.
+target-version = "py311"
+
+[lint]
+select = [
+  "E", "F", "W",  # pycodestyle + pyflakes: the defaults
+  "B",            # bugbear: mutable defaults, loop-variable closures, assert False, except without raise from
+  "BLE",          # blind except: `except Exception:` that swallows everything
+  "S",            # bandit subset: shell=True, eval, weak hashes, hard-coded passwords, unsafe yaml.load
+  "PT",           # pytest style: pytest.raises(match=...), fixtures, parametrize
+  "SIM",          # simplifications that remove branches agents get wrong
+  "RET",          # return consistency: implicit None returns mixed with values
+  "PERF",         # performance traps in loops
+  "T20",          # print() left in library code
+  "UP",           # modern syntax for the target version
+  "TID",          # tidy imports, including TID251 banned APIs (see python/banned-apis)
+]
+ignore = [
+  "S101",         # assert is how pytest checks: allowed (re-enable for library code if asserts guard logic)
+]
+
+[lint.per-file-ignores]
+# Tests and scripts may print; tests may use fixed test secrets and subprocess for black-box runs.
+"tests/**" = ["T20", "S105", "S106", "S603", "S607"]
+"scripts/**" = ["T20"]

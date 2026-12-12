@@ -1,0 +1,24 @@
+# Example rule (python/qt-gui-thread). Retro keys: ui test timeouts, review:frozen-ui, review:blocking-call-in-ui.
+id: py-no-blocking-on-gui-thread
+language: python
+severity: error
+message: >-
+  Do not block in UI code: this runs on the GUI thread, so a sleep, a blocking wait or a network or process
+  call freezes the screen, and on a monitor a frozen screen can hide an alarm. Use `QTimer.singleShot` for a
+  delay, and move blocking work to a worker (`QThreadPool` / `QRunnable`, or a `QThread` worker object) that
+  reports back with a signal.
+# Scope it to your UI folders; these globs are examples.
+files: ["**/ui/**/*.py", "**/gui/**/*.py", "**/views/**/*.py", "**/widgets/**/*.py"]
+rule:
+  any:
+    - pattern: time.sleep($$$)
+    - pattern: sleep($$$)
+    - pattern: requests.$METHOD($$$)
+    - pattern: urllib.request.urlopen($$$)
+    - pattern: subprocess.run($$$)
+    - pattern: subprocess.call($$$)
+    - pattern: subprocess.check_output($$$)
+    - pattern: subprocess.check_call($$$)
+    - pattern: $PROC.communicate($$$)
+    - pattern: $THREAD.join()
+    - pattern: $PROC.waitForFinished($$$)

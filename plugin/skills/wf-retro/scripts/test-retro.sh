@@ -117,6 +117,40 @@ has "a failure later on the day of an accepted decision is REGRESSED" "$(section
 grep -qx '\*.tsv merge=union' .workflow/.gitattributes && ok "--decide sets up the union merge" || bad "no .gitattributes from --decide"
 grep -qE '	ci:windows-build	accepted' .workflow/retro-decisions.tsv && tail -n 2 .workflow/retro-decisions.tsv | head -n 1 | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' && ok "--decide writes a timestamp" || bad "decide timestamp" "$(cat .workflow/retro-decisions.tsv)"
 
+# EXAMPLES: offenders that fit a shipped example rule (wf-rule/examples/index.tsv) are matched to it.
+{
+  printf '2026-11-09\twi-h\tS1\tgate-lint\tlint:BLE001\tsrc/alarm.py:9:12: BLE001 Do not catch blind exception\n'
+  printf '2026-11-10\twi-i\tS1\tgate-lint\tlint:BLE001\tsrc/alarm.py:20:12: BLE001 Do not catch blind exception\n'
+  printf '2026-11-09\twi-h\tS1\tgate-tests\ttest:tests/test_pump.py::test_flow\tFAILED TimeoutError: timed out waiting for flow\n'
+  printf '2026-11-10\twi-i\tS1\tgate-tests\ttest:tests/test_pump.py::test_flow\tFAILED TimeoutError: timed out waiting for flow\n'
+} >> .workflow/failure-history.tsv
+out="$(bash "$RETRO" 2>&1)"
+ex="$(section "$out" EXAMPLES)"
+has "a blind-except lint offender is matched to the Ruff example" "$ex" "python/ruff-bug-rules"
+has "a timing-out test is matched to the no-sleep example" "$ex" "python/no-sleep-in-tests"
+has "a compiler-warning offender is matched to the warning-flags example" "$ex" "cpp/warning-flags"
+hasnt "examples that fit no offender are not listed" "$ex" "cpp/sanitizers"
+
+# EXAMPLES end to end: real tool output -> wf.sh keys -> history -> EXAMPLES.
+WF="$(cd "$(dirname "$RETRO")/../../wf-build/scripts" && pwd)/wf.sh"
+if [ -f "$WF" ]; then
+  printf 'BLE001 Do not catch blind exception: `Exception`\n --> src/alarm.py:9:12\n' > ruff-full.log
+  printf 'error[py-no-sleep-in-tests]: Do not sleep in a test: a fixed wait is slow\n  ┌─ tests/test_pump.py:8:5\n' > astgrep.log
+  for it in wi-x wi-y; do
+    for f in ruff-full astgrep; do
+      bash "$WF" keys "$f.log" lint | while IFS="$T" read -r k exl; do
+        printf '2026-11-30T10:00:00\t%s\tS1\tgate-lint\t%s\t%s\n' "$it" "$k" "$exl" >> .workflow/failure-history.tsv
+      done
+    done
+  done
+  rm -f ruff-full.log astgrep.log
+  ex="$(section "$(bash "$RETRO" 2>&1)" EXAMPLES)"
+  printf '%s\n' "$ex" | grep -q "python/ruff-bug-rules" && grep -q "wi-x${T}S1${T}gate-lint${T}lint:BLE001" .workflow/failure-history.tsv \
+    && ok "real Ruff full-format output is keyed by rule code and reaches EXAMPLES" || bad "ruff end to end" "$ex"
+  printf '%s\n' "$ex" | grep -q "python/no-sleep-in-tests" && grep -q 'lint:py-no-sleep-in-tests' .workflow/failure-history.tsv \
+    && ok "real ast-grep output is keyed by rule id and reaches EXAMPLES" || bad "ast-grep end to end" "$ex"
+else bad "cannot find wf.sh next to wf-retro"; fi
+
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"
 

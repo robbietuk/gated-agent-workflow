@@ -1,0 +1,15 @@
+# Example: banned APIs with their own fix-it message (python/banned-apis), Ruff TID251.
+# In pyproject.toml: [tool.ruff.lint.flake8-tidy-imports.banned-api]. Each message is what the next agent reads.
+[lint]
+select = ["TID251"]
+
+[lint.flake8-tidy-imports.banned-api]
+"time.sleep".msg = "Do not sleep: in UI code it freezes the screen, in tests it is slow and flaky. UI: QTimer.singleShot. Tests: qtbot.waitUntil, a polling helper with a timeout, or a fake clock. Real pauses in device I/O: use the driver's timed wait (allowed per file in per-file-ignores)."
+"pickle".msg = "Do not unpickle: loading a pickle runs code from the file. Use json, or a schema-checked format (pydantic / dataclasses + json)."
+"random".msg = "random is not for anything safety- or security-relevant and makes tests unrepeatable. Tests: seed a random.Random(seed) passed in. IDs and tokens: secrets or uuid."
+"datetime.datetime.now".msg = "Do not read the wall clock directly in logic: inject a clock (a callable returning datetime) so tests control time and timestamps are UTC. Use datetime.now(tz=UTC) only in the clock implementation."
+
+[lint.per-file-ignores]
+# Where a ban does not apply, say so per file here, never with a noqa in the code (the diff guard blocks those).
+"src/*/drivers/serial_port.py" = ["TID251"]
+"src/*/clock.py" = ["TID251"]

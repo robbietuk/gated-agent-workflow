@@ -1,0 +1,42 @@
+# Example rule (python/numeric-tests-parametrized), written in the how-to (../../how-to-write-a-check.md).
+# Retro keys: review:happy-path-only, review:missing-edge-case, test failures on limits. Issue #38.
+id: py-numeric-test-not-parametrized
+language: python
+# Start as a warning: it is a heuristic. Make it an error once the existing tests are clean.
+severity: warning
+message: >-
+  This test checks a numeric input with one hand-picked value, so it only covers the happy path. Turn it
+  into `@pytest.mark.parametrize` over the edge cases (zero, negative, the limit, just over and just
+  under it, a huge value, and for floats NaN and inf), or a Hypothesis `@given` property test.
+files: ["**/test_*.py", "**/*_test.py"]
+rule:
+  kind: function_definition
+  has:
+    field: name
+    regex: ^test_
+  all:
+    # The body calls something with a number literal as a positional argument (keyword arguments such
+    # as timeout=2000 never match) ...
+    - has:
+        stopBy: end
+        kind: argument_list
+        # ... leaving out helpers that are not the code under test: waits, ranges, sizes, tolerances.
+        not:
+          inside:
+            kind: call
+            has:
+              field: function
+              regex: (^|\.)(sleep|qWait|wait|waitUntil|waitSignal|wait_until|range|len|approx|isclose|round|sum|min|max|abs|int|float|str|bool|enumerate|zip|print|setdefault|get|pop|insert|resize|setGeometry|timeout)$
+        has:
+          any:
+            - kind: integer
+            - kind: float
+            - kind: unary_operator
+              has: { any: [{ kind: integer }, { kind: float }] }
+    # ... and the test is not already parametrized or a property test.
+    - not:
+        inside:
+          kind: decorated_definition
+          has:
+            kind: decorator
+            regex: (parametrize|given|example)

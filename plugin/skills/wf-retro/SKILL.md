@@ -36,6 +36,8 @@ recent history only). It is read-only. It prints:
   and verifier verdicts (`process:` keys) only count in SUMMARY: their causes show up as other keys. Status `open` is
   new; `REGRESSED` means the user accepted a fix before and it failed again (the fix did not work: say
   so first); `REOPENED` means a rejected or parked key spread again.
+- **EXAMPLES**: the kit's proven example rules (`wf-rule/examples/`) whose pattern fits an offender, by
+  offender number. When one fits, propose it (narrowed to this repo) instead of inventing a rule.
 - **THIS WORK ITEM**, **DECIDED** (earlier answers that are still quiet, with how many work items have run
   since: an accepted fix quiet across several work items is working) and **LEDGER** (checkable review
   findings at `RULE_THRESHOLD` with no rule yet).
@@ -61,7 +63,7 @@ one config gap). Leave out anything that needs judgement only, or happened for a
 ## 3. Pick the remedy: the strongest layer that can hold it, in this repo only
 | Pattern in the history | Remedy (first choice) |
 |---|---|
-| The same lint or type rule fails in the gate again and again | The rule is right and agents keep tripping on it: a repo lesson that names the approved pattern (step 5), or, if a narrower rule with a better message would steer them, `/wf-rule` |
+| The same lint or type rule fails in the gate again and again | The rule is right and agents keep tripping on it: a narrower rule with a better message (`/wf-rule`, a TID251 ban or an ast-grep rule) if one can steer them; else a repo lesson that names the approved pattern (step 5) |
 | A mistake the verifier or the user keeps finding by reading (`review:` keys, ledger rows) | `/wf-rule` (a lint rule, banned API, import boundary or type) |
 | The final CI or the remote pipeline fails on something the gate never runs (`ci:` keys) | Move a fast equivalent into `LINT_CMD`/`TEST_CMD`, or record the local command in `.workflow/ci-checks.md` so `/wf-pr` runs it (`FINAL_CI=local`) |
 | The same test fails in work items that did not touch its code | A brittle or flaky test: propose a bug work item (`/wf-start`) to fix it. Never skip, retry-loop or quarantine it |
@@ -69,6 +71,11 @@ one config gap). Leave out anything that needs judgement only, or happened for a
 | A tool that cannot start, a missing dependency, a wrong path (`build:` / `*:unclassified` with a setup error) | Fix the command in `.workflow/config.env` |
 | `locked:` keys, and many briefs, caps or verifier FIX rounds (`process` in SUMMARY) | Slices there are too big or the design is unclear: a repo lesson for `/wf-plan` (smaller slices, a design note) |
 | A one-off, or the cause is gone | Nothing: say so |
+
+**A check before a lesson.** Before proposing a line in `lessons.md`, ask whether a deterministic check
+could catch it: a built-in rule switched on, a ban with a message, or a small ast-grep / Semgrep rule
+(`wf-rule/examples/how-to-write-a-check.md`). If it can, propose the check (via `/wf-rule`); a lesson is
+for what only judgement can see, and says why no check fits.
 
 Every remedy is **repo-level**: config, checks, tests, or the repo's own lessons file. Never change the
 kit's skills, the global rules, or other repos from here.

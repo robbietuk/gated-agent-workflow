@@ -1,0 +1,15 @@
+id: py-no-blocking-on-gui-thread
+valid:
+  - "QTimer.singleShot(500, self.refresh)"
+  - "self.pool.start(FetchTask(url, self.on_done))"
+  - "self.label.setText(reading.text)"
+  # near misses (decoys): look-alike code the rule must leave alone
+  - "text = \", \".join(parts)"
+  - "self.sleep_label.setText(\"sleep mode\")"
+  - "# do not call time.sleep here"
+invalid:
+  - "time.sleep(0.5)"
+  - "data = requests.get(url, timeout=5)"
+  - "subprocess.run(['ping', host])"
+  - "self.worker.join()"
+  - "out, err = proc.communicate()"

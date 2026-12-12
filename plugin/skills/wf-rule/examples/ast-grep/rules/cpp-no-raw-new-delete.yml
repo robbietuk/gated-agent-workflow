@@ -1,0 +1,14 @@
+# Example rule (cpp/banned-functions). Retro keys: review:memory-leak, review:raw-new, ci:asan*.
+id: cpp-no-raw-new-delete
+language: cpp
+severity: error
+message: >-
+  No raw `new` / `delete` outside allocator code: every early return or exception between them leaks or
+  double-frees. Use `std::make_unique` / `std::make_shared`, a container, or a member object; for Qt objects
+  with a parent, `new` is fine and lives in an allowed folder (see `ignores`).
+# Folders where ownership is managed by hand on purpose. Adjust for your repo (Qt parent-owned widgets, allocators).
+ignores: ["**/alloc/**", "**/allocators/**"]
+rule:
+  any:
+    - kind: new_expression
+    - kind: delete_expression
