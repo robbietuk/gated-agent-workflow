@@ -23,7 +23,8 @@
 #   pr                             traceability matrix, manual checks, whole-branch diff guard
 #   report                         build report from the event log
 #   record <area> <key> <text>     add a failure found outside the gate (final CI, the user's code read) to
-#                                  the repo's failure history, for /wf-retro
+#                                  the repo's failure history, for /wf-retro (with a snapshot of the code)
+#   usage <tokens> [note]          record the tokens this work item used, for /wf-retro's measurements
 #
 # Exit codes: 0 ok / green; 1 refused or red (reason printed); 2 cannot run (setup or usage);
 #             3 a locked test changed; 4 the red-run cap is reached (run `brief`).
@@ -31,6 +32,8 @@
 #        $WORK_DIR/locked-tests.txt ("<S>|<path>"), $WORK_DIR/runs/ (gate logs), $WORK_DIR/build-log.tsv.
 #        Repo-wide: .workflow/failure-history.tsv, one line per failure key (red gates, FIX verdicts, briefs,
 #        recorded CI and code-read findings), kept across work items and read by /wf-retro. Commit it.
+#        .workflow/work-items.tsv, one row per work item at the PR stage (head commit, tokens). Commit it.
+#        Each red gate and record keeps the failing code as a local commit under refs/wf/snap/ (not pushed).
 # Dependencies: bash (3.2+), git, sed, grep, awk, sort, paste, mktemp, cksum. No jq, no python.
 
 set -u
@@ -86,10 +89,31 @@ log_event() { # slice, event, detail
 }
 HISTORY=".workflow/failure-history.tsv"
 history_add() { # source, slice, key, detail: one line in the repo-wide failure history (never fails the caller)
+  # Column 7 (snapshot) is the commit that holds the failing code, when the caller set HIST_SNAP: /wf-retro
+  # --replay runs a proposed rule against it. Older 6-column lines stay valid.
   local d; d="$(printf '%s' "${4:-}" | tr '\t\r\n' '   ' | cut -c1-200)"
-  [ -f "$HISTORY" ] || printf 'date\twork_item\tslice\tsource\tkey\tdetail\n' > "$HISTORY" 2>/dev/null || return 0
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d')" "$(basename "${WORK_DIR:-none}")" "$2" "$1" \
-    "$(printf '%s' "$3" | tr '\t\r\n ' '____' | cut -c1-120)" "$d" >> "$HISTORY" 2>/dev/null || true
+  [ -f "$HISTORY" ] || printf 'date\twork_item\tslice\tsource\tkey\tdetail\tsnapshot\n' > "$HISTORY" 2>/dev/null || return 0
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d')" "$(basename "${WORK_DIR:-none}")" "$2" "$1" \
+    "$(printf '%s' "$3" | tr '\t\r\n ' '____' | cut -c1-120)" "$d" "${HIST_SNAP:-}" >> "$HISTORY" 2>/dev/null || true
+}
+# The code as it is now (uncommitted and untracked files too, .workflow/ left out) as a commit on top of
+# HEAD, built from a temporary index: the working tree and the index are not touched. Kept reachable by a
+# local ref refs/wf/snap/<work item>/<sha> (never pushed; delete them with
+# `git for-each-ref --format='%(refname)' refs/wf/snap | xargs -n1 git update-ref -d`). Prints the sha, or
+# nothing when it cannot. Clean tree: HEAD.
+snapshot_tree() {
+  local idx tr c=""
+  git rev-parse -q --verify HEAD >/dev/null 2>&1 || return 0
+  if dirty_outside_workflow; then
+    idx="$(mktemp)" || return 0
+    cp "$(git rev-parse --git-path index)" "$idx" 2>/dev/null || true
+    tr="$(GIT_INDEX_FILE="$idx" sh -c 'git add -A -- . ":(exclude).workflow" && git write-tree' 2>/dev/null)"
+    rm -f "$idx"
+    [ -n "$tr" ] && c="$(git commit-tree "$tr" -p HEAD -m "wf: failing code kept for /wf-retro --replay" 2>/dev/null)"
+  else c="$(git rev-parse HEAD 2>/dev/null)"; fi
+  [ -n "$c" ] || return 0
+  git update-ref "refs/wf/snap/$(safe "$(basename "${WORK_DIR:-none}")")/$c" "$c" >/dev/null 2>&1 || true
+  printf '%s' "$c"
 }
 # Stable keys for what failed in a gate log, so the same mistake counts as the same thing across work items:
 # a lint/type rule id, a compiler diagnostic, a failing test, a diff-guard kind. Prints "key<TAB>example",
@@ -389,6 +413,7 @@ cmd_gate() {
   if ! changed="$(check_locks "$s")"; then
     { echo "# gate $s | $(date '+%Y-%m-%d %H:%M:%S')"; echo "# tree ${tree:-unknown} | HEAD $(git rev-parse HEAD)"; echo "locked tests changed:"; echo "$changed"; echo "# exit 3"; } > "$log"
     log_event "$s" gate-locked "$(printf '%s' "$changed" | tr '\n' ' ')"
+    HIST_SNAP="$(snapshot_tree)"
     printf '%s\n' "$changed" | while IFS= read -r c; do [ -n "$c" ] && history_add gate-locked "$s" "locked:$c" "locked test edited"; done
     echo "LOCKED-TEST-CHANGED $s:"; printf '%s\n' "$changed"
     echo "Locked tests define done. Keep your edit in a stash, then restore them:"
@@ -461,13 +486,14 @@ EOF_RUNS
   fi
   echo "$sig $same" > "$WORK_DIR/runs/.same-$s"
   log_event "$s" gate-red "$step run $reds"
+  HIST_SNAP="$(snapshot_tree)"
   if [ "$step" = run-check ]; then
     history_add gate-run-check "$s" "run:$runfail" "verify: run check failed"
   else
     failure_keys "$log" "$step" | while IFS="$(printf '\t')" read -r a c; do history_add "gate-$step" "$s" "$a" "$c"; done
   fi
   if [ "$reds" -ge "$MAX_STOP_RUNS" ] || { [ "$MAX_SAME_FAILURE" -gt 0 ] && [ "$same" -ge "$MAX_SAME_FAILURE" ]; }; then
-    history_add cap "$s" "process:cap-$step" "gate capped after $reds red runs"
+    HIST_SNAP="" history_add cap "$s" "process:cap-$step" "gate capped after $reds red runs"
     if [ "$reds" -ge "$MAX_STOP_RUNS" ]; then echo "CAP $s: red $reds runs in a row (MAX_STOP_RUNS=$MAX_STOP_RUNS)."
     else echo "CAP $s: the same $step failure $same runs in a row (MAX_SAME_FAILURE=$MAX_SAME_FAILURE): retrying is not converging."; fi
     echo "Stop changing code and keep the work as it is. Run: wf.sh brief $s \"<what you tried and why it does not converge>\""
@@ -680,7 +706,36 @@ cmd_pr() {
       else echo "DIFF-GUARD: findings above are IMPORTANT findings for the branch check"; fi
     fi
   fi
+  item_row head "$(git rev-parse HEAD)"
   log_event PR pr "$mb"
+}
+
+# .workflow/work-items.tsv: one row per work item that reached the PR stage (date, work item, head commit,
+# tokens, note). Every work item counts, clean ones too, so /wf-retro can measure a failure rate per work
+# item before and after each decision, and replay a new rule against merged code. Commit it.
+ITEMS=".workflow/work-items.tsv"
+item_row() { # field (head|tokens|note), value: set it on the active work item's row, adding the row if needed
+  local wi f="$1" v tmp; v="$(printf '%s' "$2" | tr '\t\r\n' '   ')"
+  wi="$(basename "${WORK_DIR:-}")"; [ -n "$wi" ] || return 1
+  [ -f "$ITEMS" ] || printf 'date\twork_item\thead\ttokens\tnote\n' > "$ITEMS" 2>/dev/null || return 1
+  tmp="$(mktemp)" || return 1
+  awk -F'\t' -v OFS='\t' -v wi="$wi" -v f="$f" -v v="$v" -v d="$(date '+%Y-%m-%d')" '
+    BEGIN { c = (f == "head" ? 3 : (f == "tokens" ? 4 : 5)) }
+    NR > 1 && $2 == wi { $c = v; if (f == "head") $1 = d; found = 1 }
+    { print }
+    END { if (!found) { r[1] = d; r[2] = wi; r[3] = ""; r[4] = ""; r[5] = ""; r[c] = v; print r[1], r[2], r[3], r[4], r[5] } }' "$ITEMS" > "$tmp" \
+    && cat "$tmp" > "$ITEMS"
+  rm -f "$tmp"
+}
+
+cmd_usage() {
+  need_work
+  local t="${1:-}"; shift 2>/dev/null || true
+  case "$t" in ''|*[!0-9]*) die "usage: wf.sh usage <tokens> [note]   (whole number, e.g. from your editor's usage view)" ;; esac
+  item_row tokens "$t" || die "cannot write $ITEMS"
+  [ -n "$*" ] && item_row note "$*"
+  log_event PR usage "$t"
+  echo "RECORDED $t tokens for $(basename "$WORK_DIR") in $ITEMS"
 }
 
 cmd_report() {
@@ -711,7 +766,7 @@ cmd_record() {
   [ -n "$key" ] && [ -n "$*" ] || die "usage: wf.sh record <area> <key> <text>"
   mkdir -p .workflow 2>/dev/null || die "cannot create .workflow"
   local sl; sl="$(kv_get "$ACTIVE" SLICE)"; [ -n "$sl" ] || sl=PR
-  history_add "record-$area" "$sl" "$area:$key" "$*"
+  HIST_SNAP="$(snapshot_tree)" history_add "record-$area" "$sl" "$area:$key" "$*"
   [ -n "$WORK_DIR" ] && [ -d "$WORK_DIR" ] && log_event "$sl" record "$area:$key $*"
   echo "RECORDED in $HISTORY: $area:$key"
 }
@@ -732,7 +787,8 @@ case "$cmd" in
   pr)            cmd_pr "$@" ;;
   report)        cmd_report "$@" ;;
   record)        cmd_record "$@" ;;
+  usage)         cmd_usage "$@" ;;
   tree)          tree_hash ;;
-  ''|-h|--help|help) sed -n '2,35p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
+  ''|-h|--help|help) sed -n '2,37p' "$WF_SELF" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command: $cmd (wf.sh help)" ;;
 esac

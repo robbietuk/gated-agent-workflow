@@ -108,6 +108,101 @@ tail -n 1 .workflow/retro-decisions.tsv | grep -q "	ci:windows-build	accepted	2	
 out="$(bash "$RETRO" 2>&1)"
 hasnt "an accepted key with no new hits leaves the offenders" "$(section "$out" OFFENDERS)" "ci:windows-build"
 
+# ---- adaptive rule ledger (## RULES) --------------------------------------------------------------------
+{
+  printf 'added\tid\tfires\ttargets\tstatus\tsummary\n'
+  printf '2026-11-05\terror-log\tlint:E501\treview:missing-error-log\tactive\tlog errors with the alarm id\n'
+  printf '2026-11-06\tunused-var\tlint:NOPE\tbuild:-Wunused-variable\tactive\tno unused variables\n'
+  printf '2026-11-08\tline-length\tlint:E501\t-\tactive\tshort lines\n'
+  printf '2026-11-01\tquiet-one\tlint:NEVER\t-\tactive\tnever fires\n'
+  printf '2026-11-01\told-one\tlint:OLD\t-\tretired:2026-11-02:Robert\tgone\n'
+} > .workflow/rules.tsv
+out="$(bash "$RETRO" 2>&1)"; rules="$(section "$out" RULES)"
+has "RULES counts active rules only" "$out" "## RULES (adaptive ledger, 4 active"
+has "a rule whose target dropped is WORKING" "$rules" "error-log | 2026-11-05 | 5 | 2 / 2 | 0.25 -> 0.20 | WORKING"
+has "a rule whose target did not drop is NOT WORKING" "$rules" "unused-var | 2026-11-06 | 4 | 0 / 0 | 0.00 -> 0.50 | NOT WORKING"
+has "a rule that trips in most work items is COSTLY" "$rules" "line-length | 2026-11-08 | 2 | 2 / 2 | - -> - | COSTLY"
+has "a rule with no hits is QUIET" "$rules" "quiet-one | 2026-11-01 | 8 | 0 / 0 | - -> - | QUIET"
+hasnt "a retired rule is not evaluated" "$rules" "old-one"
+out="$(bash "$RETRO" --rule-add sleep-ui lint:TID251 review:sleep-in-ui "no time.sleep in ui/" 2>&1)"
+has "--rule-add adds a rule" "$out" "RULE ADDED sleep-ui"
+has "a new rule is TOO EARLY" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "sleep-ui | $(date '+%Y-%m-%d') | 0 | 0 / 0 |"
+[ "$(expect_rc bash "$RETRO" --rule-add sleep-ui lint:X - again)" = 2 ] && ok "--rule-add refuses a duplicate id" || bad "duplicate rule"
+expect_rc bash "$RETRO" --rule-edit sleep-ui "Use qtbot.waitUntil, not time.sleep, in ui/" >/dev/null
+grep -q '	sleep-ui	.*	active	Use qtbot.waitUntil' .workflow/rules.tsv && ok "--rule-edit rewords a rule" || bad "rule edit" "$(cat .workflow/rules.tsv)"
+expect_rc bash "$RETRO" --rule-merge line-length error-log >/dev/null
+grep -q '	line-length	.*	merged:error-log	' .workflow/rules.tsv && ok "--rule-merge marks the merged rule" || bad "merge status" "$(cat .workflow/rules.tsv)"
+awk -F'\t' '$2 == "error-log" { print $3 "|" $4 }' .workflow/rules.tsv | grep -qx 'lint:E501|review:missing-error-log' && ok "--rule-merge keeps keys without duplicates" || bad "merge keys" "$(cat .workflow/rules.tsv)"
+[ "$(expect_rc bash "$RETRO" --rule-retire quiet-one "no longer needed")" = 2 ] && ok "--rule-retire refuses without --approved-by" || bad "retire without approval"
+grep -q '	quiet-one	.*	active	' .workflow/rules.tsv && ok "the rule stays active after a refused retire" || bad "refused retire changed the rule"
+out="$(bash "$RETRO" --rule-retire quiet-one --approved-by Robert "the type now makes it impossible" 2>&1)"
+has "--rule-retire with a named approval retires it" "$out" "RULE RETIRED quiet-one (approved by Robert)"
+grep -q 'RETIRED rule quiet-one, approved by Robert' .workflow/rules-log.md && ok "the retirement is logged" || bad "rules-log" "$(cat .workflow/rules-log.md)"
+
+# ---- MEASURE and GATE CHECK ---------------------------------------------------------------------------
+out="$(bash "$RETRO" 2>&1)"; m="$(section "$out" MEASURE)"
+has "MEASURE shows before -> after for a decision" "$m" "build:-Wunused-variable | accepted | 2026-11-06 | 0 / 5 | 2 / 4 | 0.00 -> 0.50"
+has "MEASURE shows the failure trend" "$m" "Failure lines per work item: last 5"
+has "MEASURE says when no tokens are recorded" "$m" "none recorded"
+printf 'date\twork_item\thead\ttokens\tnote\n2026-11-10\twi-i\t\t200000\t\n2026-11-11\twi-clean\t\t100000\t\n2026-11-02\twi-b\t\t400000\t\n' > .workflow/work-items.tsv
+m="$(section "$(bash "$RETRO" 2>&1)" MEASURE)"
+has "a clean work item counts in the trend" "$m" "Failure lines per work item: last 5 0.80"
+has "tokens per work item are reported" "$m" "Tokens per work item (where recorded): last 2 150000, earlier 1 400000"
+has "the gate check is due when never done" "$(section "$(bash "$RETRO" 2>&1)" "GATE CHECK")" "DUE: never done"
+printf '# Gate checks\n\n## 2026-11-09 - verifier\nno holes\n' > .workflow/gate-audit.md
+has "the gate check is not due right after one" "$(section "$(bash "$RETRO" 2>&1)" "GATE CHECK")" "Not due: last 2026-11-09, 2 work items since"
+
+# ---- --gate --------------------------------------------------------------------------------------------
+printf 'TEST_CMD="pytest -q || true"\nLINT_CMD="ruff check . | tee lint.log"\nDIFF_GUARD=false\n' > .workflow/config.env
+out="$(bash "$RETRO" --gate 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "--gate runs" || bad "--gate exit $rc" "$out"
+has "--gate prints the gate commands" "$out" 'TEST_CMD=pytest -q || true'
+has "--gate flags a command that can pass when it fails" "$out" "SUSPECT TEST_CMD can pass when it fails"
+has "--gate flags a pipe without pipefail" "$out" "SUSPECT LINT_CMD pipes into another command"
+has "--gate flags DIFF_GUARD=false" "$out" "SUSPECT DIFF_GUARD=false"
+has "--gate lists earlier gate checks" "$out" "## 2026-11-09 - verifier"
+rm .workflow/config.env
+
+# ---- --export and shared lessons -----------------------------------------------------------------------
+[ "$(expect_rc bash "$RETRO" --export python "a lesson")" = 2 ] && ok "--export is off without LESSONS_EXPORT_DIR" || bad "export without dir"
+SH="$TMP/shared"; mkdir -p "$SH"
+printf 'LESSONS_EXPORT_DIR="%s"\n' "$SH" > .workflow/config.env
+out="$(bash "$RETRO" --export python "[ui/] use qtbot.waitUntil, not sleeps [test:ui] (2026-11-10)" 2>&1)"
+has "--export writes to the shared folder" "$out" "EXPORTED to $SH/python.md"
+grep -q '^- \[ui/\] use qtbot.waitUntil, not sleeps \[test:ui\] (2026-11-10) (from repo dir, ' "$SH/python.md" && ok "--export names the source repo" || bad "export line" "$(cat "$SH/python.md")"
+has "--export does not duplicate" "$(bash "$RETRO" --export python "[ui/] use qtbot.waitUntil, not sleeps [test:ui] (2026-11-10)" 2>&1)" "already in"
+has "shared lessons not in this repo are offered" "$(bash "$RETRO" 2>&1)" "## SHARED LESSONS"
+printf '# Repo lessons\n- [ui/] use qtbot.waitUntil, not sleeps [test:ui] (2026-11-10)\n' > .workflow/lessons.md
+hasnt "a shared lesson already adopted is not offered" "$(bash "$RETRO" 2>&1)" "## SHARED LESSONS"
+rm .workflow/config.env
+mkdir -p .cursor && printf 'Never use sleeps\n' > .cursor/BUGBOT.md
+has "Bugbot rule files are listed" "$(section "$(bash "$RETRO" 2>&1)" BUGBOT)" ".cursor/BUGBOT.md"
+rm -rf .cursor
+
+# ---- --replay ------------------------------------------------------------------------------------------
+mkdir -p src rules
+printf 'import time\ntime.sleep(1)\n' > src/ui.py; git add src && git commit -q -m "bad"; BADSHA="$(git rev-parse HEAD)"
+printf 'import time\n' > src/ui.py; git commit -q -am "fixed"; GOODSHA="$(git rev-parse HEAD)"
+printf '2026-11-20\twi-r\tS1\trecord-review\treview:sleep-in-ui\tsleep in ui\t%s\n' "$BADSHA" >> .workflow/failure-history.tsv
+printf '2026-11-20\twi-r\t%s\t\t\n' "$GOODSHA" >> .workflow/work-items.tsv
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "--replay KEEPs a rule that flags the old failure and passes merged code" || bad "replay keep exit $rc" "$out"
+has "--replay flags the old snapshot" "$out" "FLAGGED  old failure  ${BADSHA:0:12}"
+has "--replay passes the merged head" "$out" "PASSED   merged code  ${GOODSHA:0:12}  wi-r head"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- 'true' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'REPLAY: REFUSE - the rule flags none' && ok "--replay refuses a rule that flags nothing" || bad "replay none exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- '! grep -rq "import time" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && printf '%s' "$out" | grep -q 'REPLAY: REFUSE - the rule fails the current code' && ok "--replay refuses a rule that fails the current code" || bad "replay head exit $rc" "$out"
+printf 'time.sleep\n' > rules/banned.txt
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && ok "--replay without --with misses (the rule file is not in old snapshots)" || bad "replay without --with exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --with rules/banned.txt -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
+[ $rc -eq 0 ] && ok "--replay --with copies the rule into each snapshot" || bad "replay --with exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --expect 'BANNED' -- '! grep -rq "time.sleep" src' 2>&1)"; rc=$?
+[ $rc -eq 1 ] && has "--expect: a failure without the expected text is not a hit" "$out" "MISSED" || bad "replay --expect exit $rc" "$out"
+[ "$(expect_rc bash "$RETRO" --replay --key review:nothing -- true)" = 2 ] && ok "--replay with nothing to replay exits 2" || bad "replay nothing"
+[ -z "$(git worktree list | sed 1d)" ] && ok "--replay removes its worktrees" || bad "worktrees left" "$(git worktree list)"
+
 # Not a repo.
 [ "$(expect_rc bash "$RETRO" "$TMP")" = 2 ] && ok "refuses outside a git repository" || bad "outside repo"
 

@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: Fresh, read-only verifier for the gated workflow. With SCOPE=slice it checks ONE slice of /wf-build against its acceptance criteria and the design and returns PASS, FIX or STOP; with SCOPE=branch it checks the whole branch before the PR for drift between slices. It is the one independent check before your code read. It never saw the code being written.
+description: Fresh, read-only verifier for the gated workflow. With SCOPE=slice it checks ONE slice of /wf-build against its acceptance criteria and the design and returns PASS, FIX or STOP; with SCOPE=branch it checks the whole branch before the PR for drift between slices; with SCOPE=gate (from /wf-retro) it checks the gate itself for holes. It is the one independent check before your code read. It never saw the code being written.
 model: inherit
 readonly: true
 tools: Read, Grep, Glob, Bash
@@ -36,6 +36,22 @@ always finds something; report only what affects correctness, safety or the crit
    defaults, persisted formats), traceability (req/hazard IDs on tests and commits).
 4. **SCOPE=branch** only: slices that each passed alone but clash (duplicated logic, a contract changed in
    one slice and used the old way in another), and every `verify: manual` item listed for the code read.
+
+## SCOPE=gate: check the gate itself (from /wf-retro, every GATE_AUDIT_EVERY work items)
+Every other check trusts the gate; this is the one that does not. The packet is `retro.sh --gate`: the gate
+commands and settings, scripted SUSPECT lines and the files to read. Find ways a broken change could still
+come out GREEN, each with a concrete example:
+- a command that can exit 0 when it fails (a pipe without `pipefail`, `|| true`, `--exit-zero`, a test
+  runner that exits 0 on "no tests collected", a formatter that rewrites instead of failing);
+- code the gate never sees: folders outside the test paths or lint `include`, file types no tool covers,
+  `exclude` and `per-file-ignores` wider than the reason for them, `DIFF_GUARD_EXCLUDE`;
+- tests or checks that CI runs and the gate does not (or the reverse), and `.workflow/ci-checks.md` out of
+  date with the CI files;
+- suppressions in `allowed-suppressions.txt` whose decisions no longer hold;
+- the diff guard's blind spots for this repo's languages and config files.
+Do not report style. Output `### Verdict: HOLES | NO HOLES FOUND`, then numbered findings, each:
+`[IMPORTANT|MINOR] <where> - <how a broken change passes> - <smallest fix that tightens it>`. Never propose
+loosening anything.
 
 ## Rules for findings
 - Every finding cites a criterion ID or a lens **and** a concrete failing input or sequence with `file:line`.

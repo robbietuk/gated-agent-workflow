@@ -50,6 +50,18 @@ For each candidate, on a branch `wf/rule/<slug>` from the current development br
    the tool's own rule tests where it has them (ast-grep `rule-tests/`, Semgrep `# ruleid:` / `# ok:`
    annotations), otherwise as small fixture files under the linter's test folder and a command that
    shows the hit and the pass. Run both and keep the output.
+   **Replay it against real history** (the good/bad examples prove the rule works on code you wrote for it;
+   the replay proves it on the code agents actually wrote here). With the history key(s) the rule is meant
+   to stop (from `/wf-retro`, or the ledger row's matching `review:` key):
+   `bash <wf-retro>/scripts/retro.sh --replay --key <key>[,<key>] --with "<the rule's files>" -- <a command that
+   runs only this rule>` (e.g. `ruff check --select TID251 .`, `ast-grep scan --rule rules/<id>.yml`). It runs
+   the rule in a throwaway worktree at each kept snapshot of those failures (it must flag them) and at the
+   head of the last work items and HEAD (it must pass). Run it after step 4, so HEAD is clean.
+   **KEEP**: go on. **WEAK**: for each MISSED line, widen or sharpen the rule; for each HIT on merged code,
+   either it is a real case that was merged (say so; step 4 fixes HEAD) or the rule is too broad (narrow
+   it). **REFUSE**: the rule does not catch what it is for, or fails HEAD: fix it or drop it. "Nothing to
+   replay" (no snapshots yet, a new repo, another clone): say so; the examples are the proof for now.
+   Keep the replay output for the rules log.
 4. **Existing cases:** run the rule over the whole repo. Fix every existing hit in the same branch, as a
    separate commit, running `TEST_CMD` after. If there are more than about 20, or a fix would change
    behaviour, stop and ask: the user may want the cleanup as its own work item (`/wf-start`), with the rule
@@ -63,8 +75,12 @@ For each candidate, on a branch `wf/rule/<slug>` from the current development br
 ## 4. Record and hand over
 - Commit: `chore(lint): <rule id> - <pattern in a few words>`, then the cleanup commits.
 - Fill the ledger row's `Rule` cell: `<tool>:<rule id> (<branch or commit>)`.
+- Add it to the adaptive rule ledger, so every `/wf-retro` checks that it is used, works and does not slow
+  work down: `bash <wf-retro>/scripts/retro.sh --rule-add <id> <fires> <targets> "<what it enforces>"`, where
+  `<fires>` is the key the gate records when the rule trips (e.g. `lint:TID251`) and `<targets>` the key(s)
+  it was added to stop (e.g. `review:sleep-in-ui`), or `-`.
 - Add a dated line to `.workflow/rules-log.md` (create it if missing): pattern, rule, tool, examples
-  proven, existing hits fixed, prose retired.
+  proven, replay result, existing hits fixed, prose retired.
 - Show the user: each rule, its message, the bad/good example output, the hits fixed, and the
   `LINT_CMD` + `TEST_CMD` results. Leave merging and pushing to them. Medical-device repos: a new rule is a
   change to the verification toolchain; say so, so the user can log it the way their process asks.
@@ -72,7 +88,10 @@ For each candidate, on a branch `wf/rule/<slug>` from the current development br
 ## Never
 - Loosen, disable or narrow an existing check, add a suppression, or raise a threshold to make room for a
   rule. The diff guard would refuse it anyway.
-- Write a rule without a bad example it catches and a good example it passes.
+- Write a rule without a bad example it catches and a good example it passes, or keep one the replay
+  REFUSES.
+- Remove an existing rule. Rules are reworded, narrowed or merged by `/wf-retro`; removing one needs the
+  user's explicit yes to that one rule (`retro.sh --rule-retire`).
 - Ship a rule that flags code you did not fix, without the user agreeing.
 - Edit locked tests, or run during `PHASE=build`.
 - Merge, push or open a PR unless the user asks.
