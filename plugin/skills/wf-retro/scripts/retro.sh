@@ -589,7 +589,7 @@ if [ -n "$LX" ] && [ -d "$LX" ]; then
   if [ -n "$out" ]; then echo; echo "## SHARED LESSONS (in LESSONS_EXPORT_DIR, not in this repo's lessons.md; adopt only on a yes)"; printf '%s\n' "$out"; fi
 fi
 BB="$(find . -path ./.git -prune -o -name BUGBOT.md -print 2>/dev/null | sed 's|^\./||' | head -n 10)"
-if [ -n "$BB" ]; then echo; echo "## BUGBOT (Cursor Bugbot rule files; check them and its learned rules against .workflow/lessons.md and rules.tsv)"; printf '%s\n' "$BB"; fi
+if [ -n "$BB" ]; then echo; echo "## BUGBOT (Bugbot rule files; check them and its learned rules against .workflow/lessons.md and rules.tsv)"; printf '%s\n' "$BB"; fi
 
 echo
 echo "## LEDGER (checkable review findings at RULE_THRESHOLD=$RULE_T with no rule yet: pattern | seen)"

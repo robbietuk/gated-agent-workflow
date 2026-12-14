@@ -41,7 +41,7 @@ slice is done.
   detached HEAD); otherwise the work-item folder name from `WORK_DIR` (e.g. `<YYYY-MM-DD>-<slug>`);
   before a work item exists, the topic in a few words. Examples: `feature/<slug> · /wf-build`,
   `<YYYY-MM-DD>-<slug> · /wf-pr`.
-  - When a stage starts, name the chat it runs in: use the chat-rename tool if you have one (Cursor:
+  - When a stage starts, name the chat it runs in: use the chat-rename tool if you have one (Grok Build:
     `rename_chat`). If you do not, print one line for the user: `Name this chat: <title>` (Claude Code:
     `/rename <title>`). Rename only when the stage changes; the next slice in `/wf-build` keeps its title.
   - A hand-off that recommends a new chat proposes that chat's title with its stage (see below).

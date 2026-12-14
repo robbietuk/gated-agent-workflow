@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # wf-update.sh - check for and install a newer version of the gated-agent-workflow kit, in place.
 #
-# For machines that cannot import plugins from GitHub (no team marketplace): it updates a local Cursor
+# For machines that cannot import plugins from GitHub (no team marketplace): it updates a local Grok Build
 # plugin (~/.cursor/plugins/local/gated-agent-workflow) or a copy install (<repo>/.cursor/skills/...).
 #
 # Usage:
@@ -96,10 +96,10 @@ case "$LAYOUT" in
   source-checkout)
     die managed "This is a clone of the kit's own repository. Update it with: git -C \"$(dirname "$TARGET")\" pull" ;;
   unknown)
-    die unknown-layout "This copy is not in a layout wf-update knows (a local Cursor plugin in ~/.cursor/plugins/local/, or a copy install in <repo>/.cursor/skills/). Update it by hand from the README." ;;
+    die unknown-layout "This copy is not in a layout wf-update knows (a local Grok Build plugin in ~/.cursor/plugins/local/, or a copy install in <repo>/.cursor/skills/). Update it by hand from the README." ;;
   plugin-other)
     if [ "$FORCE" != 1 ]; then
-      die managed "This copy is not in ~/.cursor/plugins/local/, so a Cursor marketplace probably manages it and would undo a manual update. Update it from Cursor's plugin settings, or run again with --force to replace it anyway."
+      die managed "This copy is not in ~/.cursor/plugins/local/, so a Grok Build marketplace probably manages it and would undo a manual update. Update it from Grok Build's plugin settings, or run again with --force to replace it anyway."
     fi ;;
 esac
 
@@ -251,7 +251,7 @@ if [ "$LAYOUT" = repo-copy ]; then
 $(tail -5 "$WORK/install.log")"
   grep '^note:' "$WORK/install.log" || true
 else
-  # Local plugin: replace the whole folder. The backup is outside ~/.cursor/plugins so Cursor never loads it.
+  # Local plugin: replace the whole folder. The backup is outside ~/.cursor/plugins so Grok Build never loads it.
   [ -f "$TARGET/.cursor-plugin/plugin.json" ] || die install "Refusing to replace $TARGET: it does not look like the plugin folder."
   cp -R "$TARGET/." "$BACKUP/"
   rm -rf "$TARGET"
@@ -269,7 +269,7 @@ echo "UPDATED=$INSTALLED->$LATEST"
 echo "BACKUP=$BACKUP"
 note "Installed $LATEST (was $INSTALLED). The previous version is backed up in $BACKUP."
 if [ "$LAYOUT" = repo-copy ]; then
-  note "Next: reload Cursor (Developer: Reload Window). .workflow/kit/ was refreshed; .workflow/config.env was not touched."
+  note "Next: reload Grok Build (Developer: Reload Window). .workflow/kit/ was refreshed; .workflow/config.env was not touched."
 else
-  note "Next: reload Cursor (Developer: Reload Window), then run /wf-start in each repo to refresh its .workflow/kit/."
+  note "Next: reload Grok Build (Developer: Reload Window), then run /wf-start in each repo to refresh its .workflow/kit/."
 fi

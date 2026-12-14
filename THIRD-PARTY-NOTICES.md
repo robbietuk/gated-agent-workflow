@@ -1,6 +1,6 @@
 # Third-party notices
 
-This kit adapts material from the following project. Adapted files were rewritten for Cursor (skills in
+This kit adapts material from the following project. Adapted files were rewritten for Grok Build, formerly Cursor (skills in
 `.cursor/skills`, subagents in `.cursor/agents`), for this kit's artifacts in `.workflow/<id>/`, its gates
 and iteration limits, vertical slices with requirement IDs, locked tests and the escalate path. Superpowers'
 own scripts, visual companion server, worktree skill dependencies and `docs/superpowers` paths were removed.
@@ -60,5 +60,5 @@ SOFTWARE.
 
 - HumanLayer's research-plan-implement (RPI/CRISPY) practice and its lessons on short design/outline artifacts and
   keeping research free of intent.
-- Cursor documentation for the hooks (`hooks.json` version 1, `stop` hook with `followup_message` and
+- Grok Build documentation for the hooks (`hooks.json` version 1, `stop` hook with `followup_message` and
   `loop_count`), skills (`.cursor/skills`) and subagents (`.cursor/agents`) formats.

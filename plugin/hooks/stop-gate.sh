@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# stop-gate.sh - "stop" hook for the gated agent workflow (Cursor / Grok Build and Claude Code).
+# stop-gate.sh - "stop" hook for the gated agent workflow (Grok Build and Claude Code).
 #
 # A thin wrapper: it decides whether this stop is one to gate, then runs `wf.sh gate` (the wf-build
 # skill's script, which owns the checks, the logs and the red-run cap) and turns a red result into a
@@ -10,21 +10,21 @@
 # Gates only when .workflow/active.env has PHASE=build and the current slice (SLICE) has
 # STATUS=implementing in $WORK_DIR/slices/<SLICE>.env (set by `wf.sh lock`, cleared by commit or brief).
 # Which stop is gated, by BUILD_MODE in .workflow/config.env:
-#   chat (default; older values nested/inline count as chat): the main agent's stop (Cursor "stop",
+#   chat (default; older values nested/inline count as chat): the main agent's stop (Grok Build "stop",
 #     Claude Code "Stop"). Subagent stops (the verifier, researchers) are never gated.
-#   subagent: the "subagentStop" of the slice-builder subagent (Cursor, Grok Build). Claude Code always
+#   subagent: the "subagentStop" of the slice-builder subagent (Grok Build). Claude Code always
 #     gates its main Stop.
-# Hosts: Cursor / the Grok Build desktop app (Cursor-style JSON, answered with followup_message), the Grok
+# Hosts: the Grok Build app (Cursor-style JSON from before the rename, answered with followup_message), the Grok
 #   Build engine (CLI/TUI; "hookEventName" in the input, Claude-compatible "decision":"block" output; it
 #   also loads .cursor/hooks.json and .claude/settings.json, and ends a turn after 8 continuations), and
 #   Claude Code.
 # Exit codes of `wf.sh gate`: 0 green (silent), 1 red, 3 locked test changed, 4 red-run cap reached,
 #   2 cannot run. Past the cap the hook stays silent, so the agent can stop and run `wf.sh brief`.
 #
-# Input  (stdin): JSON from Cursor, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]}
+# Input  (stdin): JSON from Grok Build, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]}
 #                 (subagentStop adds "subagent_type"), or from Claude Code
 #                 {"hook_event_name":"Stop","stop_hook_active":false,"cwd":"..."}.
-# Output (stdout): nothing, or {"followup_message":"..."} (Cursor) / {"decision":"block","reason":"..."}
+# Output (stdout): nothing, or {"followup_message":"..."} (Grok Build) / {"decision":"block","reason":"..."}
 #                 or {"continue":false,"stopReason":"..."} (Claude Code). Always exits 0.
 # Dependencies: bash, git, sed, grep, awk, tr. No jq.
 
@@ -62,7 +62,7 @@ if [ "$HOST" = claude ]; then
 fi
 
 # Find the project: the first candidate folder (or one of its parents) that has .workflow/active.env.
-# Candidates: Claude Code's CLAUDE_PROJECT_DIR, then every workspace root Cursor passes in, then the
+# Candidates: Claude Code's CLAUDE_PROJECT_DIR, then every workspace root Grok Build passes in, then the
 # hook's "cwd" (Claude's follows the agent's cd, so it may be a subfolder or a nested repo), then
 # the current directory. A candidate that does not exist is skipped.
 CANDIDATES=()
@@ -130,7 +130,7 @@ fi
 ESC="$(printf '\033')"
 
 # Print the message $1 as JSON on stdout, in the host's format. With $2=stop, Claude Code is told to
-# stop the agent and show the message to the user (Cursor has no equivalent, so it gets a follow-up).
+# stop the agent and show the message to the user (Grok Build has no equivalent, so it gets a follow-up).
 emit() {
   local kind="${2:-continue}"
   local cleaned

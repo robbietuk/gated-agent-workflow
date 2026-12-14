@@ -4,7 +4,7 @@
     "name": "Robert Twyman Skelly"
   },
   "metadata": {
-    "description": "Cursor plugin for a gated, mostly agentic coding workflow.",
+    "description": "Grok Build plugin for a gated, mostly agentic coding workflow.",
     "version": "3.5.0"
   },
   "plugins": [

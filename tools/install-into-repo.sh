@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# install-into-repo.sh - install the workflow into a repo by copying files (no Cursor plugin).
+# install-into-repo.sh - install the workflow into a repo by copying files (no Grok Build plugin).
 #
 # Use this when you cannot install plugins (for example an Enterprise admin has not allowed them) or
 # want the kit committed inside the repo. Running it again updates the kit; it never overwrites your
@@ -86,4 +86,4 @@ echo "  .workflow/config.env and .workflow/kit/"
 echo "Add to .gitignore: .workflow/active.env, .workflow/*/slices/, .workflow/*/runs/, .workflow/*/build-log.tsv"
 echo "Next: set BUILD_CMD, TEST_CMD (and CI_CMD if you have one) in .workflow/config.env,"
 echo "run 'bash .cursor/hooks/test-stop-gate.sh' and 'bash .cursor/skills/wf-build/scripts/test-wf.sh',"
-echo "reload Cursor and type /wf-start."
+echo "reload Grok Build and type /wf-start."

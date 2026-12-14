@@ -2,7 +2,7 @@
 # test-stop-gate.sh - self-test for stop-gate.sh (the thin hook around `wf.sh gate`).
 #
 # Builds a throwaway repo, sets a slice up with wf.sh (slice-start, lock), and feeds the hook the stdin
-# JSON that Cursor and Claude Code send. Checks when it stays silent, when it gates, and that every
+# JSON that Grok Build and Claude Code send. Checks when it stays silent, when it gates, and that every
 # message is valid JSON in that host's format (python3 json.loads).
 #
 # Usage: bash plugin/hooks/test-stop-gate.sh     (needs bash, git, python3)
@@ -107,7 +107,7 @@ sed -i.bak 's/^PHASE=plan/PHASE=build/' .workflow/active.env && rm -f .workflow/
 silent "aborted turn: silent" "$(cursor_stop aborted)"
 silent "chat mode: a subagent stop (the verifier) is never gated" "$(cursor_substop verifier)"
 
-# ---- red, Cursor ----------------------------------------------------------------------------------------
+# ---- red, Grok Build ----------------------------------------------------------------------------------------
 out="$(cursor_stop)"
 cursor_msg "chat mode: red tests send the chat back (valid JSON)" "$out" "The gate is red for S1"
 cursor_msg "the message carries the test output tail" "$out" "TEST_TAIL_MARKER"

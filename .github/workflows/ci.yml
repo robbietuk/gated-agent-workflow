@@ -172,7 +172,7 @@ jobs:
           grep -q '^readonly: true' plugin/agents/verifier.md || { echo "::error::verifier is not read-only"; rc=1; }
           exit $rc
 
-      - name: Cursor hooks register stop-gate for stop and subagentStop
+      - name: Grok Build hooks register stop-gate for stop and subagentStop
         if: ${{ !cancelled() }}
         run: |
           python3 -c 'import json; h=json.load(open("plugin/hooks/cursor-hooks.json"))["hooks"]; assert "stop-gate.sh" in h["subagentStop"][0]["command"] and "stop-gate.sh" in h["stop"][0]["command"]'
