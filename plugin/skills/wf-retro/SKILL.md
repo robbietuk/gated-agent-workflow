@@ -165,7 +165,8 @@ sharper and smaller over time, not only longer. When RULES shows a rule that is 
 snapshots (`git for-each-ref refs/wf/head/ | wc -l`, housekeeping), read `references/rule-upkeep.md` and add its numbered items after the offender
 proposals. In short: a rule that does not work gets a stronger layer or a sharper version, never a second
 rule for the same key; a costly one gets a message that names the approved pattern, never a weaker rule;
-a candidate is promoted or narrowed only on the evidence of its trial; overlapping rules are merged
+a candidate after its trial gets four choices (promote, keep on trial, revise into a fresh trial, drop),
+decided on the evidence of its trial; overlapping rules are merged
 (`--rule-merge`). These need a yes like any other item.
 
 **Removing a rule is hard on purpose.** A rule is never removed because it is inconvenient, costly or
@@ -184,7 +185,7 @@ contradictions with Bugbot's learned rules). Otherwise skip this step.
 
 ## Never
 - Apply, commit or edit anything before the user answers.
-- Loosen, disable or narrow a check (narrowing a candidate rule for its recorded false alarms, before
+- Loosen, disable or narrow a check (revising a candidate rule for its recorded false alarms, before
   promotion, is allowed), add a suppression, skip or quarantine a test, raise a limit
   (`MAX_*`), or lower a threshold to make a key go away. A failing check that is right stays.
 - Re-propose a key the user rejected or parked unless the script marks it `REOPENED`.

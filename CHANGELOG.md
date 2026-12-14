@@ -9,6 +9,32 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.5.0] - 2026-12-14
+
+### Added
+
+- **Revise a candidate rule.** After a candidate rule's trial, `/wf-retro` now
+  offers four choices: promote, keep on trial, revise or drop. Revise is for a
+  rule that does not yet say what it is for: you say what it should catch, the
+  agent drafts a new version from your note and the rule's false alarms,
+  replays it with those false alarms as decoys, and on your yes records it with
+  `retro.sh --rule-revise <id> [--fires ...] [--targets ...] --note "<why>"
+  "<new summary>"`. The rule stays a candidate and goes back into a fresh
+  trial: its trial count and false alarms start again, and its revision number
+  goes up (shown in RULES). The old version, your note and the earlier false
+  alarms stay in `.workflow/rules-log.md` and the failure history. Only
+  candidates can be revised; an active rule is never sent back to a trial.
+- `retro.sh --rule-show <id>`: the rule, its log lines and every false alarm
+  recorded for it, marked as current or earlier trial.
+- `.workflow/rules.tsv` has two new columns, `trial_from` and `revision`.
+  Older files without them keep working (the trial runs from `added`).
+
+### Fixed
+
+- A candidate rule narrowed for its false alarms could never be promoted:
+  the old false alarms kept counting because the trial always ran from the
+  date the rule was added. Its trial now runs from its last revision.
+
 ## [3.4.0] - 2026-12-14
 
 ### Changed
@@ -637,7 +663,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.4.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.5.0...HEAD
+[3.5.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.2...v3.3.0
 [3.2.2]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.1...v3.2.2

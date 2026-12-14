@@ -539,8 +539,9 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   `SELF_AUDIT=false`. Full description: [docs/retro-audit.md](docs/retro-audit.md).
 - **Rules that adapt, and proof they help.** A new rule is replayed against this repo's own history before
   it is kept (`retro.sh --replay`: it must flag the kept snapshots of the old failures, pass the merged
-  code and pass look-alike decoys), then runs as a candidate on new code for a short trial before it becomes
-  an error everywhere. Every retro then re-checks each rule in `.workflow/rules.tsv`: is it used, did its target mistakes
+  code and pass look-alike decoys), then runs as a candidate on new code for a short trial. After the trial you choose: promote it to
+  an error everywhere, keep it on trial, revise it (you say what it should catch, the agent rewrites it from
+  your note and its false alarms, and it starts a fresh trial with its history kept) or drop it. Every retro then re-checks each rule in `.workflow/rules.tsv`: is it used, did its target mistakes
   stop, and does it trip agents so often it costs more than it saves. It proposes rewording, merging or a
   stronger layer to keep the set small and clear; removing a rule is a separate question that needs your
   explicit yes. It reports each decision's before/after per work item and tokens per work item
