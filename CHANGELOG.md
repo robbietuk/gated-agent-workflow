@@ -9,6 +9,18 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.3.0] - 2026-12-14
+
+### Changed
+
+- `/wf-start` no longer asks "Continue with `/wf-research` now?" on a feature
+  (or `/wf-debug` on a bug). Approving `questions.md` is the go-ahead, so it
+  goes straight on to the next stage in the same chat. The small track still
+  asks, since research is optional there.
+- `/wf-start` with no description only sets up or refreshes the repo's
+  `.workflow/` (for example after a plugin update) and stops; it creates no
+  work folder and leaves `.workflow/active.env` alone.
+
 ## [3.2.2] - 2026-12-14
 
 ### Added (repository)
@@ -585,7 +597,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.2...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.3.0...HEAD
+[3.3.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.2...v3.3.0
 [3.2.2]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.1.0...v3.2.0

@@ -372,13 +372,15 @@ brainstorm loop (see section 5).</p>
 steps, with four points where you must approve.</p>
 <p>Every command ends by asking “Continue with the next command now?”.
 Say yes and it carries on in the same chat; say no and run the next
-command later, or in a fresh chat. It never moves on without a yes. It
-also recommends where: keep going in the same chat through spec,
-research, brainstorm and plan, then a new chat for
-<code>/wf-build</code> (and again after about three slices), and for
-<code>/wf-pr</code> if the chat is long. Every stage reads its inputs
-from <code>.workflow/</code>, so a new chat loses nothing and keeps the
-agent's context small.</p>
+command later, or in a fresh chat. It never moves on without a yes, with
+one exception: in <code>/wf-start</code> (feature or bug), approving
+<code>questions.md</code> is the yes, so it goes straight on to
+<code>/wf-research</code> (or <code>/wf-debug</code>). It also
+recommends where: keep going in the same chat through spec, research,
+brainstorm and plan, then a new chat for <code>/wf-build</code> (and
+again after about three slices), and for <code>/wf-pr</code> if the chat
+is long. Every stage reads its inputs from <code>.workflow/</code>, so a
+new chat loses nothing and keeps the agent's context small.</p>
 <p>Each stage names the chat it runs in,
 <code>&lt;topic&gt; · /wf-&lt;stage&gt;</code>: the branch when you are
 on a feature branch (<code>feature/&lt;slug&gt; · /wf-build</code>),
@@ -395,7 +397,8 @@ title for you to set.</p>
 <code>spec.md</code> (what, why, done).</p></li>
 <li><p>Agent: creates the work folder, writes
 <code>.workflow/active.env</code> (WORK_DIR, TRACK, PHASE, SLICE),
-drafts <code>questions.md</code> from the spec.</p></li>
+drafts <code>questions.md</code> from the spec. When you approve the
+questions, it starts research without asking again.</p></li>
 <li><p>Files: <code>spec.md</code>, <code>questions.md</code>.</p></li>
 </ul></li>
 <li><p><strong>Research: <code>/wf-research</code></strong></p>
@@ -948,8 +951,8 @@ use it creates <code>.workflow/config.env</code> and
 asks for <code>TEST_CMD</code>, <code>BUILD_CMD</code> and
 <code>CI_CMD</code> (for example <code>make ci</code>). Leave the MAX_*
 limits at their defaults to start. After a plugin update it offers to
-refresh <code>.workflow/kit/</code> and never overwrites your
-settings.</p></li>
+refresh <code>.workflow/kit/</code> and never overwrites your settings;
+run <code>/wf-start</code> with no description to only refresh.</p></li>
 <li><p><strong>Requirements</strong>: Cursor 2.4 or later (2.5 or later
 for plugins), a trusted workspace (Cursor runs hooks only there), and
 <code>bash</code> and <code>git</code> on the PATH Cursor uses; on

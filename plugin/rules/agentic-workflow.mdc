@@ -47,7 +47,9 @@ slice is done.
   - A hand-off that recommends a new chat proposes that chat's title with its stage (see below).
 - **Hand-off: recommend, ask, then continue.** Every `/wf-*` skill ends by updating `PHASE`, saying where
   to run the next step, and asking "Continue with `/wf-<next>` now?". On a yes, read the `/wf-<next>` skill
-  and follow it in this chat; otherwise stop. Every artifact is on disk, so a new chat loses nothing:
+  and follow it in this chat; otherwise stop. One exception: in `/wf-start` (feature and bug tracks) the
+  user's approval of `questions.md` is the yes, so it goes straight on to `/wf-research` or `/wf-debug`.
+  Every artifact is on disk, so a new chat loses nothing:
   | Next step | Recommend |
   |---|---|
   | `/wf-research`, `/wf-brainstorm`, `/wf-plan` | Continue here (short, conversational stages) |
