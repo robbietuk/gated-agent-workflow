@@ -13,6 +13,11 @@ diff between one release tag and the one before it. The format follows
   audit is built on (arXiv 2607.13091, 2611.14326, 2611.38501, Lauren Tan, Cursor
   Bugbot) and where each finding shows up in the kit.
 
+### Fixed
+
+- The guide and the slide deck now count 12 skills and name `/wf-audit`,
+  `/wf-rule` and `/wf-retro`.
+
 ## [3.2.0] - not yet tagged
 
 `/wf-retro`, the self-correcting audit (#34), with the follow-ups from the
