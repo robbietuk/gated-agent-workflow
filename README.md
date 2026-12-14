@@ -575,8 +575,16 @@ The checks live in GitHub Actions ([`.github/workflows/ci.yml`](.github/workflow
 pull request and push to `main`, or by hand from the Actions tab. Four jobs run in parallel: hooks and skills
 (stop-hook, diff-guard, `wf.sh` and `audit.sh` self-tests, session-start output, skill and agent structure, no stale references), the copy installer (fresh install,
 re-run, upgrade from the older `.cursor/` layout), `/wf-update` offline (local tag and `.zip`), and manifests
-(valid JSON, matching versions, `claude plugin validate`). Each check is its own step, so a red step names
+(release-notes extraction, valid JSON, matching versions, `claude plugin validate`). Each check is its own step, so a red step names
 what broke.
+
+### Releases
+[`.github/workflows/release.yml`](.github/workflows/release.yml) runs when a `vX.Y.Z` tag is pushed and creates
+the GitHub release for it. The notes are that version's section of [`CHANGELOG.md`](CHANGELOG.md) (from `main`,
+else from the tag); without a section, GitHub generates them from the merged pull requests. A tag that already
+has a release is skipped, never overwritten. Run it by hand from the Actions tab to create a release for every
+existing tag that lacks one. So a release is: update `CHANGELOG.md` and the version strings, merge, then
+`git tag vX.Y.Z <commit> && git push origin vX.Y.Z`.
 
 ### Automated reviews
 [`.github/workflows/claude-code-review.yml`](.github/workflows/claude-code-review.yml) has Claude review
