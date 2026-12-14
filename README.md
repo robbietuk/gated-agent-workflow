@@ -309,7 +309,8 @@ move for copy installs.) Afterwards `.cursor/workflow.env`, `.cursor/workflow-sc
    a copy install). All lines should say PASS.
 
 **After a plugin update,** `/wf-start` notices the new version and offers to refresh `.workflow/kit/`. It
-never overwrites `.workflow/config.env`; it lists any new settings and offers to add them.
+never overwrites `.workflow/config.env`; it lists any new settings and offers to add them. Run `/wf-start`
+with no description to only refresh; with a description it refreshes first and then starts the work item.
 
 ### Updating
 From 1.4.0 the kit updates itself. Type `/wf-update` in Cursor: it compares the installed version with the
@@ -349,7 +350,7 @@ the suite after every turn; a suite that is already red would burn the run budge
 ### Feature
 ```
 /wf-start        describe the feature; answer one question at a time; approve spec.md and questions.md
-/wf-research     agent researches the code (researcher sees only questions.md) -> research.md
+/wf-research     starts by itself once you approve questions.md; researcher sees only them -> research.md
 /wf-brainstorm   pick one of 2-3 approaches; approve design.md (~200 lines)
 /wf-plan         approve outline.md (vertical slices with req IDs and tests)
 /wf-build        slice by slice on one branch: tests locked, implemented until the gate is green,
@@ -406,6 +407,8 @@ by `subagentStop`) if your chat gets too long.
 ### Moving between stages
 Every `/wf-*` command ends by asking **"Continue with `/wf-<next>` now?"**. Say yes and it carries on in the
 same chat; say no and run the next command later (or in a fresh chat). It never moves on without a yes.
+The one exception is `/wf-start` on a feature or bug: approving `questions.md` is the yes, so it goes straight
+on to `/wf-research` (or `/wf-debug`).
 It also recommends where to run it: continue in the same chat through spec, research, brainstorm and plan,
 then a **new chat** for `/wf-build` (and again after about three slices), and for `/wf-pr` if the chat is
 long. Every

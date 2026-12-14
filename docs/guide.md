@@ -91,7 +91,7 @@ A bug whose root cause turns out to be a design flaw moves to the brainstorm loo
 
 A feature goes from `/wf-start` to a merged PR in seven steps, with four points where you must approve.
 
-Every command ends by asking “Continue with the next command now?”. Say yes and it carries on in the same chat; say no and run the next command later, or in a fresh chat. It never moves on without a yes. It also recommends where: keep going in the same chat through spec, research, brainstorm and plan, then a new chat for `/wf-build` (and again after about three slices), and for `/wf-pr` if the chat is long. Every stage reads its inputs from `.workflow/`, so a new chat loses nothing and keeps the agent's context small.
+Every command ends by asking “Continue with the next command now?”. Say yes and it carries on in the same chat; say no and run the next command later, or in a fresh chat. It never moves on without a yes, with one exception: in `/wf-start` (feature or bug), approving `questions.md` is the yes, so it goes straight on to `/wf-research` (or `/wf-debug`). It also recommends where: keep going in the same chat through spec, research, brainstorm and plan, then a new chat for `/wf-build` (and again after about three slices), and for `/wf-pr` if the chat is long. Every stage reads its inputs from `.workflow/`, so a new chat loses nothing and keeps the agent's context small.
 
 Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when you are on a feature branch (`feature/<slug> · /wf-build`), otherwise the work-item folder (`<YYYY-MM-DD>-<slug> · /wf-build`). When a hand-off recommends a new chat, it proposes that title. Cursor renames the chat itself where its rename tool is available; otherwise, and in Claude Code (`/rename <title>`), the skill prints the title for you to set.
 
@@ -99,7 +99,7 @@ Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when 
 
     - You: describe the feature; confirm the Feature track; agree `spec.md` (what, why, done).
 
-    - Agent: creates the work folder, writes `.workflow/active.env` (WORK_DIR, TRACK, PHASE, SLICE), drafts `questions.md` from the spec.
+    - Agent: creates the work folder, writes `.workflow/active.env` (WORK_DIR, TRACK, PHASE, SLICE), drafts `questions.md` from the spec. When you approve the questions, it starts research without asking again.
 
     - Files: `spec.md`, `questions.md`.
 
@@ -429,7 +429,7 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
 
     The plugin contains 12 skills: the 8 workflow stages, `/wf-audit` and `/wf-rule` (checks and rules), `/wf-retro` (the audit after each PR) and `/wf-update` (which updates the kit itself); 3 subagents (the read-only `verifier` and `researcher`, and the optional `slice-builder` for `BUILD_MODE=subagent`), the `wf.sh` script, the stop hook and the always-on rule.
 
-2.  **Run `/wf-start` in the repo.** On first use it creates `.workflow/config.env` and `.workflow/kit/` (scaling tiers, CI procedure, templates) and asks for `TEST_CMD`, `BUILD_CMD` and `CI_CMD` (for example `make ci`). Leave the MAX\_\* limits at their defaults to start. After a plugin update it offers to refresh `.workflow/kit/` and never overwrites your settings.
+2.  **Run `/wf-start` in the repo.** On first use it creates `.workflow/config.env` and `.workflow/kit/` (scaling tiers, CI procedure, templates) and asks for `TEST_CMD`, `BUILD_CMD` and `CI_CMD` (for example `make ci`). Leave the MAX\_\* limits at their defaults to start. After a plugin update it offers to refresh `.workflow/kit/` and never overwrites your settings; run `/wf-start` with no description to only refresh.
 
 3.  **Requirements**: Cursor 2.4 or later (2.5 or later for plugins), a trusted workspace (Cursor runs hooks only there), and `bash` and `git` on the PATH Cursor uses; on Windows that means Git Bash or WSL. An enterprise admin can restrict plugins, hooks, skills or subagents.
 

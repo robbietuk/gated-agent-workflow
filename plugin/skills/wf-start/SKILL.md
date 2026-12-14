@@ -14,6 +14,11 @@ The workflow keeps its per-repo files in `.workflow/`, copied from this skill's 
 differs from `kit/VERSION` (the plugin was updated): read `references/setup.md` and do the case that
 matches first. Otherwise go straight to step 1.
 
+**No work item given** (the user ran `/wf-start` with no description, for example just to refresh the kit
+after a plugin update): do this step only, then report what was set up or refreshed (or that the repo is
+already up to date) and stop. Do not create a work folder or change `.workflow/active.env`. If they want
+to start something, they say what.
+
 ## 1. Check for active work
 Read `.workflow/active.env` if it exists. If it points at a work item, tell the user which one
 (`WORK_DIR`, `PHASE`) and ask: start the new item (the old folder stays as it is and can be resumed by
@@ -64,13 +69,18 @@ or fix will depend on. Rules (the researcher sees only this file):
 - Ask about what exists, never about what to build. Bad: "How should we add retry?" Good: "Where are
   serial-port writes issued and how are write errors handled today?"
 - Do not leak the plan or solution. Name components, behaviours, files, symbols, data flows, tests, config.
-- One question per line, numbered. Show the list to the user; they may add or cut questions.
+- One question per line, numbered. Show the list and ask the user to approve it; they may add or cut
+  questions. Say that their approval starts the next stage (feature: "Approve these and I'll start
+  `/wf-research`."; bug: `/wf-debug`).
 - Small change: 0-5 questions is fine; research is optional.
 
 ## 6. Hand off
-Set `PHASE` in `.workflow/active.env`, then tell the user exactly:
-- **feature:** `PHASE=research`. Ask: "Continue with `/wf-research` now?"
-- **bug:** `PHASE=research`. Ask: "Continue with `/wf-debug` now?"
+Set `PHASE` in `.workflow/active.env`. For feature and bug, the user's approval of `questions.md` is their
+yes to the next stage (rule: **Hand-off**), so do not ask again: say in one line what this stage produced
+(the spec or bug report and `questions.md`, in `WORK_DIR`) and which stage starts now, then read the next
+skill and follow it in this chat. Stop instead only if the user asked to stop after the spec.
+- **feature:** `PHASE=research`. "Starting `/wf-research`." Then follow `/wf-research`.
+- **bug:** `PHASE=research`. "Starting `/wf-debug`." Then follow `/wf-debug`.
 - **small:** `PHASE=plan`. Ask: "Continue with `/wf-plan` now? (one-slice outline). Optional first: `/wf-research`."
 
 ## Never
