@@ -45,8 +45,15 @@ slice is done.
     `rename_chat`). If you do not, print one line for the user: `Name this chat: <title>` (Claude Code:
     `/rename <title>`). Rename only when the stage changes; the next slice in `/wf-build` keeps its title.
   - A hand-off that recommends a new chat proposes that chat's title with its stage (see below).
-- **Hand-off: recommend, ask, then continue.** Every `/wf-*` skill ends by updating `PHASE`, saying where
-  to run the next step, and asking "Continue with `/wf-<next>` now?". On a yes, read the `/wf-<next>` skill
+- **Every hand-back stands alone.** The user often runs several pieces of work at once and comes back
+  cold. Whenever you stop for them (a brief, a question, a refusal you cannot fix, a stage hand-off), say in
+  this order: what we're doing (one line: work item and stage), what was done and what happened, and what
+  you need from them. Quote the evidence instead of only naming a file, spell out ids and terms, and never
+  rely on "as above". A brief has its own fixed form (`wf.sh brief`); so does the closing summary at the
+  end of `/wf-pr` (`wf.sh summary`).
+- **Hand-off: recap, recommend, ask, then continue.** Every `/wf-*` skill ends by updating `PHASE`, saying
+  in one or two lines what this stage produced and where it is on disk, where to run the next step, and
+  asking "Continue with `/wf-<next>` now?". On a yes, read the `/wf-<next>` skill
   and follow it in this chat; otherwise stop. One exception: in `/wf-start` (feature and bug tracks) the
   user's approval of `questions.md` is the yes, so it goes straight on to `/wf-research` or `/wf-debug`.
   Every artifact is on disk, so a new chat loses nothing:

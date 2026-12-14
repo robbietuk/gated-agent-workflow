@@ -147,7 +147,7 @@
       <div class="ch"><span class="cmd">/wf-build</span><span class="chip c-agent">Agent · you at show-me</span></div>
       <p class="what">Build one slice at a time, tests first.</p>
       <dl class="rows">
-        <dt>Agent</dt><dd>Slice by slice: <code>wf.sh lock</code> failing tests → implement until <code>wf.sh gate</code> is green (build, tests, lint, locked tests, diff guard; max 5 red runs) → one fresh verifier (max 2 fix rounds) → <code>wf.sh commit</code>.</dd>
+        <dt>Agent</dt><dd>Slice by slice: <code>wf.sh lock</code> failing tests → implement until <code>wf.sh gate</code> is green (build, tests, lint, locked tests, diff guard; max 2 red runs) → one fresh verifier (max 1 fix round) → <code>wf.sh commit</code>.</dd>
         <dt>You</dt><dd>See it run with test evidence; <b>approve</b> → commit → next slice.</dd>
         <dt>Makes</dt><dd>Commits, <code>locked-tests.txt</code>, slice status in <code>outline.md</code></dd>
       </dl>
@@ -178,7 +178,7 @@
       <p class="what">The planned exit when a loop won’t converge.</p>
       <dl class="rows">
         <dt>Fires</dt><dd>A brief: a limit hit, a STOP from the verifier, a wrong locked test, or you say no at the code read.</dd>
-        <dt>Agent</dt><dd>Stops, proposes a revert (<b>you confirm</b> git commands), logs a dated decision.</dd>
+        <dt>Agent</dt><dd>Shows a brief that stands alone (what we're doing, what we did, where we're stuck and why, 3 options); you answer with a number or your own words. Any revert needs <b>you to confirm</b> the git commands; logged in <code>decisions.md</code>.</dd>
         <dt>Route</dt><dd><b>Rethink</b> → <code>/wf-brainstorm</code> · <b>Replan</b> → <code>/wf-plan</code></dd>
       </dl>
       <div class="ex">Run it yourself any time something feels off.</div>
@@ -197,9 +197,9 @@
     <div class="panel">
       <h3>Limits — then a brief</h3>
       <table>
-        <tr><td>Red gate runs per slice</td><td>5</td></tr>
-        <tr><td>Same failure in a row</td><td>3</td></tr>
-        <tr><td>Verifier fix rounds</td><td>2</td></tr>
+        <tr><td>Red gate runs per slice</td><td>2</td></tr>
+        <tr><td>Same failure in a row</td><td>2</td></tr>
+        <tr><td>Verifier fix rounds</td><td>1</td></tr>
         <tr><td>Planning rounds, then revisit spec</td><td>3</td></tr>
       </table>
       <p style="margin:4px 0 0;font-size:7.2pt"><b style="color:var(--ink)">Checks</b>: one verifier per slice, one branch verifier with 2+ slices; MINOR findings parked. A tier L slice is split. Tune in <code>.workflow/config.env</code></p>

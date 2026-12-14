@@ -75,9 +75,18 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
 
 ## Stop and brief
 `<WF> brief <S> "<reason>"` keeps all work on a `wf-backup/...` branch (nothing is reset), sets
-`PHASE=escalated` and starts an entry in `decisions.md`. Fill its `<...>` fields with evidence first and
-2 to 4 numbered options with one recommended, show it to the user as it is, ask for an option number and
-stop. Their answer goes to `/wf-escalate`. Brief rather than guess whenever the user's intent is unclear.
+`PHASE=escalated` and writes the brief into `decisions.md`. The user often runs other work in parallel and
+reads it cold, so it is built to stand alone. The script fills the context (work item, slice, goal,
+branch), the progress of every slice, the counts of attempts and the evidence (the verifier's last
+finding, the last gate run's failing lines). You fill its `<...>` fields:
+- **What we've done**: what is in place in this slice, and each attempt and why it did not work
+  (`BUILD_MODE=subagent`: start from the slice-builder's `Tried:` and `Evidence:` lines). If you brief
+  without trying (a plan problem, a STOP, a wrong locked test, unclear intent), say so and why.
+- **What we're stuck on** and **why**: plain words, no unexplained ids; your reading marked as opinion.
+- **What we need from you**: the decision as one statement, then exactly 3 options, one recommended, each
+  with what happens next. The user may also answer in their own words.
+Then `<WF> unfilled brief` (it lists any field left), show the brief as it is, and stop. Their answer goes
+to `/wf-escalate`. Brief rather than guess whenever the user's intent is unclear.
 
 ## Never
 - Write production code before the slice's tests are locked and failing.

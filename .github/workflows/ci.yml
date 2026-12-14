@@ -28,7 +28,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash plugin/hooks/test-diff-guard.sh
 
-      - name: wf.sh self-test (lock, gate, verdict, commit, brief, pr)
+      - name: wf.sh self-test (lock, gate, verdict, commit, brief, pr, summary)
         if: ${{ !cancelled() }}
         run: bash plugin/skills/wf-build/scripts/test-wf.sh
 
@@ -68,6 +68,18 @@ jobs:
           grep -q 'observe <S> ' plugin/skills/wf-build/SKILL.md || { echo "::error::wf-build no longer reports slice observations"; rc=1; }
           grep -q 'observe <S> ' plugin/agents/slice-builder.md || { echo "::error::slice-builder no longer reports observations"; rc=1; }
           grep -q ' usage ' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer offers to record tokens"; rc=1; }
+          exit $rc
+
+      - name: Briefs and the closing summary stand alone (#41)
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          grep -q 'unfilled brief' plugin/skills/wf-build/SKILL.md || { echo "::error::wf-build no longer checks the brief is filled"; rc=1; }
+          grep -q 'exactly 3 options' plugin/skills/wf-build/SKILL.md || { echo "::error::wf-build no longer asks for 3 options"; rc=1; }
+          grep -q 'own words' plugin/skills/wf-escalate/SKILL.md || { echo "::error::wf-escalate no longer accepts a free-form answer"; rc=1; }
+          grep -q '<WF> summary' plugin/skills/wf-pr/SKILL.md || { echo "::error::wf-pr no longer ends with the closing summary"; rc=1; }
+          grep -q '^Tried: ' plugin/agents/slice-builder.md || { echo "::error::slice-builder no longer reports what it tried"; rc=1; }
+          grep -q 'Every hand-back stands alone' plugin/rules/agentic-workflow.mdc || { echo "::error::rule lost the hand-back shape"; rc=1; }
           exit $rc
 
       - name: /wf-retro keeps the rule ledger, replays new rules and checks the gate
@@ -177,7 +189,7 @@ jobs:
           for k in AUTO_APPROVE AUTO_TRIAGE QUICK_LANE NIT_POLICY PARALLEL_SLICES WORKTREE_DIR LOCK_OVERRIDES MAX_REVIEW_ROUNDS MAX_PR_FIX_ROUNDS MAX_TRIAGE_ROUNDS; do
             ! grep -q "^$k=" $C || { echo "::error::retired setting $k is back in config.env"; rc=1; }
           done
-          for t in outline pr-description decisions findings-ledger; do
+          for t in outline pr-description decisions findings-ledger summary; do
             [ -f "plugin/skills/wf-start/kit/templates/$t.md" ] || { echo "::error::kit template $t.md missing"; rc=1; }
           done
           exit $rc

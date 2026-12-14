@@ -293,12 +293,12 @@ Every agent loop has a hard limit; hitting it means a brief to you, not trying h
 
 | Loop                  | Limit                | On limit                                      | Enforced by       |
 |-----------------------|----------------------|-----------------------------------------------|-------------------|
-| Red gate runs         | 5 per slice          | Brief                                         | `wf.sh` (`MAX_STOP_RUNS`) |
-| Same failure in a row | 3 runs               | Brief, early                                  | `wf.sh` (`MAX_SAME_FAILURE`) |
-| Verifier fix rounds   | 2 per slice, 2 for the branch | Brief                                | `wf.sh` (`MAX_VERIFY_ROUNDS`) |
+| Red gate runs         | 2 per slice          | Brief                                         | `wf.sh` (`MAX_STOP_RUNS`) |
+| Same failure in a row | 2 runs (only matters if you raise the red-run cap) | Brief, early                                  | `wf.sh` (`MAX_SAME_FAILURE`) |
+| Verifier fix rounds   | 1 per slice, 1 for the branch | Brief                                | `wf.sh` (`MAX_VERIFY_ROUNDS`) |
 | Brainstorm, planning  | None (you are in it) | More than 3 planning rounds: revisit the spec | You               |
 
-The numbers live in `.workflow/config.env`. Cursor's loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.
+The numbers live in `.workflow/config.env`. They are low on purpose: a problem the agents cannot fix quickly reaches you early, with a brief that says what was tried. Cursor's loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.
 
 **Never keep going past a limit. Never edit or loosen a locked test.** A limit hit is information: the plan, the design or the spec is wrong somewhere, and more attempts will hide that.
 
@@ -306,7 +306,9 @@ The numbers live in `.workflow/config.env`. Cursor's loop_limit (20) is only a b
 
 Escalation is the planned exit from a loop that is not converging: keep the work, record what you learned, and let you choose the route.
 
-**The brief.** When a slice cannot finish (a cap, a STOP verdict, a locked test that looks wrong, a slice too large, or any doubt about what you want), the chat runs `wf.sh brief`. It keeps every change, committed or not, on a `wf-backup/<work-item>/<slice>-<n>` branch without touching your files, sets `PHASE=escalated` and starts an entry in `decisions.md`. The chat fills in the question, the evidence, what was tried and numbered options with one recommended, and stops. Reply with a number.
+**The brief.** When a slice cannot finish (a cap, a STOP verdict, a locked test that looks wrong, a slice too large, or any doubt about what you want), the chat runs `wf.sh brief`. It keeps every change, committed or not, on a `wf-backup/<work-item>/<slice>-<n>` branch without touching your files, sets `PHASE=escalated` and writes the brief into `decisions.md`, and the chat shows it and stops.
+
+A brief is written for someone coming back cold from other work, so it stands alone and always reads in the same order: **what we're doing** (one line), **what we've done** (each slice, what is in place, every attempt and why it did not work), **what we're stuck on** (with the evidence quoted), **why we're stuck** (opinion, marked as such) and **what we need from you** (the decision as one statement, 3 options, one recommended). `wf.sh` fills the context, progress, counts and evidence; the agent fills the rest, and `wf.sh unfilled brief` catches any field left empty. Reply with a number or in your own words.
 
 **What `/wf-escalate` does with your answer**
 
@@ -315,6 +317,8 @@ Escalation is the planned exit from a loop that is not converging: keep the work
 - **Replan** → `/wf-plan`, or **rethink** → `/wf-brainstorm`. If a slice must restart from its base, the agent proposes the exact git commands and runs them only once you confirm.
 
 - Every decision is logged in `decisions.md`, and `/wf-pr` lists every plan change made since you approved the outline as a checklist at your code read.
+
+**The closing summary.** The very last step of `/wf-pr`, after your approval and the retro audit, is `wf.sh summary`. It writes `summary.md` in the work item from the template `.workflow/kit/templates/summary.md`: what we did (each slice, its result and commit), how we did it (the approach, and every decision and escalation with how it was answered), the checks, what the retro proposed and what you said, and what we need from you (each action with its command or link, or "nothing"). Edit the template to change the format.
 
 **Rethink or replan?**
 
@@ -325,13 +329,32 @@ Escalation is the planned exit from a loop that is not converging: keep the work
 
 If you cannot tell, rethink: a cheap design check beats a second failed plan.
 
-**Decision-log entry format** (`decisions.md`)
+**Example brief** (`decisions.md`, made up to show the format)
 
-\## 2026-11-20 — Brief: S3 - verify-round cap  
-- Trigger: verifier still said FIX after 2 rounds; it flagged a plan issue  
-- What we learned: profile writes and sync reads race; design had no ownership rule  
-- Decision: rethink; add a single-writer rule for the device profile to `design.md`  
-- Affected req IDs: CFG-12, CFG-14
+\## 2026-11-20 - Brief: S3 - verify-round cap  
+- Status: waiting for the user
+
+**What we're doing.** Work item 2026-11-18-profile-sync (feature), slice S3 (3 of 4): sync applies the device profile without losing local edits. Branch `feature/profile-sync`.
+
+**What we've done.**
+- S1: done (4f2a91c) - profile is read from the device on connect
+- S2: done (b81c07e) - local edits are saved to the profile store
+- S3: this slice, stopped here. Sync merges remote and local profiles; the locked tests for AC1 and AC2 pass.
+- Attempts on S3 (from the event log): 1 red gate run(s) and 2 green (cap 2); verifier 2 FIX / 0 PASS / 0 STOP (cap 1 fix round(s)); 0 earlier brief(s).
+- Tried: a lock around the profile write (the verifier showed sync still reads half-written state); writing to a temp copy and swapping (fixed the race, but a config apply during the swap is lost).
+
+**What we're stuck on.** Config apply and sync both write the device profile, and the design says nothing about which one wins.
+- Verifier's last finding: config apply during sync loses the applied value (CFG-14), `sync.py:88`
+
+**Why we're stuck.** In our reading this is a design gap, not a code bug: any fix picks an owner for the profile, and that is your call (CFG-12 and CFG-14 both touch it).
+
+**What we need from you.** Who owns the device profile while a sync is running?
+1. Sync owns it; config apply waits for sync to finish (recommended) - a small design change, then S3 resumes (`/wf-brainstorm`, then `/wf-build`).
+2. Config apply wins; sync retries afterwards - S3 is replanned with a retry criterion (`/wf-plan`).
+3. Keep both and record the conflict as a known limitation - S3 resumes as is; you sign it off at the code read.
+Or reply with your own instruction. Safe: the work is kept on `wf-backup/2026-11-18-profile-sync/S3-1`; nothing was reset or deleted.
+
+- Decision: 1, sync owns the profile; added a single-writer rule to `design.md` (rethink)
 
 ## 10. Code review
 
@@ -481,16 +504,16 @@ One page: commands per track, who acts at each gate, and the limits.
 | **Feature**         | `/wf-start` → `/wf-research` → `/wf-brainstorm` → `/wf-plan` → `/wf-build` (per slice) → `/wf-pr`                   | Spec, design, outline, code read (+ escalations) |
 | **Bug**             | `/wf-start` (bug) → `/wf-debug` (reproduce, lock failing test, root cause) → `/wf-build` (one slice) → `/wf-pr` | Root cause + fix, code read (+ escalations) |
 | **Small change**    | `/wf-start` → `/wf-plan` (one slice) → `/wf-build` → `/wf-pr`                                                   | Outline, code read (+ escalations)        |
-| **Any, when stuck** | brief → `/wf-escalate` → resume, `/wf-brainstorm` (rethink) or `/wf-plan` (replan)                          | Pick an option                            |
+| **Any, when stuck** | brief → `/wf-escalate` → resume, `/wf-brainstorm` (rethink) or `/wf-plan` (replan)                          | Pick an option, or say what you want      |
 | **Kit update**      | `/wf-update` (checks for a newer kit, installs it with a backup)                                        | Confirm the install                       |
 | **After each PR**   | `/wf-retro` (automatic at the end of `/wf-pr`; by hand any time)                                        | Yes / no / later per proposal             |
 | **Checks and rules**| `/wf-audit` (which checks the repo gives agents) → `/wf-rule` (turn a repeat finding into a check)       | Pick what to add                          |
 
 | Limit              | Value       | Then             |
 |--------------------|-------------|------------------|
-| Red gate runs      | 5 per slice | Brief            |
-| Same failure       | 3 in a row  | Brief            |
-| Verifier fix rounds| 2           | Brief            |
+| Red gate runs      | 2 per slice | Brief            |
+| Same failure       | 2 in a row  | Brief            |
+| Verifier fix rounds| 1           | Brief            |
 | Planning rounds    | More than 3 | Revisit the spec |
 
 - **Hand-offs**: every command ends by asking to continue. Same chat through planning; a new chat for `/wf-build` (and after about three slices), with a proposed title like `feature/foo · /wf-build`.
@@ -499,7 +522,7 @@ One page: commands per track, who acts at each gate, and the limits.
 
 - **CI checks**: fast ones (`LINT_CMD`) at every gate, the full CI once in `/wf-pr` (`CI_CMD`, e.g. `make ci`, or found in the Makefile / `.github/workflows/`).
 
-- **Checks**: one verifier per slice; one branch verifier with 2+ slices. MINOR: parked. IMPORTANT: fix (2 rounds). BLOCKER: brief. A tier L slice is split.
+- **Checks**: one verifier per slice; one branch verifier with 2+ slices. MINOR: parked. IMPORTANT: fix (1 round). BLOCKER: brief. A tier L slice is split.
 
 - **Always**: never loosen a locked test; never go past a limit; never throw work away; the agent never merges.
 

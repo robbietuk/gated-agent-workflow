@@ -76,8 +76,9 @@ or fix will depend on. Rules (the researcher sees only this file):
 
 ## 6. Hand off
 Set `PHASE` in `.workflow/active.env`. For feature and bug, the user's approval of `questions.md` is their
-yes to the next stage (rule: **Hand-off**), so do not ask again: say one line, then read the next skill and
-follow it in this chat. Stop instead only if the user asked to stop after the spec.
+yes to the next stage (rule: **Hand-off**), so do not ask again: say in one line what this stage produced
+(the spec or bug report and `questions.md`, in `WORK_DIR`) and which stage starts now, then read the next
+skill and follow it in this chat. Stop instead only if the user asked to stop after the spec.
 - **feature:** `PHASE=research`. "Starting `/wf-research`." Then follow `/wf-research`.
 - **bug:** `PHASE=research`. "Starting `/wf-debug`." Then follow `/wf-debug`.
 - **small:** `PHASE=plan`. Ask: "Continue with `/wf-plan` now? (one-slice outline). Optional first: `/wf-research`."

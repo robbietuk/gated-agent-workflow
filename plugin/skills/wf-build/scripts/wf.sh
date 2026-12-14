@@ -19,9 +19,13 @@
 #   verdict <S> PASS|FIX|STOP [why]  record the verifier's verdict; FIX counts a round (cap: MAX_VERIFY_ROUNDS)
 #   note <S> <text>                park a minor finding for the PR description
 #   commit <S> <summary>           commit the slice, only if PASS and the gate is green on this tree
-#   brief <S|PR> <reason>          keep the work on a backup branch, start the decisions.md entry, stop
+#   brief <S|PR> <reason>          keep the work on a backup branch, write the brief skeleton into
+#                                  decisions.md with the context, progress, attempts and evidence filled in
+#   unfilled [brief|summary|<file>]  list '<...>' fields still to fill (exit 1 if any): run before showing
 #   pr                             traceability matrix, manual checks, whole-branch diff guard
 #   report                         build report from the event log
+#   summary                        the closing work item summary ($WORK_DIR/summary.md) from the kit's
+#                                  template, with what was done, decisions and checks filled in
 #   observe <S|PR> <area> <key> <text>  an agent's own observation (a redo, friction, a trend) for /wf-retro,
 #                                  kept apart from measured failures
 #   keys <log> [step]              print the failure keys the gate would record for a log (to check parsing)
@@ -71,9 +75,9 @@ SELF_AUDIT=""; BUILD_CMD=""; TEST_CMD=""; LINT_CMD=""; DIFF_GUARD=""; DIFF_GUARD
 MAX_STOP_RUNS=""; MAX_SAME_FAILURE=""; MAX_VERIFY_ROUNDS=""; REUSE_GREEN_RUNS=""; BASE_BRANCH=""
 # shellcheck disable=SC1091
 [ -f .workflow/config.env ] && . .workflow/config.env
-case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=5 ;; esac
-case "${MAX_SAME_FAILURE:-}" in ''|*[!0-9]*) MAX_SAME_FAILURE=3 ;; esac
-case "${MAX_VERIFY_ROUNDS:-}" in ''|*[!0-9]*) MAX_VERIFY_ROUNDS=2 ;; esac
+case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=2 ;; esac
+case "${MAX_SAME_FAILURE:-}" in ''|*[!0-9]*) MAX_SAME_FAILURE=2 ;; esac
+case "${MAX_VERIFY_ROUNDS:-}" in ''|*[!0-9]*) MAX_VERIFY_ROUNDS=1 ;; esac
 [ "$MAX_STOP_RUNS" -ge 1 ] || MAX_STOP_RUNS=1
 
 WORK_DIR="$(kv_get "$ACTIVE" WORK_DIR)"
@@ -559,6 +563,7 @@ cmd_verdict() {
   sset "$s" VERDICT "$v"
   [ "$v" = PASS ] && sset "$s" VERDICT_TREE "$(tree_hash)"
   log_event "$s" "verdict-$v" "round $n"
+  [ "$v" = PASS ] || sset "$s" LAST_FINDING "$(printf '%s' "${why:-}" | tr '\t\r\n' '   ' | cut -c1-200)"
   case "$v" in FIX|STOP) history_add "verify-$v" "$s" "process:verifier-$(printf '%s' "$v" | tr 'A-Z' 'a-z')" "${why:-verifier verdict $v}" ;; esac
   case "$v" in
     PASS) echo "PASS recorded for $s. NEXT: wf.sh commit $s \"<summary>\"" ;;
@@ -636,6 +641,68 @@ write_slice_report() { # $1 slice, $2 summary
   } > "$f"
 }
 
+# ---- brief and summary helpers ------------------------------------------------------------------------
+# One line: work item, track, stage, which slice of how many, its goal, the branch. For someone coming back cold.
+brief_context() { # $1 slice or PR
+  local s="$1" n=0 i=0 x g track
+  for x in $(slice_ids); do n=$((n + 1)); [ "$x" = "$s" ] && i="$n"; done
+  track="$(kv_get "$ACTIVE" TRACK)"
+  if [ "$s" = PR ]; then g="the whole branch ($n slice(s)), at the PR stage"
+  else g="slice $s ($i of $n): $(field "$(slice_block "$s")" Goal)"; fi
+  printf 'Work item %s%s, %s. Branch `%s`.' "$(basename "$WORK_DIR")" "${track:+ ($track)}" "$g" \
+    "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
+}
+# One bullet per slice: done with commit and summary, this one, or still to do.
+brief_progress() { # $1 the slice being briefed
+  local x st sm
+  for x in $(slice_ids); do
+    st="$(sget "$x" STATUS)"; [ -n "$st" ] || st=todo
+    sm="$(sed -n 's/^- \*\*Summary:\*\* //p' "$WORK_DIR/slice-$x-report.md" 2>/dev/null | head -n 1)"
+    if [ "$x" = "$1" ]; then echo "- $x: this slice, stopped here. <what is in place so far>"
+    elif [ "$st" = done ]; then echo "- $x: done ($(sget "$x" COMMIT_SHA | cut -c1-7))${sm:+ - $sm}"
+    else echo "- $x: $st"; fi
+  done
+}
+brief_attempts() { # $1 slice: counts from build-log.tsv
+  local s="$1"
+  c() { grep -c "	$s	$1	" "$WORK_DIR/build-log.tsv" 2>/dev/null || true; }
+  printf '%s red gate run(s) and %s green (cap %s); verifier %s FIX / %s PASS / %s STOP (cap %s fix round(s)); %s earlier brief(s).' \
+    "$(c gate-red)" "$(c gate-green)" "$MAX_STOP_RUNS" "$(c verdict-FIX)" "$(c verdict-PASS)" "$(c verdict-STOP)" \
+    "$MAX_VERIFY_ROUNDS" "$(c brief)"
+}
+# The evidence itself, not only a path: the verifier's last finding and the failing lines of the last gate run.
+brief_evidence() { # $1 slice
+  local s="$1" log="$WORK_DIR/runs/gate-$1.log" f lines
+  f="$(sget "$s" LAST_FINDING)"
+  [ -n "$f" ] && echo "- Verifier's last finding: $f"
+  if [ -f "$log" ] && [ "$(grep '^# exit ' "$log" | tail -n 1)" != "# exit 0" ]; then
+    lines="$(tr -d '\r' < "$log" | grep -v -e '^# ' -e '^\$ ' | grep -iE 'fail|error|assert|panic|exception|changed|^(suppression|skipped-test|weakened-ci|loosened-lint|project-rule) |^ *(✕|×) ' | tail -n 8)"
+    [ -n "$lines" ] || lines="$(tr -d '\r' < "$log" | grep -v -e '^# ' -e '^\$ ' | tail -n 8)"
+    echo "- Last gate run failed ($log):"
+    echo '```'; printf '%s\n' "$lines"; echo '```'
+  elif [ -z "$f" ]; then
+    echo "- Evidence: <the lines that show it: a failing test, a finding, a quote from the spec>"
+  fi
+}
+# '<...>' fields still to fill: a '<' followed by a lower-case word and a space, up to '>'.
+cmd_unfilled() {
+  need_work
+  local what="${1:-brief}" f txt
+  case "$what" in
+    brief)   f="$WORK_DIR/decisions.md"; [ -f "$f" ] || fail "no decisions.md"
+             txt="$(awk '/^## .* - Brief: /{buf=""; on=1} on{buf=buf $0 "\n"} END{printf "%s", buf}' "$f" | grep -v '^- Decision: ')" ;;
+    summary) f="$WORK_DIR/summary.md"; [ -f "$f" ] || fail "no summary.md: run wf.sh summary"; txt="$(cat "$f")" ;;
+    *)       f="$what"; [ -f "$f" ] || fail "no such file: $f"; txt="$(cat "$f")" ;;
+  esac
+  [ -n "$txt" ] || fail "nothing to check in $f"
+  local left; left="$(printf '%s\n' "$txt" | grep -v '^[[:space:]]*<!--' | grep -oE '<[a-z][^<>]* [^<>]*>' || true)"
+  if [ -n "$left" ]; then
+    echo "UNFILLED in $f ($(printf '%s\n' "$left" | grep -c .)):"; printf '%s\n' "$left" | sed 's/^/  /'
+    exit 1
+  fi
+  echo "FILLED: $f has no '<...>' fields left"
+}
+
 cmd_brief() {
   need_work
   local s="${1:-}"; shift || true
@@ -658,24 +725,38 @@ cmd_brief() {
   [ "$s" = PR ] || { sset "$s" STATUS escalated; set_outline_status "$s" escalated; }
   kv_set "$ACTIVE" PHASE escalated
   [ -f "$WORK_DIR/decisions.md" ] || printf '# Decisions\n' > "$WORK_DIR/decisions.md"
-  cat >> "$WORK_DIR/decisions.md" <<EOF
-
-## $(date '+%Y-%m-%d') - Brief: $s - $reason
-- Status: waiting for the user
-- Work kept on: \`$br\` (${stash:+includes uncommitted changes; }nothing was reset or deleted)
-- Question: <the one question the user must answer>?
-- What happened: <evidence first: failing tests, findings, gate log $WORK_DIR/runs/gate-$s.log>
-- Already tried: <gate runs $(sget "$s" RED_RUNS), verify rounds $(sget "$s" VERIFY_ROUNDS)/$MAX_VERIFY_ROUNDS, what you changed>
-- Why it does not converge: <your reading, marked as opinion>
-- Options:
-  1. <option> (recommended) - <what happens next, and the /wf-* command>
-  2. <option> - <what happens next>
-- Decision: <filled by /wf-escalate with the user's answer>
-EOF
+  # The user may come to this cold, from other work: context first, then progress, the blocker and why,
+  # and the decision last. wf.sh fills what it knows; the agent fills the '<...>' fields.
+  {
+    echo
+    echo "## $(date '+%Y-%m-%d') - Brief: $s - $reason"
+    echo "- Status: waiting for the user"
+    echo
+    echo "**What we're doing.** $(brief_context "$s")"
+    echo
+    echo "**What we've done.**"
+    brief_progress "$s"
+    echo "- Attempts on $s (from the event log): $(brief_attempts "$s")"
+    echo "- Tried: <each attempt and why it did not work; or \"Not attempted: needs your call because ...\">"
+    echo
+    echo "**What we're stuck on.** <the blocker in one or two plain sentences>"
+    brief_evidence "$s"
+    echo
+    echo "**Why we're stuck.** <why the agents cannot settle it themselves (opinion)>"
+    echo
+    echo "**What we need from you.** <the decision, as one statement>"
+    echo "1. <option 1> (recommended) - <what happens next, and the /wf-* command>"
+    echo "2. <option 2> - <what happens next>"
+    echo "3. <option 3> - <what happens next>"
+    echo "Or reply with your own instruction. Safe: the work is kept on \`$br\`${stash:+ (uncommitted changes too)}; nothing was reset or deleted."
+    echo
+    echo "- Decision: <filled by /wf-escalate with the user's answer>"
+  } >> "$WORK_DIR/decisions.md"
   log_event "$s" brief "$reason"
   history_add brief "$s" "process:brief" "$reason"
   echo "BRIEF started for $s. Work kept on $br. PHASE=escalated (the stop hook is now silent)."
-  echo "NEXT: fill the '<...>' fields of the last entry in $WORK_DIR/decisions.md, show it to the user as it is, ask for an option number, and stop."
+  echo "NEXT: fill the '<...>' fields of the last entry in $WORK_DIR/decisions.md (all but Decision), check with"
+  echo "      wf.sh unfilled brief, show it to the user as it is, and stop. They answer with a number or their own words."
 }
 
 cmd_pr() {
@@ -781,6 +862,62 @@ cmd_report() {
   cat "$f"
 }
 
+# The closing work item summary, from the kit's template (.workflow/kit/templates/summary.md, else the copy
+# next to this script). A template line that is only @@NAME@@ is replaced by facts from the work item's files.
+summary_block() { # $1 name
+  local x st sm n
+  case "$1" in
+    SLICES)
+      echo "| Slice | Goal | Result | Commit | Fix rounds |"
+      echo "|---|---|---|---|---|"
+      for x in $(slice_ids); do
+        st="$(sget "$x" STATUS)"; sm="$(sed -n 's/^- \*\*Summary:\*\* //p' "$WORK_DIR/slice-$x-report.md" 2>/dev/null | head -n 1)"
+        echo "| $x | $(field "$(slice_block "$x")" Goal) | ${sm:-${st:-todo}} | $(sget "$x" COMMIT_SHA | cut -c1-7) | $(r="$(sget "$x" VERIFY_ROUNDS)"; echo "${r:-0}") |"
+      done ;;
+    DECISIONS)
+      n="$(grep -c '^## ' "$WORK_DIR/decisions.md" 2>/dev/null || true)"
+      # Each entry's title, with how it was decided when the entry says so.
+      if [ "${n:-0}" -gt 0 ]; then awk '
+          function out() { if (t != "") print "- " t (d != "" ? ": " d : "") }
+          /^## / { out(); t = substr($0, 4); d = ""; next }
+          /^- (\*\*)?Decision:(\*\*)? / && $0 !~ /<[a-z]/ { d = $0; sub(/^- (\*\*)?Decision:(\*\*)? */, "", d) }
+          END { out() }' "$WORK_DIR/decisions.md"
+      else echo "- None recorded."; fi
+      echo "- Parked minor findings: $(grep -c '^- \[' "$WORK_DIR/notes.md" 2>/dev/null || echo 0) (in the PR description)" ;;
+    CHECKS)
+      local g="$WORK_DIR/runs/gate-PR.log" red=0 fixes=0 ids=0 man
+      if [ -f "$g" ]; then echo "- Final gate: $(grep '^# exit ' "$g" | tail -n 1 | sed 's/^# exit 0$/green/; s/^# exit .*/NOT green/') on tree $(sed -n 's/^# tree \([0-9a-f]\{12\}\).*/\1/p' "$g" | tail -n 1) ($g)"
+      else echo "- Final gate: not run (wf.sh gate PR)"; fi
+      red="$(awk -F'\t' '$3=="gate-red"' "$WORK_DIR/build-log.tsv" 2>/dev/null | grep -c . || true)"
+      fixes="$(awk -F'\t' '$3=="verdict-FIX"' "$WORK_DIR/build-log.tsv" 2>/dev/null | grep -c . || true)"
+      echo "- Along the way: ${red:-0} red gate run(s), ${fixes:-0} verifier fix round(s), $(awk -F'\t' '$3=="brief"' "$WORK_DIR/build-log.tsv" 2>/dev/null | grep -c . || true) brief(s)"
+      ids="$(grep -E '^\| [^|]+ \| S[0-9]+ \|' "$WORK_DIR/traceability.md" 2>/dev/null | grep -vc '^| none |' || true)"
+      echo "- Traceability: ${ids:-0} requirement/hazard ID(s) mapped to locked tests ($WORK_DIR/traceability.md)"
+      man="$(for x in $(slice_ids); do ac_lines "$(slice_block "$x")" | grep 'verify: manual' | sed "s/^[[:space:]]*-[[:space:]]*/  - [$x] /"; done)"
+      if [ -n "$man" ]; then echo "- Manual checks:"; printf '%s\n' "$man"; else echo "- Manual checks: none"; fi ;;
+  esac
+}
+cmd_summary() {
+  need_work
+  local t=".workflow/kit/templates/summary.md" out="$WORK_DIR/summary.md" tmp name track
+  [ -f "$t" ] || t="$WF_DIR/../../wf-start/kit/templates/summary.md"
+  [ -f "$t" ] || die "no summary template (.workflow/kit/templates/summary.md): run /wf-update"
+  track="$(kv_get "$ACTIVE" TRACK)"
+  tmp="$(mktemp)" || die "mktemp failed"
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      @@*@@) name="${line#@@}"; name="${name%@@}"; summary_block "$name" ;;
+      *) line="${line//@@WORK_ITEM@@/$(basename "$WORK_DIR")}"; line="${line//@@TRACK@@/${track:-?}}"
+         line="${line//@@BRANCH@@/$(git rev-parse --abbrev-ref HEAD 2>/dev/null)}"; line="${line//@@DATE@@/$(date '+%Y-%m-%d')}"
+         printf '%s\n' "$line" ;;
+    esac
+  done < "$t" > "$tmp"
+  cat "$tmp" > "$out"; rm -f "$tmp"
+  log_event PR summary "$out"
+  echo "SUMMARY=$out"
+  echo "NEXT: fill its '<...>' fields (wf.sh unfilled summary lists them), then show it to the user as it is."
+}
+
 cmd_record() {
   audit_on || { echo "SKIPPED: SELF_AUDIT=false in .workflow/config.env (the self-correcting audit is off)"; exit 0; }
   local area="${1:-}" key="${2:-}"; shift 2 2>/dev/null || true
@@ -827,6 +964,8 @@ case "$cmd" in
   brief)         cmd_brief "$@" ;;
   pr)            cmd_pr "$@" ;;
   report)        cmd_report "$@" ;;
+  summary)       cmd_summary "$@" ;;
+  unfilled)      cmd_unfilled "$@" ;;
   record)        cmd_record "$@" ;;
   observe)       cmd_observe "$@" ;;
   usage)         cmd_usage "$@" ;;
