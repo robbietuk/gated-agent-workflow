@@ -7,6 +7,10 @@ diff between one release tag and the one before it. The format follows
 
 ## [Unreleased]
 
+Nothing yet.
+
+## [3.2.2] - 2026-12-14
+
 ### Added (repository)
 
 - A `release` GitHub Actions workflow: pushing a `vX.Y.Z` tag creates its
@@ -14,6 +18,11 @@ diff between one release tag and the one before it. The format follows
   (GitHub-generated notes when there is none). A tag that already has a
   release is left alone; running the workflow by hand backfills any tag
   without one.
+
+### Fixed (repository)
+
+- Compare links for 3.0.0 to 3.2.1 at the end of this file, and `[Unreleased]`
+  now compares from the latest tag.
 
 ## [3.2.1] - 2026-12-14
 
@@ -576,7 +585,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.1...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.2...HEAD
+[3.2.2]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.0.0...v3.1.0
