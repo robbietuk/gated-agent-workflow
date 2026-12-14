@@ -62,7 +62,7 @@ kv_set() { # $1 file, $2 key, $3 value: replace or append KEY=value
   mkdir -p "$(dirname "$f")" 2>/dev/null
   touch "$f" 2>/dev/null || die "cannot write $f"
   tmp="$(mktemp)" || die "mktemp failed"
-  awk -v k="$k" -v v="$v" 'BEGIN{d=0} $0 ~ "^[[:space:]]*(export[[:space:]]+)?" k "=" { if (!d) print k "=" v; d=1; next } {print} END{ if (!d) print k "=" v }' "$f" > "$tmp" \
+  KV="$v" awk -v k="$k" 'BEGIN{d=0; v=ENVIRON["KV"]} $0 ~ "^[[:space:]]*(export[[:space:]]+)?" k "=" { if (!d) print k "=" v; d=1; next } {print} END{ if (!d) print k "=" v }' "$f" > "$tmp" \
     && cat "$tmp" > "$f"
   rm -f "$tmp"
 }
@@ -91,7 +91,8 @@ log_event() { # slice, event, detail
   printf '%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "${3:-}" >> "$WORK_DIR/build-log.tsv" 2>/dev/null || true
 }
 HISTORY=".workflow/failure-history.tsv"
-audit_on() { [ "${SELF_AUDIT:-true}" != false ]; }   # SELF_AUDIT=false: no history, snapshots or work-item rows
+audit_on() { # tolerant: a Windows (CRLF) config.env, quotes, or "False" still switch it off, as in retro.sh
+  case "$(printf '%s' "${SELF_AUDIT:-true}" | tr -d '\r"'"'"' ' | tr 'A-Z' 'a-z')" in false) return 1 ;; esac; return 0; }   # SELF_AUDIT=false: no history, snapshots or work-item rows
 history_add() { # source, slice, key, detail: one line in the repo-wide failure history (never fails the caller)
   audit_on || return 0
   # Column 7 (snapshot) is the commit that holds the failing code, when the caller set HIST_SNAP: /wf-retro
@@ -99,7 +100,7 @@ history_add() { # source, slice, key, detail: one line in the repo-wide failure 
   local d; d="$(printf '%s' "${4:-}" | tr '\t\r\n' '   ' | cut -c1-200)"
   [ -f "$HISTORY" ] || printf 'date\twork_item\tslice\tsource\tkey\tdetail\tsnapshot\n' > "$HISTORY" 2>/dev/null || return 0
   # Append-only and committed from every branch: union-merge it so two branches never conflict on it.
-  [ -f .workflow/.gitattributes ] || printf '*.tsv merge=union\n' > .workflow/.gitattributes 2>/dev/null || true
+  [ -f .workflow/.gitattributes ] || printf '*.tsv merge=union text eol=lf\n' > .workflow/.gitattributes 2>/dev/null || true
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$(basename "${WORK_DIR:-none}")" "$2" "$1" \
     "$(printf '%s' "$3" | tr '\t\r\n ' '____' | cut -c1-120)" "$d" "${HIST_SNAP:-}" >> "$HISTORY" 2>/dev/null || true
 }
@@ -551,13 +552,14 @@ cmd_evidence() {
 
 cmd_verdict() {
   need_work; need_slice_arg "${1:-}"
-  local s="$1" v="${2:-}" n
+  local s="$1" v="${2:-}" n why
   case "$v" in PASS|FIX|STOP) ;; *) die "usage: wf.sh verdict <S> PASS|FIX|STOP [<one-line reason>]" ;; esac
+  shift 2; why="$*"
   n="$(sget "$s" VERIFY_ROUNDS)"; case "$n" in ''|*[!0-9]*) n=0 ;; esac
   sset "$s" VERDICT "$v"
   [ "$v" = PASS ] && sset "$s" VERDICT_TREE "$(tree_hash)"
   log_event "$s" "verdict-$v" "round $n"
-  case "$v" in FIX|STOP) history_add "verify-$v" "$s" "process:verifier-$(printf '%s' "$v" | tr 'A-Z' 'a-z')" "${3:-verifier verdict $v}" ;; esac
+  case "$v" in FIX|STOP) history_add "verify-$v" "$s" "process:verifier-$(printf '%s' "$v" | tr 'A-Z' 'a-z')" "${why:-verifier verdict $v}" ;; esac
   case "$v" in
     PASS) echo "PASS recorded for $s. NEXT: wf.sh commit $s \"<summary>\"" ;;
     STOP) echo "STOP recorded for $s. NEXT: wf.sh brief $s \"<the plan issue>\"" ;;
@@ -704,6 +706,9 @@ cmd_pr() {
     echo
     echo "## Parked notes"
     grep '^- \[' "$WORK_DIR/notes.md" 2>/dev/null || echo "None."
+    echo
+    echo "## Allowed exceptions to the diff guard (check each against decisions.md at the code read)"
+    grep -v '^[[:space:]]*\(#\|$\)' "$WORK_DIR/allowed-suppressions.txt" 2>/dev/null | sed 's/^/- /' | grep . || echo "None."
   } > "$out"
   echo "MERGE_BASE=$mb ($base)"
   echo "TRACEABILITY=$out"
@@ -735,8 +740,8 @@ item_row() { # field (head|tokens|note), value: set it on the active work item's
   wi="$(basename "${WORK_DIR:-}")"; [ -n "$wi" ] || return 1
   [ -f "$ITEMS" ] || printf 'date\twork_item\thead\ttokens\tnote\n' > "$ITEMS" 2>/dev/null || return 1
   tmp="$(mktemp)" || return 1
-  awk -F'\t' -v OFS='\t' -v wi="$wi" -v f="$f" -v v="$v" -v d="$(date '+%Y-%m-%d')" '
-    BEGIN { c = (f == "head" ? 3 : (f == "tokens" ? 4 : 5)) }
+  IV="$v" awk -F'\t' -v OFS='\t' -v wi="$wi" -v f="$f" -v d="$(date '+%Y-%m-%d')" '
+    BEGIN { c = (f == "head" ? 3 : (f == "tokens" ? 4 : 5)); v = ENVIRON["IV"] }   # ENVIRON: awk -v would turn \t in a path into a tab
     NR > 1 && $2 == wi { $c = v; if (f == "head") $1 = d; found = 1 }
     { print }
     END { if (!found) { r[1] = d; r[2] = wi; r[3] = ""; r[4] = ""; r[5] = ""; r[c] = v; print r[1], r[2], r[3], r[4], r[5] } }' "$ITEMS" > "$tmp" \

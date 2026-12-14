@@ -12,11 +12,16 @@ Nothing yet.
 ## [3.2.0] - not yet tagged
 
 `/wf-retro`, the self-correcting audit (#34), with the follow-ups from the
-literature check (#35, first opened as #39) and the example rules (#36, first opened
-as #40), both folded into #34.
+literature check (issue #35, PR #39) and the example rules (issue #36, PR #40),
+both folded into #34.
 
 ### Added
 
+- **`SELF_AUDIT`** (default true): the master switch for the whole audit.
+  `false`: `wf.sh` writes no history, snapshots or work-item rows;
+  `observe`, `record` and `usage` print SKIPPED; `/wf-pr` skips the trends
+  report and `/wf-retro`; `/wf-rule` skips the ledger, replay and trial;
+  `retro.sh` prints `OFF`. Checks, gates, lessons and rules are unchanged.
 - **`/wf-retro`**, a self-correcting audit that runs at the end of every
   `/wf-pr` (and by hand). It ranks the failures that keep coming back in
   this repository across work items (lint and type rules, compiler
@@ -101,7 +106,7 @@ as #40), both folded into #34.
   for every repeat offender (a linter setting, or an ast-grep / Semgrep
   structural rule) before a written lesson, and says why when it cannot.
   The order is in `skills/wf-retro/references/check-first.md`; the worked
-  examples are in `/wf-rule`'s how-to (#40).
+  examples are in `/wf-rule`'s how-to (#36).
 - Settings `GATE_AUDIT_EVERY` (default 10) and `LESSONS_EXPORT_DIR` (empty).
 - **From the literature check** (arXiv 2611.14326 falsification-gated memory,
   Cursor Bugbot learning, Lauren Tan): `--replay` runs **decoys**
@@ -140,7 +145,11 @@ as #40), both folded into #34.
 ### Changed
 
 - `/wf-pr` records CI and code-read failures and ends with the retro audit
-  (new step 7).
+  (new step 7: trends report, token question, then the retro).
+- `/wf-build` step 6 and the slice-builder agent report each slice's own redos
+  and friction with `wf.sh observe` (at most 3 per slice).
+- The diff guard reports every rule removal in `.workflow/rules.tsv` (retired,
+  merged away or deleted) and every deleted line of `.workflow/lessons.md`.
 - `wf.sh verdict` takes an optional reason; `wf.sh slice-start` prints
   `.workflow/lessons.md`, and `/wf-plan` reads it.
 - `/wf-retro` proposes a deterministic check before a line in

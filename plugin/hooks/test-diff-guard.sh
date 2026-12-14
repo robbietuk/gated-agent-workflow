@@ -144,6 +144,23 @@ printf -- '- [x/] another lesson [k] (2026-12-12)\n' >> .workflow/lessons.md
 OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
 [ "$RC" -eq 0 ] && ok "adding a lesson is clean" || bad "added lesson" "rc=$RC out=$OUT"
 git checkout -q -- .workflow/lessons.md
+sed -i.bak '/no-sleep/d' .workflow/rules.tsv && rm -f .workflow/rules.tsv.bak
+OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'rule deleted: .*no-sleep' && ok "a rule row deleted outright is a project-rule finding" || bad "deleted rule row" "rc=$RC out=$OUT"
+git checkout -q -- .workflow/rules.tsv
+sed -i.bak 's/\tactive\t/\tmerged:other\t/' .workflow/rules.tsv && rm -f .workflow/rules.tsv.bak
+OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'rule merged away: .*no-sleep' && ok "a rule merged into another is a project-rule finding" || bad "merged rule" "rc=$RC out=$OUT"
+git checkout -q -- .workflow/rules.tsv
+sed -i.bak 's/\tno sleeps$/\tno sleeps, reworded/' .workflow/rules.tsv && rm -f .workflow/rules.tsv.bak
+OUT="$(bash "$GUARD" "$TMP" "$B2" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ] && ok "rewording a rule is clean" || bad "reworded rule" "rc=$RC out=$OUT"
+git checkout -q -- .workflow/rules.tsv
+printf -- '-- a lesson that starts with two dashes\n' >> .workflow/lessons.md; git commit -qam "dash lesson"; B3="$(git rev-parse HEAD)"
+sed -i.bak '/two dashes/d' .workflow/lessons.md && rm -f .workflow/lessons.md.bak
+OUT="$(bash "$GUARD" "$TMP" "$B3" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s' "$OUT" | grep -q 'lesson deleted: -- a lesson' && ok "a deleted lesson that starts with -- is still seen" || bad "dash lesson" "rc=$RC out=$OUT"
+git checkout -q -- .workflow/lessons.md
 
 # 9. Errors.
 OUT="$(bash "$GUARD" "$TMP" deadbeef 2>&1)"; RC=$?

@@ -178,10 +178,10 @@ while IFS=$'\t' read -r id lang layer re what; do
 done < "$HERE/index.tsv"
 [ $fail -ne $before ] || { echo "ok    index: every example has a folder and a README with all fields"; pass=$((pass + 1)); }
 
-# Every ast-grep rule test carries near misses (decoys): look-alike code the rule must pass. Without them a rule
+# Every ast-grep rule test carries near misses (decoys) as valid: entries after the near-miss comment: look-alike code the rule must pass. Without them a rule
 # that is too broad looks fine (falsification probes, arXiv 2611.14326). No tool needed for this check.
 NAME=decoys; nod=""
-for t in "$HERE"/ast-grep/rule-tests/*-test.yml; do grep -q 'near miss' "$t" || nod="$nod $(basename "$t")"; done
+for t in "$HERE"/ast-grep/rule-tests/*-test.yml; do awk '/^valid:/ { v = 1; next } /^[a-z]+:/ { v = 0 } v && /near miss/ { m = 1; next } v && m && /^[[:space:]]*- / { n++ } END { exit !(n > 0) }' "$t" || nod="$nod $(basename "$t")"; done
 if [ -z "$nod" ]; then echo "ok    decoys: every ast-grep rule test has near misses"; pass=$((pass + 1))
 else echo "FAIL  decoys: no near misses in:$nod"; fail=$((fail + 1)); fi
 

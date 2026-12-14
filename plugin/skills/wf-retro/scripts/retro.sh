@@ -50,9 +50,16 @@
 set -u
 ITEM=""; SINCE=""; DIR="."
 # Master switch: SELF_AUDIT=false in .workflow/config.env turns the whole audit off (every mode of this script).
-_sa="$(git rev-parse --show-toplevel 2>/dev/null)/.workflow/config.env"
-if [ -f "$_sa" ] && [ "$(sed -n 's/^[[:space:]]*SELF_AUDIT=["'"'"']\{0,1\}\([a-z]*\).*/\1/p' "$_sa" | tail -n 1)" = false ]; then
+# Read from the repo given as <repo dir> (the last argument of a report run), else the current one. Accepts
+# "export SELF_AUDIT=false", any case and Windows line endings, the same way wf.sh reads it.
+case "${1:-}" in -h|--help) sed -n '2,/^set -u/p' "$0" | sed -e '$d' -e 's/^# \{0,1\}//'; exit 0 ;; esac
+_d="."; case "${1:-}" in --*|"") ;; *) _d="$1" ;; esac
+for _a in "$@"; do case "$_a" in --*) ;; *) [ -d "$_a" ] && _d="$_a" ;; esac; done
+_sa="$(git -C "$_d" rev-parse --show-toplevel 2>/dev/null)/.workflow/config.env"
+if [ -f "$_sa" ] && [ "$(tr -d '\r' < "$_sa" | sed -n 's/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}SELF_AUDIT=["'"'"']\{0,1\}\([A-Za-z]*\).*/\2/p' | tail -n 1 | tr 'A-Z' 'a-z')" = false ]; then
   echo "# wf-retro"; echo "OFF: SELF_AUDIT=false in .workflow/config.env. Nothing was read or written. Set SELF_AUDIT=true to turn the audit on."
+  # OFF is not a result: a replay, ledger change or export did not happen, so it must not read as KEEP (exit 0).
+  case "${1:-}" in --replay|--rule-*|--export|--decide|--prune-snaps|--gate) exit 2 ;; esac
   exit 0
 fi
 kv() { # last KEY=value in config.env, never executed
@@ -69,7 +76,7 @@ if [ "${1:-}" = --decide ]; then
   cd "$ROOT" && mkdir -p .workflow || exit 2
   F=.workflow/retro-decisions.tsv
   [ -f "$F" ] || printf 'date\tkey\tdecision\tseen_items\tremedy\n' > "$F"
-  [ -f .workflow/.gitattributes ] || printf '*.tsv merge=union\n' > .workflow/.gitattributes
+  [ -f .workflow/.gitattributes ] || printf '*.tsv merge=union text eol=lf\n' > .workflow/.gitattributes
   n="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="$key" 'NR > 1 && $5 == k { s[$2] = 1 } END { c = 0; for (i in s) c++; print c }' .workflow/failure-history.tsv)"
   printf '%s\t%s\t%s\t%s\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$key" "$dec" "${n:-0}" "$(printf '%s' "$*" | tr '\t\r\n' '   ')" >> "$F"
   echo "DECIDED $key: $dec (seen in ${n:-0} work items) -> $F"
@@ -80,7 +87,7 @@ RULES=.workflow/rules.tsv
 RULES_HEAD='added	id	fires	targets	status	summary'
 rules_set() { # id, column number, value: change one field of a rule's row
   local tmp; tmp="$(mktemp)" || exit 2
-  awk -F'\t' -v OFS='\t' -v id="$1" -v c="$2" -v v="$3" 'NR > 1 && $2 == id { $c = v } { print }' "$RULES" > "$tmp" && cat "$tmp" > "$RULES"
+  RV="$3" awk -F'\t' -v OFS='\t' -v id="$1" -v c="$2" 'NR > 1 && $2 == id { $c = ENVIRON["RV"] } { print }' "$RULES" > "$tmp" && cat "$tmp" > "$RULES"
   rm -f "$tmp"
 }
 rule_field() { awk -F'\t' -v id="$1" -v c="$2" 'NR > 1 && $2 == id { v = $c } END { print v }' "$RULES" 2>/dev/null; }
@@ -96,7 +103,7 @@ case "${1:-}" in
       || { echo "usage: retro.sh --rule-add <id> <fires key,...> <target key,...|-> <summary>" >&2; exit 2; }
     [ -f "$RULES" ] || printf '%s\n' "$RULES_HEAD" > "$RULES"
     [ -z "$(rule_field "$id" 2)" ] || { echo "retro: rule $id is already in $RULES (use --rule-edit)" >&2; exit 2; }
-    printf '%s\t%s\t%s\t%s\tcandidate\t%s\n' "$(date '+%Y-%m-%d')" "$id" "$(clean "$fires" | tr -d ' ')" "$(clean "$targets" | tr -d ' ')" "$(clean "$*")" >> "$RULES"
+    printf '%s\t%s\t%s\t%s\tcandidate\t%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$id" "$(clean "$fires" | tr -d ' ')" "$(clean "$targets" | tr -d ' ')" "$(clean "$*")" >> "$RULES"
     rules_log "added rule $id as a candidate (fires $fires, targets $targets): $*"
     echo "RULE ADDED $id -> $RULES as a candidate: run it on new code only or as a warning for its trial (RULE_TRIAL_ITEMS work items), then --rule-promote."; exit 0 ;;
   --rule-promote)
@@ -107,9 +114,9 @@ case "${1:-}" in
     trial="$(kv RULE_TRIAL_ITEMS)"; case "$trial" in ''|*[!0-9]*) trial=3 ;; esac
     added="$(rule_field "$id" 1)"
     since="$( { [ -f .workflow/failure-history.tsv ] && awk -F'\t' 'NR > 1 && NF >= 5 { print $1 "\t" $2 }' .workflow/failure-history.tsv; [ -f .workflow/work-items.tsv ] && awk -F'\t' 'NR > 1 && $2 != "" { print $1 "\t" $2 }' .workflow/work-items.tsv; } \
-      | sort | awk -F'\t' -v a="$added" '!s[$2]++ && substr($1, 1, 10) > a { c++ } END { print c + 0 }')"
+      | sort | awk -F'\t' -v a="$added" '!s[$2]++ && $1 > a { c++ } END { print c + 0 }')"
     [ "$since" -ge "$trial" ] || { echo "retro: $id has had $since of $trial trial work items (RULE_TRIAL_ITEMS): too early to promote" >&2; exit 2; }
-    fa="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="review:false-alarm-$id" -v a="$added" 'NR > 1 && $5 == k && substr($1, 1, 10) > a { c++ } END { print c + 0 }' .workflow/failure-history.tsv)"
+    fa="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="review:false-alarm-$id" -v a="$added" 'NR > 1 && $5 == k && $1 > a { c++ } END { print c + 0 }' .workflow/failure-history.tsv)"
     [ "${fa:-0}" -eq 0 ] || { echo "retro: $id has ${fa} false alarms (review:false-alarm-$id) in its trial: narrow it (--rule-edit, new replay) before promoting" >&2; exit 2; }
     rules_set "$id" 5 active; rules_log "promoted rule $id to active after $since trial work items"
     echo "RULE PROMOTED $id: make it an error on all code now (its own commit)."; exit 0 ;;
@@ -173,7 +180,8 @@ case "${1:-}" in
     recent="$( { [ -f "$H" ] && awk -F'\t' 'NR > 1 && NF >= 5 { print $1 "\t" $2 }' "$H"; [ -f "$IT" ] && awk -F'\t' 'NR > 1 && $2 != "" { print $1 "\t" $2 }' "$IT"; } \
       | sort | awk -F'\t' '!s[$2]++ { print $2 }' | tail -n "$n")"
     bad="$( [ -f "$H" ] && printf '%s\n' "$recent" | awk -F'\t' -v keys=",$keys," 'FNR == NR { r[$1] = 1; next } FNR > 1 && ($2 in r) && index(keys, "," $5 ",") && $7 != "" && !s[$7]++ { print $7 "\t" $2 " " $5 }' - "$H")"
-    good="$( { [ -f "$IT" ] && printf '%s\n' "$recent" | awk -F'\t' 'FNR == NR { r[$1] = 1; next } FNR > 1 && ($2 in r) && $3 != "" { print $3 "\t" $2 " head" }' - "$IT"; printf '%s\tcurrent HEAD\n' "$(git rev-parse HEAD)"; } | awk -F'\t' '!s[$1]++')"
+    good="$( { [ -f "$IT" ] && printf '%s\n' "$recent" | awk -F'\t' 'FNR == NR { r[$1] = 1; next } FNR > 1 && ($2 in r) && $3 != "" { print $3 "\t" $2 " head" }' - "$IT"; printf '%s\tcurrent HEAD\n' "$(git rev-parse HEAD)"; } | awk -F'\t' '!s[$1]++' \
+      | awk -F'\t' -v bad="$(printf '%s\n' "$bad" | cut -f1 | paste -sd, -)" 'index("," bad ",", "," $1 ",") == 0')"
     [ -n "$bad" ] || { echo "REPLAY: nothing to replay: no kept snapshot of $keys in the last $n work items (snapshots are kept from v3.2.0 on, in this clone only)."; exit 2; }
     echo "# wf-retro replay: $cmd"
     echo "Keys: $keys  Work items: last $n  With: ${with:-nothing, each snapshot keeps its own config}  Expect: ${expect:-any failure}"
@@ -215,7 +223,9 @@ EOF_GOOD
     # updates rose from 3.6% to 10.6%). Run from the repo, where --with's files already are.
     nd=0; dfail=0
     while IFS= read -r dc; do
-      [ -n "$dc" ] || continue; nd=$((nd + 1))
+      [ -n "$dc" ] || continue
+      case "$(printf '%s' "$dc" | tr -d ' ')" in true|:|exit0|'exit"0"') echo "IGNORED  decoy        $dc   <- runs no check: a decoy runs the rule on look-alike code"; continue ;; esac
+      nd=$((nd + 1))
       if ( cd "$ROOT" && bash -c "$dc" ) > "$WT/out" 2>&1 </dev/null; then echo "PASSED   decoy        $dc"
       else dfail=$((dfail + 1)); echo "ALARM    decoy        $dc   <- flags look-alike code it must pass"; tail -n 5 "$WT/out" | sed 's/^/         | /'; fi
     done <<EOF_DECOY
@@ -227,6 +237,7 @@ EOF_DECOY
     elif [ "$headbad" = 1 ] && [ "$newonly" != 1 ]; then echo "REPLAY: WEAK - today's code already has hits: adopt it on new code only (--new-only, warning first) with a cleanup work item, or narrow it."; exit 1
     elif [ "$dfail" -gt 0 ]; then echo "REPLAY: WEAK - it flags look-alike code it must pass (decoys): narrow it."; exit 1
     elif [ "$missed" -gt 0 ] || [ "$alarms" -gt 0 ]; then echo "REPLAY: WEAK - it misses some old failures or hits merged code: narrow or sharpen it, or explain each line."; exit 1
+    elif [ "$clean_runs" -eq 0 ]; then echo "REPLAY: WEAK - no merged code passed, so nothing shows it leaves good code alone: replay after more work items."; exit 1
     elif [ "$nd" -eq 0 ]; then echo "REPLAY: WEAK - no decoys: add --decoy with look-alike code it must pass (its good examples) before keeping it."; exit 1
     elif [ "$caught" -lt "$minf" ]; then echo "REPLAY: WEAK - too few old failures to prove it ($caught flagged, --min-flagged $minf): keep it as a candidate and replay later."; exit 1
     elif [ "$headbad" = 1 ]; then echo "REPLAY: KEEP (new code only) - it flags every old failure, passes merged code and decoys; today's hits are a backlog: open a cleanup work item."; exit 0
@@ -341,7 +352,8 @@ echo "Last retro: ${LAST:-never}  Work item: ${ITEM:-none given}  Since: ${SINCE
 
 if [ "$HAVE" = 1 ]; then
   # One awk pass: aggregate per key, then print the sections. Decisions are read first (file 1).
-  [ -f "$DEC" ] || DEC=/dev/null
+  EMPTY="$(mktemp -d)" || exit 2; trap 'rm -rf "$EMPTY"' EXIT
+  [ -f "$DEC" ] || { DEC="$EMPTY/decisions.tsv"; printf 'date\tkey\tdecision\n' > "$DEC"; }
   UIPAT="$UI_PAT" awk -F'\t' -v idx="$IDX" -v item="$ITEM" -v since="$SINCE" -v minitems="$MIN_ITEMS" '
     function sortdesc(nm, v, n,   i, j, tn, tv) { # insertion sort, largest value first; ties keep input order
       for (i = 2; i <= n; i++) { tn = nm[i]; tv = v[i]; j = i - 1
@@ -362,7 +374,7 @@ if [ "$HAVE" = 1 ]; then
       if (idx != "") while ((getline ln < idx) > 0) {
         if (ln ~ /^#/ || ln ~ /^id\t/ || ln == "") continue
         split(ln, c, "\t"); nx++; xid[nx] = c[1]; xlayer[nx] = c[3]; xre[nx] = c[4]; xwhat[nx] = c[5] } }
-    FNR == NR { if (FNR > 1 && NF >= 3) { dk[$2] = $3; dd[$2] = $1; ds[$2] = $4 + 0 } ; next }
+    FILENAME == ARGV[1] { if (FNR > 1 && NF >= 3) { dk[$2] = $3; dd[$2] = $1; ds[$2] = $4 + 0 } ; next }
     FNR == 1 { next }
     NF < 5 { next }
     since != "" && $1 < since { next }
@@ -445,8 +457,8 @@ fi
 if [ "$HAVE" = 1 ]; then
   # The adaptive rule ledger, the before/after of each decision, the trend per work item, and whether the
   # gate is due an independent check. Work items come from the history and from work-items.tsv (clean ones too).
-  RF=.workflow/rules.tsv; [ -f "$RF" ] || RF=/dev/null
-  IT=.workflow/work-items.tsv; [ -f "$IT" ] || IT=/dev/null
+  RF=.workflow/rules.tsv; [ -f "$RF" ] || { RF="$EMPTY/rules.tsv"; printf '%s\n' "$RULES_HEAD" > "$RF"; }
+  IT=.workflow/work-items.tsv; [ -f "$IT" ] || { IT="$EMPTY/work-items.tsv"; printf 'date\titem\thead\ttokens\n' > "$IT"; }
   GA="$( [ -f .workflow/gate-audit.md ] && sed -n 's/^## \([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\).*/\1/p' .workflow/gate-audit.md | tail -n 1)"
   GE="$(kv GATE_AUDIT_EVERY)"; case "$GE" in ''|*[!0-9]*) GE=10 ;; esac
   TRIAL="$(kv RULE_TRIAL_ITEMS)"; case "$TRIAL" in ''|*[!0-9]*) TRIAL=3 ;; esac
@@ -492,7 +504,7 @@ if [ "$HAVE" = 1 ]; then
           else if (n < trial) v = "CANDIDATE, trial " n " of " trial " work items (new code only or a warning)"
           else if (v ~ /^(NOT WORKING|COSTLY)/) v = "CANDIDATE, trial done but " v
           else v = "CANDIDATE, READY TO PROMOTE (trial done, no false alarms; " v "): ask, then --rule-promote " rid[r] }
-        printf "%s | %s | %d | %d / %d | %s -> %s | %s\n", rid[r], radd[r], n, ft, fi, bt, at, v
+        printf "%s | %s | %d | %d / %d | %s -> %s | %s\n", rid[r], substr(radd[r], 1, 10), n, ft, fi, bt, at, v
       }
       if (act + cand == 0) print "None in .workflow/rules.tsv yet."
       else if (act > 15) print "Many rules (" act "): propose merges and rewording to keep the set small."
@@ -512,7 +524,8 @@ if [ "$HAVE" = 1 ]; then
       w = items(lastaudit, "")
       print "## GATE CHECK (independent review of the gate itself, every " every " work items; 0 = off)"
       if (every == 0) print "Off (GATE_AUDIT_EVERY=0)."
-      else if (lastaudit == "") print "DUE: never done (" w " work items so far). Run retro.sh --gate and hand it to the verifier."
+      else if (lastaudit == "" && w >= every) print "DUE: never done (" w " work items so far). Run retro.sh --gate and hand it to the verifier."
+      else if (lastaudit == "") print "Not due: never done, " w " of " every " work items so far."
       else if (w >= every) print "DUE: last " lastaudit ", " w " work items since."
       else print "Not due: last " lastaudit ", " w " work items since."
     }' "$DEC" "$RF" "$IT" "$H"

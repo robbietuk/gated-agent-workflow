@@ -47,6 +47,11 @@ T="$(printf '\t')"
   printf '2026-11-08\twi-f\tS1\tverify-FIX\tprocess:verifier-fix\tmissing check\n'
   printf 'garbage line without tabs\n'
 } > .workflow/failure-history.tsv
+# First retro in a new repo: no retro-decisions.tsv yet. The history must still be read (it once read as decisions).
+first="$(bash "$RETRO" 2>&1)"
+has "first run with no decisions file reads the history" "$first" "History: 18 failure lines"
+has "first run with no decisions file lists offenders" "$(section "$first" OFFENDERS)" "| ci:windows-build | ci | 2 | 2 |"
+has "first run: the gate check waits for GATE_AUDIT_EVERY work items" "$(section "$first" "GATE CHECK")" "Not due: never done, 7 of 10"
 printf 'date\tkey\tdecision\tseen_items\tremedy\n2026-11-02\tlint:E501\trejected\t2\tline length is fine here\n2026-11-06\tbuild:-Wunused-variable\taccepted\t0\t-Werror=unused-variable\n' > .workflow/retro-decisions.tsv
 cat > .workflow/findings-ledger.md <<'L'
 # Findings ledger
@@ -239,7 +244,10 @@ out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" -- '! gr
 out="$(bash "$RETRO" --replay --key review:sleep-in-ui --decoy "$DECOY" --new-only -- '! grep -rq "import time" src' 2>&1)"; rc=$?
 [ $rc -eq 1 ] && ok "--new-only still needs merged code to pass (older heads with hits)" || bad "replay new-only exit $rc" "$out"
 out="$(bash "$RETRO" --replay --key review:sleep-in-ui --items 1 --min-flagged 1 --decoy "$DECOY" --new-only -- '! grep -rq "import time" src' 2>&1)"; rc=$?
-[ $rc -eq 0 ] && has "--new-only: today's hits are a backlog, KEEP (new code only)" "$out" "KEEP (new code only)" || bad "replay new-only keep exit $rc" "$out"
+[ $rc -eq 1 ] && has "--new-only with no merged code passing is not a KEEP (nothing shows it passes good code)" "$out" "WEAK - no merged code passed" || bad "replay new-only vacuous exit $rc" "$out"
+out="$(bash "$RETRO" --replay --key review:sleep-in-ui --items 1 --min-flagged 1 --decoy true --decoy "$DECOY" -- '! grep -rq "time.sleep" src' 2>&1)"
+has "--replay ignores a decoy that runs no check" "$out" "IGNORED  decoy        true"
+has "--replay counts only real decoys" "$out" "Decoys passed: 1 of 1"
 printf 'time.sleep\n' > rules/banned.txt
 out="$(bash "$RETRO" --replay --key review:sleep-in-ui -- 'test -f rules/banned.txt && ! grep -rqf rules/banned.txt src' 2>&1)"; rc=$?
 [ $rc -eq 1 ] && ok "--replay without --with misses (the rule file is not in old snapshots)" || bad "replay without --with exit $rc" "$out"
@@ -264,7 +272,7 @@ printf '2026-11-21T08:00:00\ttypes:same-day\taccepted\t1\tfix\n' >> .workflow/re
 printf '2026-11-21T10:00:00\twi-k\tS2\tgate-types\ttypes:same-day\tx\n' >> .workflow/failure-history.tsv
 out="$(bash "$RETRO" 2>&1)"
 has "a failure later on the day of an accepted decision is REGRESSED" "$(section "$out" OFFENDERS)" "| types:same-day | types | 2 | 3 | 2026-11-21 | 0 | REGRESSED (accepted 2026-11-21, 2 hits since)"
-grep -qx '\*.tsv merge=union' .workflow/.gitattributes && ok "--decide sets up the union merge" || bad "no .gitattributes from --decide"
+grep -qx '\*.tsv merge=union text eol=lf' .workflow/.gitattributes && ok "--decide sets up the union merge" || bad "no .gitattributes from --decide"
 grep -qE '	ci:windows-build	accepted' .workflow/retro-decisions.tsv && tail -n 2 .workflow/retro-decisions.tsv | head -n 1 | grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' && ok "--decide writes a timestamp" || bad "decide timestamp" "$(cat .workflow/retro-decisions.tsv)"
 
 # Agent observations (wf.sh observe): listed apart, never counted as measured failures.
@@ -301,6 +309,9 @@ r="$(section "$(bash "$RETRO" 2>&1)" RULES)"
 has "an ast-grep rule's hits reach the ledger (COSTLY when agents trip on it every time)" "$r" "no-swallow | 2026-11-24 | 4 | 3 / 3 | - -> - | COSTLY"
 has "a TID251 sub-key counts for a lint:TID251 rule" "$r" "ban-sleep-e2e | 2026-11-24 | 4 | 3 / 3 |"
 
+n0="$(wc -l < .workflow/rules.tsv)"
+bash "$RETRO" --rule-edit no-swallow 'keep logs in C:\temp\new dir' > /dev/null 2>&1
+[ "$(wc -l < .workflow/rules.tsv)" = "$n0" ] && grep -qF 'keep logs in C:\temp\new dir' .workflow/rules.tsv && ok "a backslash in a rule summary is kept as written (no tab or newline)" || bad "backslash in --rule-edit" "$(cat .workflow/rules.tsv)"
 # Master switch: SELF_AUDIT=false turns every mode off and writes nothing.
 cp .workflow/retro-decisions.tsv "$TMP/dec.before"
 printf 'SELF_AUDIT=false\n' >> .workflow/config.env
@@ -309,7 +320,13 @@ out="$(bash "$RETRO" 2>&1)"; rc=$?
 hasnt "SELF_AUDIT=false: no offenders are listed" "$out" "## OFFENDERS"
 bash "$RETRO" --decide lint:off rejected "should not land" > /dev/null 2>&1
 cmp -s .workflow/retro-decisions.tsv "$TMP/dec.before" && ok "SELF_AUDIT=false: --decide writes nothing" || bad "--decide wrote with SELF_AUDIT=false"
+[ "$(bash "$RETRO" --replay --key k -- true >/dev/null 2>&1; echo $?)" = 2 ] && ok "SELF_AUDIT=false: --replay exits 2 (OFF is never a KEEP)" || bad "--replay exit when off"
+has "SELF_AUDIT=false: --help still prints the usage" "$(bash "$RETRO" --help 2>&1)" "Usage:"
+has "SELF_AUDIT=false is read from the <repo dir> given" "$(cd "$TMP" && bash "$RETRO" "$R" 2>&1)" "OFF: SELF_AUDIT=false"
 sed -i.bak '/^SELF_AUDIT=false$/d' .workflow/config.env && rm -f .workflow/config.env.bak
+printf 'export SELF_AUDIT=False\r\n' >> .workflow/config.env
+has "export SELF_AUDIT=False with a Windows line ending is off too" "$(bash "$RETRO" 2>&1)" "OFF: SELF_AUDIT=false"
+sed -i.bak '/SELF_AUDIT=False/d' .workflow/config.env && rm -f .workflow/config.env.bak
 has "SELF_AUDIT back on: the report runs again" "$(bash "$RETRO" 2>&1)" "## OFFENDERS"
 
 # EXAMPLES: offenders that fit a shipped example rule (wf-rule/examples/index.tsv) are matched to it.

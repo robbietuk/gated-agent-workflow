@@ -33,6 +33,9 @@ Work flows left to right, then down into the build; a hit limit, plan issue or B
 | 5   | Per-slice loop  | `/wf-build`      | Your chat + `wf.sh` + one verifier subagent | Every slice of `outline.md`   | Locked tests, code, one commit per slice, slice reports, `traceability.md`, `build-report.md` | Gate green on the exact tree, **verifier PASS** (you only on a brief) |
 | 6   | PR loop         | `/wf-pr`         | Agent, then you              | Whole branch, `traceability.md`, `decisions.md` | Final CI, `pr-description.md`                             | **Your code read** (agent never merges)                   |
 | 7   | Escalate        | `/wf-escalate`   | You                          | A brief: a cap, a plan issue or a STOP | Dated entry in `decisions.md`, work kept on a backup branch     | You pick resume, rethink or replan                        |
+| 8   | Retro           | `/wf-retro`      | Agent, then you              | `.workflow/failure-history.tsv` (every red gate, CI failure, code-read finding, agent observation) | Numbered proposals, `retro-log.md`, accepted changes on a `wf/retro/<date>` branch | **You answer yes / no / later per item** |
+
+After every PR, `/wf-retro` ranks what keeps failing in this repository and proposes at most 3 fixes, a check first and a written lesson last. Nothing changes without your yes. `SELF_AUDIT=false` turns the whole audit off. The full process: [retro-audit.md](retro-audit.md).
 
 ### Definitions
 
@@ -480,6 +483,8 @@ One page: commands per track, who acts at each gate, and the limits.
 | **Small change**    | `/wf-start` → `/wf-plan` (one slice) → `/wf-build` → `/wf-pr`                                                   | Outline, code read (+ escalations)        |
 | **Any, when stuck** | brief → `/wf-escalate` → resume, `/wf-brainstorm` (rethink) or `/wf-plan` (replan)                          | Pick an option                            |
 | **Kit update**      | `/wf-update` (checks for a newer kit, installs it with a backup)                                        | Confirm the install                       |
+| **After each PR**   | `/wf-retro` (automatic at the end of `/wf-pr`; by hand any time)                                        | Yes / no / later per proposal             |
+| **Checks and rules**| `/wf-audit` (which checks the repo gives agents) → `/wf-rule` (turn a repeat finding into a check)       | Pick what to add                          |
 
 | Limit              | Value       | Then             |
 |--------------------|-------------|------------------|
