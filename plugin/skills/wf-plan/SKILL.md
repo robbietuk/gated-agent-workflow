@@ -1,6 +1,6 @@
 ---
 name: wf-plan
-description: Planning loop of the agentic workflow. Use when the user runs /wf-plan after design approval (feature) or after /wf-start (small change). Drafts outline.md as vertical slices with req IDs, acceptance criteria (verify: test, run or manual), tests to write, files likely touched and risk; checks it with wf.sh check-outline; revises with the user until approved, then hands off to /wf-build (which switches PHASE to build).
+description: Planning stage of the gated agent workflow - turns the approved design or spec into outline.md, vertical slices with acceptance criteria and tests. Use when the user runs /wf-plan, after design approval, after /wf-start on a small change, or when /wf-debug or /wf-escalate sends work back for a replan.
 ---
 
 # wf-plan: vertical slices the user approves

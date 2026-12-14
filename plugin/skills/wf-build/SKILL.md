@@ -1,6 +1,6 @@
 ---
 name: wf-build
-description: Build stage of the agentic workflow. Use when the user runs /wf-build after the outline is approved (PHASE=plan with an approved outline, or PHASE=build). Builds the slices one at a time, in outline order, on the work item branch - this chat writes each slice test-first, wf.sh gates it (build, tests, lint, locked tests, diff guard), one fresh read-only verifier subagent checks it against its acceptance criteria, and wf.sh commits it only when it is green and verified - then runs the branch check and hands over to /wf-pr.
+description: Build stage of the gated agent workflow - builds the approved outline slice by slice, test-first, gated by wf.sh and checked by the verifier subagent. Use when the user runs /wf-build with an approved outline, or to resume a build in progress.
 ---
 
 # wf-build: one writer, one checker, one script

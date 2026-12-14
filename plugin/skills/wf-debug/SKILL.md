@@ -1,6 +1,6 @@
 ---
 name: wf-debug
-description: Bug track of the agentic workflow, and root-cause discipline for any failure. Use when the user runs /wf-debug after /wf-start on a bug - reproduce, lock a failing regression test, find the root cause with evidence, get the user's approval of root cause and fix approach, then hand to /wf-build. Also use mid-build when a failure's cause is not obvious.
+description: Bug track and root-cause discipline of the gated agent workflow. Use when the user runs /wf-debug on a bug work item, or mid-build when a failure's cause is not obvious or fixes keep failing.
 ---
 
 # wf-debug: no fix without a root cause

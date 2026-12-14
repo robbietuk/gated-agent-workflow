@@ -7,18 +7,19 @@ diff between one release tag and the one before it. The format follows
 
 ## [Unreleased]
 
-### Added
+## [3.2.1] - 2026-12-14
 
-- `docs/retro-audit.md`: a "Why it works this way" section with the research the
-  audit is built on (arXiv 2607.13091, 2611.14326, 2611.38501, Lauren Tan, Cursor
-  Bugbot) and where each finding shows up in the kit.
+### Changed
 
-### Fixed
+- Trimmed the skills for tokens (`docs/skill-review.md` has the before/after
+  assessment). All 12 descriptions are now "what it is + Use when ...", about
+  44% shorter; they are in context on every turn. `wf-start`'s first-run setup
+  and four conditional parts of `wf-retro` (review comments, rule upkeep, the
+  gate check, lessons beyond the repo) moved to `references/` files that load
+  only when needed. CI now keeps descriptions short and each `SKILL.md` within
+  about 5,000 tokens.
 
-- The guide and the slide deck now count 12 skills and name `/wf-audit`,
-  `/wf-rule` and `/wf-retro`.
-
-## [3.2.0] - not yet tagged
+## [3.2.0] - 2026-12-14
 
 `/wf-retro`, the self-correcting audit (#34), with the follow-ups from the
 literature check (issue #35, PR #39) and the example rules (issue #36, PR #40),
@@ -165,6 +166,17 @@ both folded into #34.
   `.workflow/lessons.md`; a lesson is for what no check can express.
 - `/wf-audit` and `/wf-rule` start from the matching example when there is
   one.
+
+### Added (docs, #42)
+
+- `docs/retro-audit.md`: a "Why it works this way" section with the research the
+  audit is built on (arXiv 2607.13091, 2611.14326, 2611.38501, Lauren Tan, Cursor
+  Bugbot) and where each finding shows up in the kit.
+
+### Fixed (docs, #42)
+
+- The guide and the slide deck now count 12 skills and name `/wf-audit`,
+  `/wf-rule` and `/wf-retro`.
 
 ## [3.1.0] - 2026-12-11
 

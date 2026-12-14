@@ -1,6 +1,6 @@
 ---
 name: wf-audit
-description: Audit the repository this runs in for deterministic checks that help agents - formatters, linters, type checkers, compiler warning settings, analyzers, import boundaries and banned-API lists - for every language present (C, C++, C#, Python, TypeScript, QML, shell, CI YAML, ...). Use when the user runs /wf-audit, sets up the workflow in a new repo, adds a language, or asks which static analysis a repo is missing. Reports what is enforced, configured but not enforced, or missing, recommends tools and config ranked by value to agents, proposes a fast LINT_CMD and a slow CI_CMD, and writes .workflow/tooling-audit.md. Read-only unless the user approves changes, which go on their own branch. Never loosens a check.
+description: Audits which deterministic checks (formatters, linters, type checkers, compiler warnings, analyzers, import boundaries) a repo gives its agents, for every language in it, and proposes LINT_CMD and CI_CMD. Use when the user runs /wf-audit, sets up the workflow in a new repo, adds a language, or asks which static analysis is missing.
 ---
 
 # wf-audit: which checks does this repo give its agents?

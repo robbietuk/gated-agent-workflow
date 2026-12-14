@@ -1,6 +1,6 @@
 ---
 name: wf-brainstorm
-description: Brainstorm loop of the agentic workflow. Use when the user runs /wf-brainstorm (after /wf-research, or when an escalation or bug root cause says "rethink"). One question at a time, 2-3 approaches with trade-offs, then a short design.md the user approves. Approval leads to /wf-plan.
+description: Design stage of the gated agent workflow - agrees a short design.md with the user before anything is built. Use when the user runs /wf-brainstorm, after /wf-research, or when an escalation or a bug's root cause says the design must be rethought.
 ---
 
 # wf-brainstorm: agree the design before anything is built
