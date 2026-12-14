@@ -118,7 +118,7 @@ refresh `.workflow/kit/`. Details: [Updating](#updating).
 | `/wf-plan` | `outline.md`: thin vertical slices, each with req IDs, acceptance criteria (`verify: test`, `run` or `manual`) and tests to write | Yes: the outline |
 | `/wf-build` (start a new chat) | One commit per slice, each locked test-first, gated by `wf.sh` and passed by the verifier; `build-report.md` | Only if a slice stops with a brief |
 | `/wf-pr` | Final CI once, `pr-description.md` with a traceability table | Yes: your code read. It never merges |
-| `/wf-retro` (runs at the end of `/wf-pr`) | Up to 3 proposed fixes for what keeps failing in this repo, with evidence | Yes: each one, yes / no / later |
+| `/wf-retro` (runs at the end of `/wf-pr`) | Up to 3 proposed fixes for what keeps failing in this repo, with evidence (up to 7 when run by hand); skipped with `RETRO_AFTER_PR=false` or `SELF_AUDIT=false` | Yes: each one, yes / no / later |
 
 Bugs: `/wf-start` -> `/wf-debug` (reproduce, lock a failing test, root cause; you approve) -> `/wf-build` ->
 `/wf-pr`. Small change: `/wf-start` -> `/wf-plan` (one slice) -> `/wf-build` -> `/wf-pr`. When a slice
@@ -213,13 +213,13 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/ci-checks.md` | The repo's CI checks, found on first use |
 | `.workflow/tooling-audit.md` | The last `/wf-audit` report: checks per language, recommendations, proposed commands |
 | `.workflow/findings-ledger.md` | Review findings a tool could have caught, counted across work items; `/wf-rule` turns repeats into rules |
-| `.workflow/failure-history.tsv` | Every red gate, verifier FIX, brief, final-CI failure and code-read send-back, one stable key per line (`lint:E501`, `test:tests/ui/test_x.py::test_btn`, `ci:windows-build`), across work items. Written by `wf.sh`; read by `/wf-retro`. Commit it |
+| `.workflow/failure-history.tsv` | Every red gate, verifier FIX, brief, final-CI failure and code-read send-back, one stable key per line (`lint:E501`, `test:tests/ui/test_x.py::test_btn`, `ci:windows-build`), across work items. Written by `wf.sh`; read by `/wf-retro`. Agents' own observations (`wf.sh observe`) go here too, marked as weaker evidence. Commit it |
 | `.workflow/retro-decisions.tsv`, `.workflow/retro-log.md` | Your yes / no / later on each `/wf-retro` proposal, so a rejected idea is not proposed again until it spreads, and an accepted fix that fails again is flagged |
 | `.workflow/lessons.md` | Repo lessons you accepted from `/wf-retro` (at most 15 lines). `/wf-plan` reads it and `wf.sh slice-start` prints it |
 | `.workflow/rules.tsv`, `.workflow/rules-log.md` | The adaptive rule ledger: each rule `/wf-rule` added, the key it fires as and the keys it targets. Every `/wf-retro` re-checks each rule (used, working, costly); removing one needs your explicit yes. Commit it |
 | `.workflow/work-items.tsv` | One row per work item at the PR stage (head commit, tokens if you gave them), so `/wf-retro` measures per work item, clean ones included, and replays new rules against merged code. Commit it |
 | `.workflow/gate-audit.md` | Dated results of the verifier's independent check of the gate itself (every `GATE_AUDIT_EVERY` work items) |
-| `refs/wf/snap/...` (local git refs) | The failing code at each red gate and recorded finding, kept so `/wf-retro --replay` can test a new rule on it. Never pushed |
+| `refs/wf/snap/...`, `refs/wf/head/...` (local git refs) | The failing code at each red gate and recorded finding, and each work item's head, kept so `retro.sh --replay` can test a new rule on them. Never pushed |
 | `<work item>/allowed-suppressions.txt` | Suppressions you agreed to (`<path>\|<text>\|<decision>`), which the diff guard lets through |
 
 ## Requirements
@@ -505,7 +505,7 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   back at the code read (`wf.sh record`). Nothing reads the chats: agents write what they noticed while it
   is in context (`wf.sh observe`), the slice writer its own redos and friction, `/wf-pr` the trends across
   the work item, and the audit weighs those as weaker evidence than measured failures. When you approve the PR, `/wf-pr` runs `/wf-retro`: it ranks the
-  keys hit in `RETRO_MIN_ITEMS` (2) or more work items, reads the code behind the big ones, and proposes at
+  keys hit in `RETRO_MIN_ITEMS` (2) or more work items, or 3 times in one, reads the code behind the big ones, and proposes at
   most 3 fixes in this repo at the strongest layer (a `/wf-rule` rule, a fast check moved into
   `LINT_CMD`, a work item for a brittle test, a line in `.workflow/lessons.md`). You answer yes / no /
   later per item and can add what you have noticed yourself; nothing changes without a yes, and nothing
@@ -550,6 +550,8 @@ commit of the slice that locked it, committed or not, and prints how to restore 
 - **Research depth:** research scales by question count and code areas, up to `MAX_RESEARCHERS`
   (`.workflow/kit/scaling.md`). The tier of a slice (`TIER_*_LINES`) decides how closely the verifier
   reads; a tier L slice is a planning problem and is briefed for a split.
+- **Self-correcting audit:** `SELF_AUDIT`, `RETRO_AFTER_PR`, `RETRO_MIN_ITEMS`, `RULE_TRIAL_ITEMS`,
+  `GATE_AUDIT_EVERY`, `LESSONS_EXPORT_DIR`: see [docs/retro-audit.md](docs/retro-audit.md#settings).
 - **Lenses:** edit `plugin/agents/verifier.md` to add or change lenses (e.g. cybersecurity, performance).
 - **Templates:** edit `.workflow/kit/templates/` to match your SRS / hazard-analysis IDs and PR template.
 - **Auto-invocation:** the skills allow model invocation with precise descriptions. To make a skill run

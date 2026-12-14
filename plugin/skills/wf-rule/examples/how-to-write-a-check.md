@@ -52,7 +52,8 @@ or at types, and say so in the rule's header.
    comments) or bad and good fixture files, run both ways.
 5. **Wire it in as a warning, then an error:** add it to `LINT_CMD`, run it over the whole repo, fix or
    count the existing hits (more than about 20: a cleanup work item), then raise it to error. `/wf-rule`
-   does steps 1 to 5 for you and commits on its own branch.
+   does steps 1 to 5 for you, replays the rule on this repo's history, adds it as a candidate on trial and
+   commits on its own branch.
 
 ## 4. Worked example: "a test of a numeric input that is not parametrized"
 

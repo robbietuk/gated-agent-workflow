@@ -43,8 +43,8 @@
 #        bash retro.sh --export <tag> <lesson>
 #            copy a proven lesson to LESSONS_EXPORT_DIR/<tag>.md (opt-in shared template; off when empty).
 # Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## EXAMPLES, ## THIS WORK ITEM, ## OBSERVED,
-#         ## DECIDED, ## RULES, ## MEASURE, ## GATE CHECK, ## LEDGER, and ## SHARED LESSONS / ## BUGBOT when there are
-#         any). OFFENDERS and SUMMARY count measured failures only; agent observations (wf.sh
+#         ## DECIDED, ## RULES, ## MEASURE, ## GATE CHECK, ## SHARED LESSONS / ## BUGBOT when there are any, and
+#         ## LEDGER). OFFENDERS and SUMMARY count measured failures only; agent observations (wf.sh
 #         observe) are listed in OBSERVED as weaker evidence. EXAMPLES lists the kit's example rules
 #         (wf-rule/examples/index.tsv) whose pattern fits an offender. Exit 0, or 2 when it cannot run. Dependencies: bash, git, awk, sed, sort.
 set -u

@@ -2,7 +2,7 @@
 
 Ready-to-copy checks for the mistakes agents (and people) keep making, so `/wf-audit`, `/wf-rule` and
 `/wf-retro` can offer a proven rule instead of starting from nothing. **Nothing here is switched on.** A
-repo adopts an example only when the user says yes, and `/wf-retro` then keeps, tightens or retires it as
+repo adopts an example only when the user says yes, and `/wf-retro` then keeps or tightens it; retiring one needs your explicit yes to that rule as
 that repo's own failure history shows.
 
 To write a check of your own, read [how-to-write-a-check.md](how-to-write-a-check.md) (ast-grep, Semgrep

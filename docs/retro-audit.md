@@ -24,7 +24,8 @@ flowchart LR
   L[(".workflow/rules.tsv<br/>rule ledger")] --> C
   C -->|"up to 3 proposals"| U{"You: yes / no / later"}
   U -->|"yes: a rule"| R["/wf-rule: examples, replay,<br/>then a candidate on trial"]
-  U -->|"yes: config, test fix, lesson"| F["wf/retro/&lt;date&gt; branch"]
+  U -->|"yes: config, lesson"| F["wf/retro/&lt;date&gt; branch"]
+  U -->|"yes: brittle test"| W["/wf-start brief<br/>in retro-log.md"]
   R --> L
   U -->|"every answer"| D[(".workflow/<br/>retro-decisions.tsv")]
   D --> C
@@ -76,7 +77,8 @@ repeat failed checks, which are already recorded.
 - each check in the full CI run that fails
 - each thing you send back at the code read, written as a general kind of problem ("no logging on error
   paths"), not one line
-- review comments people left on the GitHub PR, when the audit can reach GitHub
+- review comments people left on the GitHub PR (recorded by `/wf-retro` itself, step 1, when `gh` can
+  reach GitHub)
 
 **Reported by the PR agent** with `wf.sh observe PR ...`: trends across the whole work item, which no
 single slice agent could see. It reads the build report, the decision log, the parked notes, this work
@@ -95,7 +97,7 @@ Its script, `retro.sh`, is read-only and prints:
 
 | Section | What it shows |
 |---|---|
-| SUMMARY | Failures per area: lint, types, build, test, UI, CI, review, process |
+| SUMMARY | Failures per area: lint, types, build, test, UI, CI, review, process. `process:` keys (briefs, limits hit, verifier verdicts) count only here; their causes show up as other keys |
 | OFFENDERS | Measured failures whose key hit 2 or more work items (`RETRO_MIN_ITEMS`), or 3 times in one, most work items first. UI is recognised from paths (`ui/`, `qml`, `widgets/`, `.tsx`, ..., or `RETRO_UI_PATTERN`) |
 | THIS WORK ITEM | What failed in the work item just finished |
 | OBSERVED | The agents' own observations. They are weaker evidence: they can back up an offender, but never make one on their own |
@@ -104,6 +106,9 @@ Its script, `retro.sh`, is read-only and prints:
 | MEASURE | For each decision, its keys per work item before and after; failure lines and tokens per work item |
 | GATE CHECK | Whether the gate is due an independent check (section 8) |
 | LEDGER | Checkable review findings ready for a lint rule |
+| EXAMPLES | Shipped example rules (`wf-rule/examples/`) whose pattern fits an offender. The proposal starts from that example, narrowed to this repo, before writing a new rule |
+| SHARED LESSONS | Only with `LESSONS_EXPORT_DIR`: lessons other repos exported that this one lacks (section 9) |
+| BUGBOT | Only when the repo has `BUGBOT.md` files (section 9) |
 
 Each offender has a status: `open` (new), `REGRESSED` (you accepted a fix and it failed again, so the fix
 did not work), or `REOPENED` (you said no or later, and it has spread to more work items since).
@@ -126,15 +131,18 @@ why when a check cannot do it.
 | Plan gaps, big slices, many escalations | A scoped line in `.workflow/lessons.md`, read by `/wf-plan` |
 
 Each proposal shows the evidence, the cause, the change, its effort and its **success test**: the keys it
-should make disappear. After a PR there are at most 3 proposals; run by hand, up to 7.
+should make disappear. After a PR there are at most 3 items in all (offenders, rule items and gate
+findings together); run by hand, up to 7. If an EXAMPLES row fits, the proposal starts from that example.
 
 ## 6. You decide
 
 Answer **yes**, **no** or **later** for each proposal, and add anything you have noticed yourself. What you
 add is recorded, so the next audit counts it. Every answer goes into `.workflow/retro-decisions.tsv`:
 
-- **yes:** the fix is made on a `wf/retro/<date>` branch, one commit each, with the checks run. You merge
-  it. A rule goes through `/wf-rule` (section 7).
+- **yes:** config and lessons are changed on a `wf/retro/<date>` branch from your base branch, one commit
+  each, with the checks run. You merge it. A rule goes through `/wf-rule` on the same branch (section 7).
+  A brittle test is not fixed there: it becomes a `/wf-start` brief in `retro-log.md`, a bug work item you
+  start.
 - **no / later:** the audit stays quiet about it until it spreads to more work items.
 - An accepted fix that stops working comes back first, as `REGRESSED`.
 
@@ -156,21 +164,26 @@ Every audit then re-checks each rule in the RULES section:
 |---|---|---|
 | WORKING | Its target mistakes dropped | Keep |
 | NOT WORKING | Its targets still come back | A stronger layer or sharper rule, never a second rule |
-| COSTLY | Agents trip on it in most work items | Rewrite its message to name the fix, never weaken it |
+| COSTLY | Agents trip on it in half the work items or more | Rewrite its message to name the fix, never weaken it |
 | QUIET | It has not fired | Replay it: still catching its old failures means it is working |
-| READY TO PROMOTE | Trial done, no false alarms | Make it an error on all code (`--rule-promote`) |
-| FALSE ALARMS | It flagged good code in its trial | A narrower version and a new replay |
+| TOO EARLY | Under 2 work items since it was added | Nothing yet |
+| CANDIDATE, trial n of m | A new rule still in its trial | Nothing yet |
+| CANDIDATE, READY TO PROMOTE | Trial done, no false alarms | Make it an error on all code (`--rule-promote`) |
+| CANDIDATE, FALSE ALARMS | It flagged good code in its trial | A narrower version and a new replay (the only narrowing allowed) |
 
-Rules that overlap are merged (`--rule-merge`) and long ones reworded (`--rule-edit`). Each needs a yes.
+Rules that overlap are merged (`--rule-merge`; the merged rule covers both scopes) and long ones reworded
+(`--rule-edit`). Each needs a yes.
 
 **Removing a rule is hard on purpose.** A rule is never removed because it is inconvenient, costly or
 quiet. The audit asks about that one rule on its own, never in the after-PR batch, and needs your explicit
 yes. It records who approved it (`--rule-retire <id> --approved-by <name>`). The diff guard then shows the
-removal at the code read, as it does for every deleted line of `.workflow/lessons.md`.
+removal at the code read, as it does for a rule row deleted or merged away, and for every deleted line of
+`.workflow/lessons.md`. Deleting a lesson is asked the same way, on its own.
 
 ## 8. The gate checks itself
 
-Every check trusts the gate, and gates miss their own holes. Every `GATE_AUDIT_EVERY` (10) work items, the
+Every check trusts the gate, and gates miss their own holes. Every `GATE_AUDIT_EVERY` (10) work items
+(the first time after the first 10), the
 audit runs `retro.sh --gate` and launches one read-only verifier (`SCOPE=gate`). It looks for ways a broken
 change could still pass: an exit code that can be hidden, a folder no test or lint covers, CI and gate
 drifting apart, a stale suppression. Its findings only ever tighten the gate, and need a yes. Results go
@@ -193,7 +206,7 @@ In `.workflow/config.env`:
 
 | Setting | Default | Effect |
 |---|---|---|
-| `SELF_AUDIT` | `true` | **Master switch.** `false`: no history, snapshots or work-item rows are written; agents skip `observe`, `record` and `usage`; `/wf-pr` skips the trends report and `/wf-retro`; `/wf-rule` skips the ledger, replay and trial; `retro.sh` prints `OFF`. Checks, gates and reviews are unchanged |
+| `SELF_AUDIT` | `true` | **Master switch.** `false`: no history, snapshots or work-item rows are written; agents skip `observe`, `record` and `usage`; `/wf-pr` skips the trends report and `/wf-retro`; `/wf-rule` skips the ledger, replay and trial; `retro.sh` prints `OFF`. Checks, gates, reviews, lessons and rules are unchanged. Lower case `false`; Windows line endings are fine |
 | `RETRO_AFTER_PR` | `true` | Run the audit at the end of `/wf-pr` (`false`: run `/wf-retro` by hand) |
 | `RETRO_MIN_ITEMS` | `2` | Work items a key must hit to count as a repeat |
 | `RETRO_UI_PATTERN` | built in | Regex that marks a test or check as UI |
