@@ -33,8 +33,8 @@
 <p class="mbox m-agent">Lock tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
-<p class="mbox m-you">Show-me + commit</p>
-<p class="loop">↻ fix ≤ 3, next slice</p>
+<p class="mbox m-agent">Verify + commit</p>
+<p class="loop">↻ fix ≤ 1, next slice</p>
 </div>
 <x-shape kind="arrow-right" class="col-arrow"></x-shape>
 <div class="col col-pr">
@@ -43,12 +43,12 @@
 <p class="mbox m-agent">PR description</p>
 <p class="mbox m-agent">Branch review</p>
 <p class="mbox m-you">Your code read</p>
-<p class="loop">↻ fix ≤ 2</p>
+<p class="loop">↻ fix ≤ 1</p>
 </div>
 </div>
-<div class="esc-bar"><p class="esc-txt"><b>Escalate · /wf-escalate:</b> revert, replan, log it. Fired by a hit limit, a review, the show-me or your code read.</p></div>
+<div class="esc-bar"><p class="esc-txt"><b>Escalate · /wf-escalate:</b> a brief, work kept; you pick resume, replan or rethink. Fired by a hit limit, a verifier STOP or your code read.</p></div>
 </div>
-<div class="details grid3">
+<div class="details grid4">
 <div class="dcard">
 <p class="dtitle">PR description</p>
 <p class="dtxt">Summary, req IDs covered, test evidence, decisions from the log, known risks.</p>
@@ -60,6 +60,10 @@
 <div class="dcard">
 <p class="dtitle">Your code read</p>
 <p class="dtxt">Read the code, not just the plan. Approve or send it back. The agent never merges.</p>
+</div>
+<div class="dcard">
+<p class="dtitle">Retro + summary</p>
+<p class="dtxt">/wf-retro proposes fixes for what keeps failing, then summary.md says what was done and what you need to do.</p>
 </div>
 </div>
 <aside>Slice reviews see pieces; the branch review is the one check that sees how the slices fit together. Teams that tried skipping the human code read went back to it.</aside>

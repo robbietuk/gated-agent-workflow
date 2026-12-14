@@ -9,6 +9,43 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.6.0] - 2026-12-14
+
+Cursor is now **Grok Build** (renamed 30 November 2026). The kit and its docs
+follow the new name; entries below this one keep the old name.
+
+### Changed
+
+- User-facing text in the README, docs site, guide, slides, cheat sheet,
+  skills, rule, hooks and scripts says Grok Build instead of Cursor. Paths and
+  identifiers that Grok Build still uses are unchanged: `.cursor/`,
+  `.cursor-plugin/`, `~/.cursor/plugins/local/`, `rules/*.mdc`,
+  `.cursor/hooks.json`, `CURSOR_PLUGIN_ROOT`, `hooks/cursor-hooks.json` and the
+  `cursor-local` layout name in `/wf-update`. Nothing to change in an install.
+- Team marketplace steps follow Grok Build's dashboard: **Plugins & MCPs ->
+  Team marketplaces -> New marketplace -> Import from a repository**.
+- Version requirements read "Grok Build, or Cursor 2.4 or later" (2.5 for
+  plugins).
+
+### Docs
+
+- The docs site's front page has a card for the self-correcting audit and a
+  list of all 12 commands, with links to the latest release and the changelog.
+- The guide has a new section 11, Self-correcting audit (record, rank and
+  propose, you decide, rules proven and trialled with promote / keep / revise /
+  drop, the gate checking itself). Its link to `retro-audit.md` works from the
+  site.
+- The slides have a new slide on the audit (18 slides). The workflow diagrams
+  no longer show a per-slice show-me by you: the verifier's PASS commits a
+  slice, caps are 1 fix round, and an escalation keeps the work and offers
+  resume, replan or rethink. The PR slide adds the retro and closing summary.
+- The workflow picture (`docs/media/image1.png`) adds the retro and is now
+  drawn from `docs/src/media/flow.html`.
+- The cheat sheet's `/wf-build` and `/wf-pr` cards match the current flow, and
+  the README lists `/wf-audit`, `/wf-rule` (with candidate trials) and
+  `/wf-update` under "Run it".
+- The guide's code review table says the verifier re-checks at most once.
+
 ## [3.5.0] - 2026-12-14
 
 ### Added
@@ -663,7 +700,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.5.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.6.0...HEAD
+[3.6.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.3.0...v3.4.0
 [3.3.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.2...v3.3.0

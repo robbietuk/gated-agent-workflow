@@ -1,0 +1,20 @@
+<section id="audit" class="alt" data-transition="fade">
+<p class="eyebrow">Learning from every PR</p>
+<h2>The self-correcting audit</h2>
+<div class="grid3">
+<div class="card">
+<h3>1. Record</h3>
+<p class="txt-sm">Every red gate, verifier verdict, final-CI failure and thing you send back goes to .workflow/failure-history.tsv, with what each agent noticed (wf.sh observe).</p>
+</div>
+<div class="card">
+<h3>2. Rank and propose</h3>
+<p class="txt-sm">/wf-retro runs after every PR: it ranks what keeps coming back and proposes up to 3 fixes, a check first and a written lesson last. You say yes, no or later.</p>
+</div>
+<div class="card">
+<h3>3. Prove the rules</h3>
+<p class="txt-sm">/wf-rule replays a new rule on real failures, then runs it as a candidate for 3 work items. After the trial: promote, keep, revise or drop. Every audit re-checks it.</p>
+</div>
+</div>
+<p class="note">Nothing changes without your yes, and no check is ever loosened. /wf-audit shows which checks the repo gives agents. SELF_AUDIT=false turns the audit off.</p>
+<aside>The audit is what stops the same mistake coming back. It only proposes; you decide. A rule must catch real past failures and pass on good code before it is kept, and it stays on trial until it has shown no false alarms.</aside>
+</section>

@@ -13,7 +13,7 @@
 <p class="num">2</p>
 <p class="stage">Stop hook</p>
 <p class="skill">stop-gate.sh</p>
-<p class="txt-sm">Build and tests as the gate, capped at 5.</p>
+<p class="txt-sm">Build and tests as the gate, capped at 2.</p>
 </div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
 <div class="flow-card">
@@ -30,7 +30,7 @@
 <p class="txt-sm">Lenses and a verify pass before the PR.</p>
 </div>
 </div>
-<p class="note">Start with show-me on every slice. Relax to “slice 1 plus triggers” as escalations become rare.</p>
+<p class="note">Start with the default caps; tune them in .workflow/config.env by how often each fires. From the first PR, /wf-retro proposes fixes for what keeps failing.</p>
 <p class="txt">Watch: escalations per item · rework after PR · time from approved outline to PR.</p>
-<aside>The stop hook is what makes it safe to step back, so it goes in early. The show-me checkpoint is the dial: it starts on every slice and gets relaxed as the numbers earn it.</aside>
+<aside>The stop hook is what makes it safe to step back, so it goes in early. The caps are the dial: they start low, so problems reach you early, and get raised only as the numbers earn it.</aside>
 </section>

@@ -10,7 +10,7 @@ fixes. Built for regulated (medical-device) software, where traceability and hum
 
 - **Docs site:** [robbietuk.github.io/gated-agent-workflow](https://robbietuk.github.io/gated-agent-workflow/) - the guide, slides and cheat sheet as web pages (sources in [`docs/`](docs)).
 - **Guide:** [docs/guide/index.html](docs/guide/index.html) (Markdown source: [docs/guide.md](docs/guide.md)) - tracks, walkthroughs, gates, limits, setup, FAQ.
-- **Slides:** [docs/slides/index.html](docs/slides/index.html) - 17 slides with speaker notes; arrow keys to move.
+- **Slides:** [docs/slides/index.html](docs/slides/index.html) - 18 slides with speaker notes; arrow keys to move.
 - **Self-correcting audit:** [docs/retro-audit.md](docs/retro-audit.md) - how build and PR reporting feed `/wf-retro`, and how it ranks repeats and proposes fixes.
 - **Cheat sheet:** [docs/cheatsheet.html](docs/cheatsheet.html) - one printable page with every command.
 - **Kit:** one plugin in [`plugin/`](plugin) for both Grok Build and Claude Code: install it from this repo as a marketplace, as a local plugin, or copy it into a repo with [`tools/install-into-repo.sh`](tools/install-into-repo.sh). See [Install](#install).
@@ -125,6 +125,10 @@ Bugs: `/wf-start` -> `/wf-debug` (reproduce, lock a failing test, root cause; yo
 `/wf-pr`. Small change: `/wf-start` -> `/wf-plan` (one slice) -> `/wf-build` -> `/wf-pr`. When a slice
 stops, answer its brief with an option number or in your own words; `/wf-escalate` carries it out.
 
+Any time: `/wf-audit` lists which checks the repo gives agents and proposes `LINT_CMD` / `CI_CMD`;
+`/wf-rule` turns a finding that keeps coming back into a lint rule, replayed on real failures and then trialled
+as a candidate for 3 work items (promote, keep on trial, revise or drop); `/wf-update` installs a newer kit.
+
 ### How to use it in Grok Build
 - **One work item, one writer.** Inside a work item, let the kit run its own
   loop: your chat writes, one read-only verifier subagent checks each slice. Don't fan slices out to
@@ -186,7 +190,7 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Grok Build and C
 |---|---|
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
-| `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples. Ships proven example rules for Python and C++ (`skills/wf-rule/examples/`) and a how-to for writing your own check |
+| `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples, replayed on real failures and trialled as a candidate before it counts. Ships proven example rules for Python and C++ (`skills/wf-rule/examples/`) and a how-to for writing your own check |
 | `skills/wf-audit` | `/wf-audit`: checks which formatters, linters, type checkers, compiler warning settings, analyzers and import/ban rules each language in the repo has and enforces, recommends what to add for agents, and proposes `LINT_CMD` / `CI_CMD`. `scripts/audit.sh` is the read-only inventory, `test-audit.sh` its self-test |
 | `skills/wf-retro` | `/wf-retro`: the self-correcting audit. Runs at the end of every `/wf-pr` (and by hand): ranks the failures that keep coming back in this repo (lint, types, tests, UI, final CI, code-read findings), proposes at most 3 repo-level fixes, and applies only the ones you accept. `scripts/retro.sh` is the read-only ranking, `test-retro.sh` its self-test |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
@@ -218,7 +222,7 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/failure-history.tsv` | Every red gate, verifier FIX, brief, final-CI failure and code-read send-back, one stable key per line (`lint:E501`, `test:tests/ui/test_x.py::test_btn`, `ci:windows-build`), across work items. Written by `wf.sh`; read by `/wf-retro`. Agents' own observations (`wf.sh observe`) go here too, marked as weaker evidence. Commit it |
 | `.workflow/retro-decisions.tsv`, `.workflow/retro-log.md` | Your yes / no / later on each `/wf-retro` proposal, so a rejected idea is not proposed again until it spreads, and an accepted fix that fails again is flagged |
 | `.workflow/lessons.md` | Repo lessons you accepted from `/wf-retro` (at most 15 lines). `/wf-plan` reads it and `wf.sh slice-start` prints it |
-| `.workflow/rules.tsv`, `.workflow/rules-log.md` | The adaptive rule ledger: each rule `/wf-rule` added, the key it fires as and the keys it targets. Every `/wf-retro` re-checks each rule (used, working, costly); removing one needs your explicit yes. Commit it |
+| `.workflow/rules.tsv`, `.workflow/rules-log.md` | The adaptive rule ledger: each rule `/wf-rule` added, the key it fires as and the keys it targets, and whether it is still a candidate on trial (with its revision). Every `/wf-retro` re-checks each rule (used, working, costly) and asks you to promote, keep, revise or drop a candidate after its trial; removing one needs your explicit yes. Commit it |
 | `.workflow/work-items.tsv` | One row per work item at the PR stage (head commit, tokens if you gave them), so `/wf-retro` measures per work item, clean ones included, and replays new rules against merged code. Commit it |
 | `.workflow/gate-audit.md` | Dated results of the verifier's independent check of the gate itself (every `GATE_AUDIT_EVERY` work items) |
 | `refs/wf/snap/...`, `refs/wf/head/...` (local git refs) | The failing code at each red gate and recorded finding, and each work item's head, kept so `retro.sh --replay` can test a new rule on them. Never pushed |
@@ -626,6 +630,8 @@ The docs site is plain HTML in [`docs/`](docs). The guide's source is [`docs/gui
 sources are in [`docs/src/slides/`](docs/src/slides) (one HTML file per slide). After editing either, run
 `python3 tools/build_docs.py` (needs `pandoc`) to regenerate `docs/guide/index.html` and `docs/slides/index.html`.
 The cheat sheet ([`docs/cheatsheet.html`](docs/cheatsheet.html)) is edited directly; use its Print button to save a PDF.
+The workflow diagram (`docs/media/image1.png`) is drawn from [`docs/src/media/flow.html`](docs/src/media/flow.html):
+open it in a browser and screenshot the SVG at 1344x738.
 
 ## Credits
 

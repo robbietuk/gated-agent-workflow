@@ -107,7 +107,7 @@
       <div class="ch"><span class="cmd">/wf-start</span><span class="chip c-gate">You + agent</span></div>
       <p class="what">Begin any feature, bug or small change.</p>
       <dl class="rows">
-        <dt>Agent</dt><dd>Picks the track, creates <code>.workflow/&lt;date&gt;-&lt;slug&gt;/</code>, drafts factual questions for research.</dd>
+        <dt>Agent</dt><dd>Picks the track, creates <code>.workflow/&lt;date&gt;-&lt;slug&gt;/</code>, drafts factual questions; approving them starts research.</dd>
         <dt>You</dt><dd>Answer one question at a time; approve the spec (what, why, done, out of scope) or bug report.</dd>
         <dt>Makes</dt><dd><code>spec.md</code> or <code>bug-report.md</code>, <code>questions.md</code>, <code>active.env</code></dd>
       </dl>
@@ -148,8 +148,8 @@
       <p class="what">Build one slice at a time, tests first.</p>
       <dl class="rows">
         <dt>Agent</dt><dd>Slice by slice: <code>wf.sh lock</code> failing tests → implement until <code>wf.sh gate</code> is green (build, tests, lint, locked tests, diff guard; max 2 red runs) → one fresh verifier (max 1 fix round) → <code>wf.sh commit</code>.</dd>
-        <dt>You</dt><dd>See it run with test evidence; <b>approve</b> → commit → next slice.</dd>
-        <dt>Makes</dt><dd>Commits, <code>locked-tests.txt</code>, slice status in <code>outline.md</code></dd>
+        <dt>You</dt><dd>Nothing, unless a slice stops with a <b>brief</b>. The verifier’s PASS and a green gate commit it.</dd>
+        <dt>Makes</dt><dd>One commit per slice, <code>locked-tests.txt</code>, <code>build-report.md</code></dd>
       </dl>
       <div class="ex">Re-run to resume; start a fresh chat if it gets long.</div>
     </div>
@@ -169,7 +169,7 @@
       <dl class="rows">
         <dt>Agent</dt><dd>Re-runs the gate on the final tree, runs the repo’s full CI once (<code>make ci</code>, workflows, or remote), writes the PR description from <code>traceability.md</code>.</dd>
         <dt>You</dt><dd><b>Read the code</b>; approve or send back. You merge — the agent never does.</dd>
-        <dt>Makes</dt><dd><code>pr-description.md</code>, <code>fix(review)</code> commits</dd>
+        <dt>Makes</dt><dd><code>pr-description.md</code>, <code>fix(review)</code> commits; then <code>/wf-retro</code> and <code>summary.md</code></dd>
       </dl>
       <div class="ex">Lenses: safety · concurrency · errors · compatibility · traceability</div>
     </div>

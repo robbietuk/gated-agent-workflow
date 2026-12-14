@@ -16,11 +16,11 @@ This guide explains how to run software features and bug fixes through a staged,
 
 ## 2. The workflow at a glance
 
-A feature runs through seven stages; you hold the gates, the agent does the work between them.
+A feature runs through seven stages and a retro; you hold the gates, the agent does the work between them.
 
-![Feature track: 7 stages, 2 escalation routes](media/image1.png)
+![Feature track: 7 stages and a retro, with escalation routes](media/image1.png)
 
-Feature track · 7 stages, 2 escalation routes
+Feature track · 7 stages and a retro, with escalation routes (source: `docs/src/media/flow.html`)
 
 Work flows left to right, then down into the build; a hit limit, plan issue or BLOCKER goes to Escalate, which routes back to brainstorm (rethink) or plan (replan).
 
@@ -35,7 +35,7 @@ Work flows left to right, then down into the build; a hit limit, plan issue or B
 | 7   | Escalate        | `/wf-escalate`   | You                          | A brief: a cap, a plan issue or a STOP | Dated entry in `decisions.md`, work kept on a backup branch     | You pick resume, rethink or replan                        |
 | 8   | Retro           | `/wf-retro`      | Agent, then you              | `.workflow/failure-history.tsv` (every red gate, CI failure, code-read finding, agent observation) | Numbered proposals, `retro-log.md`, accepted changes on a `wf/retro/<date>` branch | **You answer yes / no / later per item** |
 
-After every PR, `/wf-retro` ranks what keeps failing in this repository and proposes at most 3 fixes, a check first and a written lesson last. Nothing changes without your yes. `SELF_AUDIT=false` turns the whole audit off. The full process: [retro-audit.md](retro-audit.md).
+After every PR, `/wf-retro` ranks what keeps failing in this repository and proposes at most 3 fixes, a check first and a written lesson last. Nothing changes without your yes. `SELF_AUDIT=false` turns the whole audit off. Section 11 has the outline; the full process is in [retro-audit.md](https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md).
 
 ### Definitions
 
@@ -366,7 +366,7 @@ Deterministic checks are the gate; one fresh reader judges what they cannot see;
 | Compares against          | The slice in `outline.md` and `design.md` | `design.md` and every slice                    |
 | Looks for                 | Criteria met with tests that would fail, design followed, lenses | Slices that clash, contracts changed in one slice and used the old way in another |
 | Skips                     | Style, lint, types: the gate proved those | Same                                           |
-| On a code issue           | FIX: the chat fixes, the same verifier re-checks (max 2) | Same                              |
+| On a code issue           | FIX: the chat fixes, the same verifier re-checks (max 1) | Same                              |
 | On a plan issue / BLOCKER | STOP: a brief to you                      | Same                                           |
 
 ### Why one verifier and not many
@@ -402,7 +402,23 @@ Your CI pipeline already defines what passing means in this repo, so the workflo
 
 This is a made-up example to show the format. Note the parts: severity, lens, the code locations and slices, why the slice checks missed it, a concrete failure scenario, and the req ID. A BLOCKER like this stops with a brief, usually answered with a rethink.
 
-## 11. Medical-device notes
+## 11. Self-correcting audit
+
+The workflow learns from its own failures, so the same mistake does not keep coming back. It only proposes; nothing changes in the repo without your yes. The full process, with the research behind it: [retro-audit.md](https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md).
+
+1.  **Record.** `wf.sh` writes every red gate, locked-test edit, cap, verifier FIX or STOP and brief to `.workflow/failure-history.tsv`, each with a stable key (`lint:E501`, `test:tests/test_x.py::test_y`). `/wf-pr` adds each failing final-CI check and each thing you send back at the code read (`wf.sh record`). Agents add what they noticed while it is still in context (`wf.sh observe`): each slice its own redos, `/wf-pr` the trends across the work item. Observations count as weaker evidence.
+
+2.  **Rank and propose.** `/wf-retro` runs at the end of every `/wf-pr` (and by hand any time). It ranks what keeps failing across work items, reads the code behind the big repeat offenders, and proposes at most 3 fixes (7 by hand) at the strongest layer: a `/wf-rule` rule, a fast check moved into `LINT_CMD`, a work item for a brittle test, or a line in `.workflow/lessons.md` as the last resort. Each proposal says how you will know it worked: its keys stop appearing.
+
+3.  **You decide.** Answer yes, no or later per proposal, and add your own observations. Accepted changes go on a `wf/retro/<date>` branch; no check is ever loosened. A rejected idea stays quiet until it spreads again, and an accepted fix that fails again is flagged REGRESSED.
+
+4.  **Rules are proven and trialled.** `/wf-rule` turns a repeat finding into a lint rule, banned API or import boundary with a fix-it message. Before it is kept, `retro.sh --replay` runs it against the real failing code it targets (it must flag it) and recent merged code (it must pass). It then runs as a **candidate** for `RULE_TRIAL_ITEMS` (3) work items. After the trial you choose: **promote** it to an error on all code, **keep it on trial**, **revise** it (you say what it should catch; it goes back into a fresh trial) or **drop** it. Every audit re-checks each rule (WORKING, NOT WORKING, COSTLY, QUIET), and removing one needs your yes to that rule alone.
+
+5.  **The gate checks itself.** Every `GATE_AUDIT_EVERY` (10) work items, `/wf-retro` has the read-only verifier independently check that the gate still catches what it should, and writes the result to `.workflow/gate-audit.md`.
+
+Related commands: `/wf-audit` lists which formatters, linters, type checkers and analyzers each language in the repo has and proposes `LINT_CMD` and `CI_CMD`; `/wf-rule` adds a rule by hand. `SELF_AUDIT=false` in `.workflow/config.env` turns the whole audit off (no history, no retro); the gates, lessons and rules keep working.
+
+## 12. Medical-device notes
 
 The workflow produces evidence that fits a regulated process, but it does not make anything compliant by itself.
 
@@ -417,7 +433,7 @@ The workflow produces evidence that fits a regulated process, but it does not ma
 
 **Map it to your own process.** Work with your QA team to map each stage and artifact onto your SDLC procedures (for example, IEC 62304 activities for software development planning, requirements, design, verification and problem resolution). Decide together which .workflow/ files are records, where they are archived, and who signs what. Treat agent output as a draft that a qualified engineer reviews, as you would any other tool output.
 
-## 12. Setup
+## 13. Setup
 
 The kit is one plugin for Grok Build and Claude Code. Install it once, then let `/wf-start` set up each repo.
 
@@ -459,7 +475,7 @@ The kit is one plugin for Grok Build and Claude Code. Install it once, then let 
 
 - [ ] Decide with your team whether .workflow/ work folders are committed or archived elsewhere
 
-## 13. Rolling it out
+## 14. Rolling it out
 
 Start strict and relax only when the numbers say the agent has earned it.
 
@@ -475,7 +491,7 @@ Start strict and relax only when the numbers say the agent has earned it.
 | Rework after PR (changes asked at your code read or after merge) | Whether gates are catching problems early                  | Down                               |
 | Time from approved outline to PR                                 | Whether the build loop is flowing                          | Down, without the other two rising |
 
-## 14. Troubleshooting and FAQ
+## 15. Troubleshooting and FAQ
 
 Most problems come from setup, a skipped gate, or a context that has grown too long.
 
@@ -495,7 +511,7 @@ Most problems come from setup, a skipped gate, or a context that has grown too l
 
 **I want to change the design halfway through the build.** Run `/wf-escalate` and choose rethink. Don't edit `design.md` silently: the decision log is how reviewers and auditors see why it changed.
 
-## 15. Cheat sheet
+## 16. Cheat sheet
 
 One page: commands per track, who acts at each gate, and the limits.
 
@@ -526,9 +542,9 @@ One page: commands per track, who acts at each gate, and the limits.
 
 - **Always**: never loosen a locked test; never go past a limit; never throw work away; the agent never merges.
 
-- **Files**: `.workflow/<YYYY-MM-DD>-<slug>/` — `spec.md` or `bug-report.md`, `questions.md`, `research.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `locked-tests.txt`. Pointer: `.workflow/active.env`.
+- **Files**: `.workflow/<YYYY-MM-DD>-<slug>/` — `spec.md` or `bug-report.md`, `questions.md`, `research.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `summary.md`, `locked-tests.txt`. Pointer: `.workflow/active.env`.
 
-## 16. Credits
+## 17. Credits
 
 - Brainstorming, planning, build loop, TDD, debugging and review skills are adapted from [obra/superpowers](https://github.com/obra/superpowers) v7.0.2 (MIT, © 2025 Jesse Vincent). See `THIRD-PARTY-NOTICES.md` in the kit.
 
