@@ -18,6 +18,10 @@ as covered. Recommend a switch only when the current tool cannot do what an area
 4. **Warnings as errors**: a warning an agent can ignore is a warning it will ignore.
 5. **Format**: no bugs found, but it removes a whole class of noisy diffs and review comments. Cheap.
 
+**Ready-to-copy configs.** `wf-rule/examples/` (next to this skill) holds proven starter configs and
+rules for Python and C++, each with bad and good examples and the hazard it helps with: offer the one
+that fits a recommendation (`wf-rule/examples/README.md` lists them). Nothing there is on by default.
+
 **Fast vs slow.** The gate runs on every writer stop, so `LINT_CMD` must take seconds: format check, lint,
 type check, on the changed files where the tool is slow on a whole repo. Whole-repo analysis, full
 clang-tidy, Semgrep taint rules, sanitizer builds and coverage thresholds go in `CI_CMD` / the remote CI.

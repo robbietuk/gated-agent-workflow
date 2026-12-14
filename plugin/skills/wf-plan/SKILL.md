@@ -10,7 +10,9 @@ proven by which tests. It is not the code. A plan longer than the code it descri
 
 ## Preconditions
 Read `.workflow/active.env`, then `design.md` (feature), or `spec.md` (small), or `bug-report.md` (bug,
-when /wf-debug sends you here for a multi-slice fix), plus `research.md` and `decisions.md` if present.
+when /wf-debug sends you here for a multi-slice fix), plus `research.md` and `decisions.md` if present,
+and `.workflow/lessons.md` (repo lessons from `/wf-retro`: plan around them, e.g. add the run check a
+lesson asks for to every slice it covers).
 - Feature without an approved design.md: stop, "Run `/wf-brainstorm` first."
 - Set `PHASE=plan`. Name this chat for this stage (rule: **Chat titles**).
 

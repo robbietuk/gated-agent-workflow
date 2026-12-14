@@ -37,7 +37,7 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
 4. `<WF> evidence <S>` and launch one **`verifier`** subagent with that packet verbatim and `SCOPE=slice`.
    Run it in the foreground and wait for its verdict (Grok Build launches subagents in the background
    unless told not to: `run_in_background: false`). Keep its agent ID.
-5. Record its verdict with `<WF> verdict <S> PASS|FIX|STOP`, then:
+5. Record its verdict with `<WF> verdict <S> PASS|FIX|STOP "<for FIX or STOP: the main finding in a few general words>"` (the reason goes into the repo's failure history for `/wf-retro`), then:
    - **MINOR** findings: `<WF> note <S> "<finding>"` each. They never start a fix round.
    - Any finding tagged `[checkable: ...]`, fixed or not: `<WF> note <S> "checkable: <tool - rule>: <finding>"`
      (`/wf-pr` adds these to the findings ledger).
@@ -48,11 +48,20 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    - **A finding you think is wrong**: never drop it silently. Resume the verifier once with your
      counter-evidence (a run, a `file:line`); it decides. If it stands, fix it or brief.
    - **STOP**, or a plan problem you find yourself: **Stop and brief**.
-6. **PASS**: `<WF> commit <S> "<what the slice now does, one line>"`. It refuses unless the gate is green
+6. **Report what you noticed** (skip with `SELF_AUDIT=false`) while it is still in this chat: the audit after the PR (`/wf-retro`) cannot
+   read chats. For each thing in this slice that cost a redo or real friction, and that a better plan,
+   check, tool or doc would have prevented, run `<WF> observe <S> <area> <short-kebab-key> "<what happened,
+   what it cost>"` (areas: plan, tooling, docs, test, ui, lint, types, build, ci, review, process). Examples:
+   a first approach thrown away, a test that needed three tries because of timing, a tool that would not
+   start, a design gap you had to guess around. Use a general key (`qt-event-loop-wait`, not the line
+   number) and reuse one from `.workflow/failure-history.tsv` when it is the same thing. At most 3; none is
+   a fine answer. Failed gates and verdicts are already recorded: do not repeat them.
+   `BUILD_MODE=subagent`: the slice-builder reports its own (it ran the slice); add only what you saw.
+7. **PASS**: `<WF> commit <S> "<what the slice now does, one line>"`. It refuses unless the gate is green
    on this exact tree and the PASS came after the last change. Then tell the user in two lines what the
    slice does and how many fix rounds it took. Label each claim: **measured** (a run in this chat shows
    it), **inferred** (read from the code) or **guess**.
-7. Next slice. After 3 slices in this chat, recommend a new chat named `<topic> · /wf-build` and ask
+8. Next slice. After 3 slices in this chat, recommend a new chat named `<topic> · /wf-build` and ask
    whether to continue here; `<WF> state` picks up where you left off.
 
 ## After the last slice

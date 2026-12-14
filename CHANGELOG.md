@@ -9,7 +9,155 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
-## [3.1.0] - not yet tagged
+## [3.2.0] - not yet tagged
+
+`/wf-retro`, the self-correcting audit (#34), with the follow-ups from the
+literature check (issue #35, PR #39) and the example rules (issue #36, PR #40),
+both folded into #34.
+
+### Added
+
+- **`SELF_AUDIT`** (default true): the master switch for the whole audit.
+  `false`: `wf.sh` writes no history, snapshots or work-item rows;
+  `observe`, `record` and `usage` print SKIPPED; `/wf-pr` skips the trends
+  report and `/wf-retro`; `/wf-rule` skips the ledger, replay and trial;
+  `retro.sh` prints `OFF`. Checks, gates, lessons and rules are unchanged.
+- **`/wf-retro`**, a self-correcting audit that runs at the end of every
+  `/wf-pr` (and by hand). It ranks the failures that keep coming back in
+  this repository across work items (lint and type rules, compiler
+  diagnostics, failing tests, UI tests and checks, final-CI checks, code-read
+  findings), reads the code behind the big repeat offenders, and proposes at
+  most 3 repo-level fixes at the strongest layer: a `/wf-rule` rule, a fast
+  check moved into `LINT_CMD`, a work item for a brittle test, or a line in
+  `.workflow/lessons.md`. The user answers yes / no / later per item and can
+  add their own observations; nothing is applied without a yes, on its own
+  `wf/retro/<date>` branch, and no check is ever loosened.
+- `skills/wf-retro/scripts/retro.sh`: the read-only ranking (offenders,
+  per-area summary, this work item's failures, earlier decisions, ledger rule
+  candidates) and `--decide` to record an answer. Rejected or parked keys stay
+  quiet until they spread again (REOPENED); accepted ones that fail again are
+  flagged REGRESSED. Self-test: `test-retro.sh`.
+- `.workflow/failure-history.tsv`: `wf.sh` now records every red gate (with
+  stable keys parsed from ruff, pyrefly, mypy, eslint, tsc, clang-tidy,
+  gcc/clang, MSVC, dotnet, pytest, ctest and jest output), locked-test edits,
+  caps, verifier FIX/STOP verdicts and briefs.
+- `wf.sh record <area> <key> <text>`: `/wf-pr` records each failing final-CI
+  check and each thing the user sends back at the code read.
+- After a literature check (closed-loop behavioural rules, falsification-gated
+  memory, human-gated self-improvement, Lauren Tan's lint-first pyramid):
+  each proposal states what "works" means (its keys stop appearing), lessons
+  must be scoped and evidence-backed, GitHub PR review comments from people
+  are recorded when `gh` works, and every run proposes pruning: a regressed
+  fix moves to a stronger layer, lessons a check now enforces are deleted.
+- **Agent observations** (`wf.sh observe <S|PR> <area> <key> <text>`): the
+  audit cannot read chats, so agents write what they noticed while it is still
+  in context. Each slice's writer (or slice-builder) reports its own redos and
+  friction before the commit; `/wf-pr` reports trends across the work item
+  before the retro. `/wf-retro` lists them in `## OBSERVED` as weaker evidence:
+  they support an offender, and at most one observation-only proposal is made
+  per run.
+- Failure keys understand ruff's full (multi-line) output and ast-grep's
+  `error[rule-id]:` lines, not only the concise `path:line:col: CODE` form.
+  `wf.sh keys <log>` prints the keys a log would give.
+- The history files are union-merged (`.workflow/.gitattributes`, written by
+  `wf.sh` and `retro.sh`), so parallel branches never conflict on them, and
+  carry timestamps, so a failure later on the day of a decision counts.
+- Settings `RETRO_AFTER_PR` (default true), `RETRO_MIN_ITEMS` (2),
+  `RETRO_UI_PATTERN`.
+- **Adaptive rule ledger** (`.workflow/rules.tsv`, `retro.sh --rule-add`,
+  `--rule-edit`, `--rule-merge`, `--rule-retire`). `/wf-rule` registers each
+  rule with the key it fires as and the keys it targets. Every `/wf-retro`
+  run re-evaluates each active rule: how often it fired, its targets per work
+  item before and after, and a verdict (WORKING, NOT WORKING, COSTLY, QUIET,
+  TOO EARLY). It proposes rewording, merging or a stronger layer to keep the
+  rules few and concise. Removing a rule needs the user's explicit yes to that
+  one rule, asked on its own, and is recorded with who approved it. It is
+  refused during a build, and the diff guard reports every retired rule and
+  every deleted lesson line as a `project-rule` finding, so a person sees each
+  removal at the code read.
+- **Replay test for new rules** (`retro.sh --replay`). Runs a rule in a
+  throwaway worktree at the kept snapshots of the failures it targets (it
+  must flag them) and at recent work items' heads and HEAD (it must pass).
+  `/wf-rule` runs it before keeping a rule; a REFUSE means the rule is not
+  committed.
+- `wf.sh` keeps the failing code of every red gate and `record` as a local
+  commit under `refs/wf/snap/` (working tree and index untouched, never
+  pushed), in a new `snapshot` column of `failure-history.tsv`, and each work
+  item's head under `refs/wf/head/` so replay still finds it after a squash
+  merge. `retro.sh --prune-snaps --keep N` drops the refs of older work items.
+- Ruff `TID251` (banned API) failures are keyed by the banned name
+  (`lint:TID251:time.sleep`), and a rule's fires key covers its sub-keys, so
+  two ban rules can be told apart.
+- **Measurements** (`## MEASURE`): each decision's key per work item before
+  and after, failure lines per work item, and tokens per work item.
+  `.workflow/work-items.tsv` (written by `wf.sh pr`) counts clean work items
+  too; `wf.sh usage <tokens>` records tokens, offered by `/wf-pr`.
+- **Independent check of the gate** (`retro.sh --gate`, verifier
+  `SCOPE=gate`): every `GATE_AUDIT_EVERY` (10) work items the read-only
+  verifier looks for ways a broken change could still pass the gate (hidden
+  exit codes, unchecked folders, CI/gate drift, stale suppressions). Results
+  in `.workflow/gate-audit.md`; findings only ever tighten the gate.
+- **Opt-in lesson export** (`LESSONS_EXPORT_DIR`, `retro.sh --export`):
+  proven lessons can be shared to a folder other repos read; they are offered
+  there one by one. Off by default: lessons stay in the repo.
+- `/wf-retro` lists Cursor Bugbot `BUGBOT.md` files and asks for Bugbot's
+  learned rules once, to flag contradictions with the repo's lessons and rules.
+- **Check first, words last**: `/wf-retro` now tries a deterministic check
+  for every repeat offender (a linter setting, or an ast-grep / Semgrep
+  structural rule) before a written lesson, and says why when it cannot.
+  The order is in `skills/wf-retro/references/check-first.md`; the worked
+  examples are in `/wf-rule`'s how-to (#36).
+- Settings `GATE_AUDIT_EVERY` (default 10) and `LESSONS_EXPORT_DIR` (empty).
+- **From the literature check** (arXiv 2611.14326 falsification-gated memory,
+  Cursor Bugbot learning, Lauren Tan): `--replay` runs **decoys**
+  (`--decoy "<cmd>"`, look-alike code the rule must pass) and needs at least
+  one, plus `--min-flagged` (2) old failures, for a KEEP. Hits in today's
+  code are WEAK, not a refusal; with `--new-only` they are a backlog for a
+  cleanup work item (block new cases first). New rules start as
+  **candidates** for `RULE_TRIAL_ITEMS` (3) work items; `--rule-promote`
+  makes one active once its trial had no false alarms
+  (`review:false-alarm-<id>`). Setting `RULE_TRIAL_ITEMS` (default 3).
+- **Near misses in every example's proof** (literature check: falsification
+  probes, arXiv 2611.14326): each ast-grep rule test lists look-alike code the
+  rule must pass, the Ruff examples' good files carry decoys, and
+  `test-examples.sh` fails if a rule test has none. "Adopting one" adds the
+  step for a repo's own rules.
+- **Example rules** (`skills/wf-rule/examples/`, issue #36): a starter set of
+  proven checks for static analysis and tests, Python first with C++
+  examples. Python: Ruff bug-finding families, TID251 bans with fix-it
+  messages, import-linter boundaries, Pyrefly strict on new code, strict
+  pytest settings, no network in unit tests (pytest-socket), no sleeps in
+  tests and nothing blocking on the Qt GUI thread (ast-grep), Hypothesis
+  property tests, parametrized edge-case tests, a diff-cover floor. C++:
+  clang-tidy starter, strict warning flags, banned C functions and raw
+  new/delete (ast-grep), an ASan/UBSan preset. Each has the config, the
+  agent-facing message, a bad example it flags and a good one it passes,
+  the `/wf-retro` keys it answers and the hazard it helps with. Nothing is
+  switched on: `/wf-audit`, `/wf-rule` and `/wf-retro` offer them.
+- `examples/how-to-write-a-check.md`: how to write your own deterministic
+  check, with one worked example ("a test of a numeric input that is not
+  parametrized") as an ast-grep rule, a Semgrep rule and a Pylint plugin.
+- `examples/test-examples.sh` proves every example; a new CI job runs it with
+  all tools installed.
+- `retro.sh` prints an `## EXAMPLES` section: the shipped examples whose
+  pattern fits each repeat offender (`examples/index.tsv`).
+
+### Changed
+
+- `/wf-pr` records CI and code-read failures and ends with the retro audit
+  (new step 7: trends report, token question, then the retro).
+- `/wf-build` step 6 and the slice-builder agent report each slice's own redos
+  and friction with `wf.sh observe` (at most 3 per slice).
+- The diff guard reports every rule removal in `.workflow/rules.tsv` (retired,
+  merged away or deleted) and every deleted line of `.workflow/lessons.md`.
+- `wf.sh verdict` takes an optional reason; `wf.sh slice-start` prints
+  `.workflow/lessons.md`, and `/wf-plan` reads it.
+- `/wf-retro` proposes a deterministic check before a line in
+  `.workflow/lessons.md`; a lesson is for what no check can express.
+- `/wf-audit` and `/wf-rule` start from the matching example when there is
+  one.
+
+## [3.1.0] - 2026-12-11
 
 ### Added
 
@@ -33,7 +181,7 @@ Nothing yet.
 - `/wf-start` uses `audit.sh` to propose `LINT_CMD` and offers `/wf-audit`.
 - `/wf-rule` reads `.workflow/tooling-audit.md` to pick a tool the repo runs.
 
-## [3.0.0] - not yet tagged
+## [3.0.0] - 2026-12-11
 
 A leaner build stage (proposal: "lean build stage for the gated workflow").
 Research on Grok Build / Cursor subagents, Anthropic, Cognition and HumanLayer

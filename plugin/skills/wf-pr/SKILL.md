@@ -1,6 +1,6 @@
 ---
 name: wf-pr
-description: PR stage of the agentic workflow. Use when the user runs /wf-pr after every slice is done (/wf-build hands over). Proves the branch once more (gate, final CI), writes pr-description.md from what wf.sh recorded, updates the findings ledger, then hands the branch to the user for their code read and sign-off. Never merges or pushes unless the user asks.
+description: PR stage of the agentic workflow. Use when the user runs /wf-pr after every slice is done (/wf-build hands over). Proves the branch once more (gate, final CI), writes pr-description.md from what wf.sh recorded, updates the findings ledger, then hands the branch to the user for their code read and sign-off, and afterwards runs the /wf-retro audit of what keeps failing in this repo. Never merges or pushes unless the user asks.
 ---
 
 # wf-pr: prove it once, describe it, hand it over
@@ -28,7 +28,8 @@ then by `FINAL_CI`:
   (`git push -u origin <DEV_BRANCH>`; never force, never the base branch); otherwise say the pipeline runs
   when the user pushes. Record "Remote CI: pending" in the PR description; the code read lists it as not
   yet proven.
-Failures are findings for step 3. Never silence a check.
+Failures are findings for step 3. Never silence a check. Record each failing check once, so `/wf-retro`
+can see which checks keep failing in this repo: `<WF> record ci <check name> "<first error line>"`.
 
 ## 3. Findings from this stage
 Diff-guard lines, final CI failures and anything the gate turned up. Fix what is a plain defect in at most
@@ -57,11 +58,37 @@ fresh evidence, the manual checks, and where to start reading. Label each claim 
 this turn), **inferred** (read from the code) or **guess**; anything not measured is listed as such.
 **Agent decisions to sign off:** list, as a checklist, every plan change an agent made without the user
 (dated `decisions.md` entries since the outline was approved, including `/wf-escalate` replans). An
-approval covers only the items ticked. None? Say "No agent plan changes to sign off." Then **stop and wait**:
+approval covers only the items ticked. None? Say "No agent plan changes to sign off." Then **stop and wait**.
+Before acting on the answer, record each thing the user sent back, in general terms, so repeats show up:
+`<WF> record review <short-kebab-key> "<what the user found>"` (UI issues: area `ui`). Reuse a key from
+`.workflow/failure-history.tsv` when it is the same kind of problem. Then:
 - **Approves** -> dated `decisions.md` entry "PR approved for submission". Offer to push the branch and open
-  the PR with pr-description.md as the body, and do it **only if the user asks**. The work item is complete.
+  the PR with pr-description.md as the body, and do it **only if the user asks**. The work item is complete;
+  go on to step 7.
 - **Sends back nits** -> fix them (gate, commit, show again). They do not count as rounds.
-- **Sends back anything bigger** -> `/wf-escalate` (reason "code read").
+- **Sends back anything bigger** -> `/wf-escalate` (reason "code read"). Skip step 7 until the work item
+  comes back here and is approved.
+
+## 7. Retro audit (automatic, after the user approves)
+In this order: (a) the trends report, (b) the token question, (c) the retro.
+Skip this whole step, and the `record` calls above, when `.workflow/config.env` has `SELF_AUDIT=false` (the
+audit's master switch; `wf.sh` ignores them then anyway).
+**(a) Report the trends you saw across this work item**, while they are in context: the slice agents
+reported their own steps, so look across them. Read `build-report.md`, `decisions.md`, `notes.md`, the
+work item's lines in `.workflow/failure-history.tsv` and this chat. For each pattern that showed up in two
+or more slices or stages (the same kind of fix round, the same plan gap, one area that took most of the
+redos, the code read finding what the verifier missed), run `<WF> observe PR <area> <short-kebab-key>
+"<the trend, with the slices it covers>"`. At most 3; none is fine. Do not repeat single failures: they
+are recorded already.
+
+**(b)** Ask once (no need to wait if they skip it): "How many tokens did this work item use, if you know (your
+editor's usage view)?" A number: `<WF> usage <tokens>`, so `/wf-retro` can measure whether its changes cost
+or save tokens. No answer: go on.
+**(c)** Once the user has approved (and the branch is pushed or the PR opened, if they asked for that), and
+unless `RETRO_AFTER_PR=false` in `.workflow/config.env`: run the `wf-retro` skill in this chat in its
+**after a PR** mode, with `--item <basename of WORK_DIR>`. It ranks what keeps failing in this repo,
+proposes at most 3 items in all, and waits for the user's yes / no / later on each. It changes
+nothing without a yes. No repeat offenders: it says so in one line. The work item is complete either way.
 
 ## Never
 - Merge, push, force-push, rebase or open a PR without the user asking. (Standing exception from config:

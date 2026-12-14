@@ -1,0 +1,18 @@
+# Example rule (python/no-sleep-in-tests). Retro keys: test:* timeouts and flaky tests, review:sleep-in-test.
+id: py-no-sleep-in-tests
+language: python
+severity: error
+message: >-
+  Do not sleep in a test: a fixed wait is slow when the code is fast and flaky when the machine is slow.
+  Wait for the condition instead: pytest-qt `qtbot.waitUntil(lambda: <condition>, timeout=...)` or
+  `qtbot.waitSignal(...)` for Qt, a polling helper with a timeout for threads, or a fake clock
+  (time-machine / freezegun, or an injected clock) when the code under test waits on time.
+files: ["**/test_*.py", "**/*_test.py", "**/tests/**/*.py", "**/conftest.py"]
+# The polling helper itself is the one place that may sleep.
+ignores: ["**/tests/support/polling.py"]
+rule:
+  any:
+    - pattern: time.sleep($$$)
+    - pattern: sleep($$$)
+    - pattern: asyncio.sleep($$$)
+    - pattern: QTest.qWait($$$)

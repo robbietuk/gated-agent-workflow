@@ -1,0 +1,30 @@
+# Example: clang-tidy starter (cpp/clang-tidy-starter). Needs compile_commands.json
+# (CMAKE_EXPORT_COMPILE_COMMANDS=ON). Fast: clang-tidy-diff on changed lines; slow: run-clang-tidy on all.
+# Start with what the code passes today; add a family per commit. Never remove one to make room.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  cert-err33-c,
+  cert-err34-c,
+  cert-dcl58-cpp,
+  cert-flp30-c,
+  cert-msc50-cpp,
+  cert-msc51-cpp,
+  cppcoreguidelines-init-variables,
+  cppcoreguidelines-narrowing-conversions,
+  cppcoreguidelines-pro-type-member-init,
+  cppcoreguidelines-slicing,
+  cppcoreguidelines-virtual-class-destructor,
+  modernize-use-nullptr,
+  modernize-use-override,
+  performance-*,
+  readability-implicit-bool-conversion
+# Everything enabled above fails the run: a warning an agent can ignore is one it will ignore.
+WarningsAsErrors: '*'
+HeaderFilterRegex: '^(src|include)/'
+CheckOptions:
+  - key: bugprone-narrowing-conversions.WarnOnFloatingPointNarrowingConversion
+    value: true
+  - key: readability-implicit-bool-conversion.AllowPointerConditions
+    value: true

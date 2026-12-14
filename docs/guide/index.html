@@ -224,8 +224,24 @@ only on a brief)</td>
 branch</td>
 <td>You pick resume, rethink or replan</td>
 </tr>
+<tr class="even">
+<td>8</td>
+<td>Retro</td>
+<td><code>/wf-retro</code></td>
+<td>Agent, then you</td>
+<td><code>.workflow/failure-history.tsv</code> (every red gate, CI
+failure, code-read finding, agent observation)</td>
+<td>Numbered proposals, <code>retro-log.md</code>, accepted changes on a
+<code>wf/retro/&lt;date&gt;</code> branch</td>
+<td><strong>You answer yes / no / later per item</strong></td>
+</tr>
 </tbody>
 </table>
+<p>After every PR, <code>/wf-retro</code> ranks what keeps failing in
+this repository and proposes at most 3 fixes, a check first and a
+written lesson last. Nothing changes without your yes.
+<code>SELF_AUDIT=false</code> turns the whole audit off. The full
+process: <a href="retro-audit.md">retro-audit.md</a>.</p>
 <h3 id="definitions">Definitions</h3>
 <ul>
 <li><p><strong>Spec</strong> (<code>spec.md</code>): what you want, why,
@@ -1117,6 +1133,18 @@ lock failing test, root cause) → <code>/wf-build</code> (one slice) →
 <td><code>/wf-update</code> (checks for a newer kit, installs it with a
 backup)</td>
 <td>Confirm the install</td>
+</tr>
+<tr class="even">
+<td><strong>After each PR</strong></td>
+<td><code>/wf-retro</code> (automatic at the end of <code>/wf-pr</code>;
+by hand any time)</td>
+<td>Yes / no / later per proposal</td>
+</tr>
+<tr class="odd">
+<td><strong>Checks and rules</strong></td>
+<td><code>/wf-audit</code> (which checks the repo gives agents) →
+<code>/wf-rule</code> (turn a repeat finding into a check)</td>
+<td>Pick what to add</td>
 </tr>
 </tbody>
 </table>

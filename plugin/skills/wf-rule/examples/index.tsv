@@ -1,0 +1,18 @@
+# Example rules shipped with the kit. retro.sh matches each offender (its key, a space, its example line, lower-cased)
+# against the regex column (POSIX ERE, lower case) and lists the examples that fit. Columns are tab-separated.
+id	language	layer	regex	what it adds
+python/ruff-bug-rules	python	fast	^lint:(b[0-9]|ble|s[0-9]|pt[0-9]|sim|ret|perf|t20)|^review:[^ ]*(blind-except|bare-except|swallow|mutable-default|print|eval|shell)	Ruff B, BLE, S, PT, SIM, RET, PERF, T20 beyond the defaults
+python/banned-apis	python	fast	^lint:tid251|^review:[^ ]*(banned|pickle|wall-clock|datetime-now|random)	Ruff TID251 bans with a fix-it message each (sleep, pickle, random, datetime.now)
+python/import-boundaries	python	fast	^review:[^ ]*(import|layer|boundar)|^lint:[^ ]*import	import-linter: UI must not import device code; layers ui -> services -> device
+python/pyrefly-strict-new-code	python	fast	^types:|^review:[^ ]*(type-hint|annotation|any-type|typing)	Pyrefly strict (annotations, no implicit or explicit Any) on new packages only
+python/pytest-strict	python	fast	^(test|ci):.*(deprecationwarning|warning|xpass|not found in .markers|unknown mark|order)|^review:[^ ]*(marker|warning)	pytest --strict-markers --strict-config, warnings as errors, strict xfail, pytest-randomly
+python/no-network-in-unit-tests	python	fast	^(test|ci):.*(socket|connection ?(refused|error|reset)|getaddrinfo|name or service|network|http)|^review:[^ ]*(network|real-server)	pytest-socket: unit tests cannot open sockets; transports are injected and faked
+python/no-sleep-in-tests	python	fast	^(test|ci|ui):.*(sleep|flak|intermittent|timed? ?out|timeout)|^review:[^ ]*sleep|^lint:py-no-sleep-in-tests	ast-grep: no sleep in tests; qtbot.waitUntil or a polling helper with a timeout
+python/qt-gui-thread	python	fast	^(test|ci|ui|review):.*(freez|block|hang|not responding|gui-thread|gui thread|main-thread|main thread)|^lint:py-no-blocking-on-gui-thread	ast-grep: no sleep, network or process calls in UI code; QTimer and worker threads
+python/property-tests	python	fast	^(test|review):.*(pars|validat|round-?trip|edge-case|edge case|boundar|limit)	Hypothesis property tests for parsers, validators and limits
+python/numeric-tests-parametrized	python	fast	^review:[^ ]*(happy-path|edge-case|parametri|one-value|missing-case)|^lint:(py-numeric-test-not-parametrized|numeric-test-not-parametrized)	Numeric/bool tests must try edge cases: the same check in ast-grep, Semgrep and a Pylint plugin (how-to)
+python/diff-coverage	python	slow	^(ci|review):.*(coverage|untested|no-test|missing-test|no test)	diff-cover: coverage floor on changed lines in CI_CMD
+cpp/clang-tidy-starter	cpp	fast	^(lint|ci|build):.*(bugprone|cert-|cppcoreguidelines|modernize|performance-)|^review:[^ ]*(use-after-move|narrowing|nullptr|uninit)	clang-tidy bugprone, cert and core-guidelines subset, warnings as errors
+cpp/warning-flags	cpp	fast	^build:-w|^ci:.*-w(conversion|shadow|sign)|^review:[^ ]*(conversion|shadow|signed)	-Wall -Wextra -Wpedantic -Wconversion -Wshadow + warnings as errors (MSVC /W4 /WX)
+cpp/banned-functions	cpp	fast	^lint:cpp-|^review:[^ ]*(strcpy|sprintf|rand|raw-new|new-delete|buffer|leak|unsafe-string)	ast-grep: ban strcpy, sprintf, rand; no raw new/delete outside allocators
+cpp/sanitizers	cpp	slow	^(ci|test):.*(sanitizer|heap-buffer|use-after-free|stack-buffer|segfault|sigsegv|leak|undefined behavio)	ASan + UBSan test preset in CI_CMD
