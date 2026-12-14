@@ -1,6 +1,6 @@
 ---
 name: wf-research
-description: Research stage of the agentic workflow. Use when the user runs /wf-research after /wf-start. Sends ONLY questions.md to the read-only researcher subagent and writes research.md (facts with file:line references, no opinions).
+description: Research stage of the gated agent workflow - answers questions.md with facts about the current code through the read-only researcher subagent. Use when the user runs /wf-research, usually after /wf-start.
 ---
 
 # wf-research: facts about the code as it is today

@@ -1,6 +1,6 @@
 ---
 name: wf-update
-description: Update the agentic workflow kit itself. Use when the user runs /wf-update or asks whether there is a newer version of the workflow, its skills or the /wf-* commands. Checks the installed version against the latest release, shows what would change, and on the user's yes installs it in place with a backup. For local Cursor plugins and copy installs that cannot import from GitHub.
+description: Checks for and installs a newer version of the gated agent workflow kit, with a backup. Use when the user runs /wf-update or asks whether there is a newer version of the workflow, its skills or the /wf-* commands.
 ---
 
 # wf-update: check for and install a newer kit

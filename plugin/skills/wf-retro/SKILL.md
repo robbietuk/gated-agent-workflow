@@ -1,6 +1,6 @@
 ---
 name: wf-retro
-description: Self-correcting audit of this repository's workflow. Use when /wf-pr hands a branch over (it runs automatically then, unless RETRO_AFTER_PR=false), when the user runs /wf-retro, or when the user says the same things keep failing. Ranks the failures that keep coming back across work items (gate, lint, types, tests, UI, final CI, verifier and code-read findings) from .workflow/failure-history.tsv, finds the big repeat offenders, proposes one repo-level fix for each at the strongest layer (a check, a config change, a test fix, a repo lesson), and asks the user to accept, reject or park each one. Applies only what the user accepts, on its own branch. Also keeps the repo's rules adaptive (each run checks every rule is used, works and is not slowing work down; rewording and merging are proposed, removing one needs the user's explicit yes), measures whether its changes helped, and periodically has the verifier check the gate itself. Never loosens a check.
+description: Self-correcting audit of this repo's workflow - finds the failures that keep coming back across work items and proposes repo-level fixes for the user to accept or reject. Use when /wf-pr finishes (automatic unless RETRO_AFTER_PR=false), when the user runs /wf-retro, or when the user says the same things keep failing.
 ---
 
 # wf-retro: find what keeps going wrong here, and fix the repo so it stops
@@ -72,12 +72,9 @@ recent history only). It is read-only. It prints:
 
 Trust the counts; do not recount by hand. No history yet: say so in one line and stop.
 
-**Review comments from people (optional, when the PR is on GitHub and `gh` works):** human review is the
-richest source of repeat mistakes, and the code read is only one reviewer. Read the PR's review comments
-(`gh api repos/<owner>/<repo>/pulls/<n>/comments` and `.../reviews`), leave out bots and your own, and
-record each one that names a kind of mistake (not a one-off taste call) with
-`wf.sh record review <short-kebab-key> "<the comment, in general terms>"`, reusing existing keys. Then run
-`<RETRO>` again. No `gh`, no PR, or another host: skip this silently.
+**Review comments from people:** when the PR is on GitHub and `gh` works, read
+`references/review-comments.md` and record them before you go on (human review is the richest source of
+repeat mistakes). Otherwise skip this silently.
 
 ## 2. Look at each offender before proposing anything
 For each offender you will propose (mode caps above), read enough to name the cause, not the symptom:
@@ -163,67 +160,27 @@ for each, so the next retro counts it, and propose a remedy for it the same way 
 
 ## 6. Keep the rules adaptive and few (every run)
 Rules are not added once and forgotten: every run re-evaluates them (RULES), and the set should get
-sharper and smaller over time, not only longer. After the offender proposals, add numbered items for:
-- **`NOT WORKING`**: its targets still come back. Propose the next stronger layer or a sharper version
-  (a lesson becomes a check; a check gets a wider scope or a message that names the fix), never a second
-  rule for the same key. An accepted remedy that is `REGRESSED` is the same case.
-- **`COSTLY`**: agents trip on it in most work items, so each costs a red gate and a fix. The rule is
-  usually right and its message is not steering them: propose a rewrite of the message that names the
-  approved pattern, or a repo lesson that `/wf-plan` reads, never a weaker rule.
-- **`QUIET`**: run `retro.sh --replay` for it, with the check command and decoys recorded for that rule in
-  `.workflow/rules-log.md` (`/wf-rule` writes them there). Still flags its old failures: it is preventing them, keep it.
-  Flags nothing (not running, or the code it guarded is gone): say so; that is evidence for the user, not a
-  removal.
-- **`CANDIDATE`**: a rule in its trial (new or changed code only, or a warning, for `RULE_TRIAL_ITEMS`
-  work items). `READY TO PROMOTE`: propose making it an error on all code (`retro.sh --rule-promote <id>`,
-  a normal yes). `FALSE ALARMS`: it flagged good code (`review:false-alarm-<id>` keys): propose a narrower
-  version and a new replay, never promotion. Narrowing a **candidate** for its recorded false alarms is
-  the one allowed narrowing: it has not yet become a check the repo relies on. A false alarm a person points out at the code read or in a
-  PR reply to a bot is recorded the same way (`wf.sh record review false-alarm-<id> "<text>"`).
-- **Wording and overlap:** rules or lessons that say the same thing, or say it at length. Propose a merge
-  (`retro.sh --rule-merge <id> <into>`: the merged rule covers both scopes, never less than either) or a shorter wording (`--rule-edit`).
-  Lessons: at most 15 lines, each one line. More than 15 active rules: propose merges.
-These need a yes like any other item. Rewording, merging and moving to a stronger layer are normal changes.
+sharper and smaller over time, not only longer. When RULES shows a rule that is `NOT WORKING`, `COSTLY`,
+`QUIET` or `CANDIDATE`, when rules or lessons say the same thing, or when more than 20 work items have
+snapshots (`git for-each-ref refs/wf/head/ | wc -l`, housekeeping), read `references/rule-upkeep.md` and add its numbered items after the offender
+proposals. In short: a rule that does not work gets a stronger layer or a sharper version, never a second
+rule for the same key; a costly one gets a message that names the approved pattern, never a weaker rule;
+a candidate is promoted or narrowed only on the evidence of its trial; overlapping rules are merged
+(`--rule-merge`). These need a yes like any other item.
 
 **Removing a rule is hard on purpose.** A rule is never removed because it is inconvenient, costly or
-quiet. Only when the user, asked about that one rule on its own (never inside the after-PR batch, never
-bundled with other items), answers with an explicit yes: show the rule, its RULES line, its replay result
-and why removal is proposed (a type or a stronger check now makes the mistake impossible, or the code it
-guarded is gone), and ask "Remove rule <id>? This needs your explicit yes." Then record it with
-`retro.sh --rule-retire <id> --approved-by "<the name the user gives when asked, or user>" "<reason>"` (refused during `PHASE=build`) and remove it
-from the tool's config in its own commit, with a `decisions.md` entry. Show the user the line it prints.
-The name alone proves nothing, so the change also shows up where a person reads: the diff guard reports
-every `retired:` status in `rules.tsv` and every deleted line of `.workflow/lessons.md` as a `project-rule`
-finding, and so does a rule row deleted outright or merged away (and a removed check as loosened lint), so it is in front of the user at the code read unless
-their decision is in the allow-file. Deleting a lesson follows the same rule.
-
-**Housekeeping:** `wf.sh` keeps the failing code of each red gate under local `refs/wf/snap/` (the files as
-they were, untracked non-ignored ones included) and each work item's head under `refs/wf/head/`, for the
-replay. When more than 20 work items have them, propose `<RETRO> --prune-snaps --keep 20` as a numbered
-item and run it only on a yes. It deletes only those local refs, never branches or history.
+quiet. Only on the user's explicit yes to that one rule, asked on its own (never inside the after-PR batch),
+recorded with `retro.sh --rule-retire <id> --approved-by "<name>" "<reason>"`. The full procedure is in
+`references/rule-upkeep.md`. Deleting a lesson follows the same rule.
 
 ## 7. Check the gate itself (when GATE CHECK says DUE, or the user asks)
-Every check in the workflow trusts the gate; built-in gates miss their own defects. Run `<RETRO> --gate`
-and launch the `verifier` subagent (read-only) with `SCOPE=gate` and that output as its packet. Its
-findings are proposals in the same numbered list, at most 3 in after-PR mode, each a change that
-**tightens** the gate (a `pipefail`, a test folder added, a stale suppression decision reopened). Then add
-a dated entry to `.workflow/gate-audit.md` (create it with a `# Gate checks` heading):
-`## <YYYY-MM-DD> - verifier: <HOLES n | NO HOLES FOUND>`, one line per finding and the user's answer. That date
-resets the count. Medical-device repos: a changed gate command is a verification-toolchain change.
+Built-in gates miss their own defects, so the read-only `verifier` checks this one with `SCOPE=gate`. Read
+`references/gate-check.md` and follow it. Its findings only ever tighten the gate.
 
 ## 8. Lessons beyond this repo (only when set up)
-- **Export (opt-in, off by default).** With `LESSONS_EXPORT_DIR` set, a repo lesson or rule that is
-  `WORKING` across at least `RETRO_MIN_ITEMS x 2` work items may be offered for the shared template:
-  "Export this lesson to <dir>/<tag>.md for other <language> repos?" On a yes:
-  `<RETRO> --export <tag> "<the lesson line>"`. It writes the folder only; the user commits it there.
-- **Import.** SHARED LESSONS lists lessons other repos exported that this repo does not have. Offer at most
-  2 per run that fit this repo's languages and folders, as normal proposals: each needs a yes, and is
-  rewritten to this repo's scope before it goes into `.workflow/lessons.md`.
-- **Cursor Bugbot.** When BUGBOT lists files, or the user says the repo uses Bugbot: read the `BUGBOT.md`
-  files, and ask the user once to paste Bugbot's learned rules (they live in Cursor's Bugbot dashboard,
-  not in the repo, as far as we know). List any that contradict `.workflow/lessons.md` or `rules.tsv` (one
-  says do X, the other forbids it) as proposals: which one wins, and the edit to the other. Contradictions
-  make agents flip between fixes.
+When `LESSONS_EXPORT_DIR` is set, SHARED LESSONS or BUGBOT lists anything, or the user says the repo uses
+Cursor Bugbot: read `references/beyond-repo.md` (export a working lesson, import another repo's, find
+contradictions with Bugbot's learned rules). Otherwise skip this step.
 
 ## Never
 - Apply, commit or edit anything before the user answers.

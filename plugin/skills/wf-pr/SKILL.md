@@ -1,6 +1,6 @@
 ---
 name: wf-pr
-description: PR stage of the agentic workflow. Use when the user runs /wf-pr after every slice is done (/wf-build hands over). Proves the branch once more (gate, final CI), writes pr-description.md from what wf.sh recorded, updates the findings ledger, then hands the branch to the user for their code read and sign-off, and afterwards runs the /wf-retro audit of what keeps failing in this repo. Never merges or pushes unless the user asks.
+description: PR stage of the gated agent workflow - final checks, the PR description and the user's code read, then the retro audit. Use when the user runs /wf-pr, or when /wf-build hands over after every slice is done.
 ---
 
 # wf-pr: prove it once, describe it, hand it over

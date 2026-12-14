@@ -1,6 +1,6 @@
 ---
 name: wf-rule
-description: Turn review findings that keep coming back into deterministic checks (lint rules, banned APIs, import boundaries, compiler flags). Use when the user runs /wf-rule, when /wf-pr lists rule candidates, or when the user says an agent keeps making the same mistake. Reads .workflow/findings-ledger.md, writes one rule per pattern with an error message that tells the next agent the fix, proves it with good and bad examples, cleans up existing cases, and commits on its own branch for the user to review. Never loosens a check.
+description: Turns a review finding that keeps coming back into a deterministic check (lint rule, banned API, import boundary, compiler flag) with proof that it works. Use when the user runs /wf-rule, when /wf-pr or /wf-retro lists rule candidates, or when the user says an agent keeps making the same mistake.
 ---
 
 # wf-rule: make a repeated mistake impossible to repeat

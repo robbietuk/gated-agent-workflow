@@ -120,6 +120,23 @@ jobs:
           for f in plugin/skills/*/SKILL.md; do grep -q 'Chat titles' "$f" || missing="$missing $f"; done
           [ -z "$missing" ] || { echo "::error::no 'Chat titles' in:$missing"; exit 1; }
 
+      # Descriptions sit in the agent's context on every turn; a body loads only when its skill runs.
+      # Keep descriptions to "what it is + Use when ..." and bodies under the Agent Skills spec's
+      # ~5,000 tokens (about 20,000 characters); conditional detail goes in references/.
+      - name: Skill descriptions stay short and bodies stay within budget
+        if: ${{ !cancelled() }}
+        run: |
+          rc=0
+          for f in plugin/skills/*/SKILL.md; do
+            d="$(sed -n 's/^description: //p' "$f" | head -1)"
+            [ "${#d}" -le 400 ] || { echo "::error::$f description is ${#d} chars (max 400)"; rc=1; }
+            printf '%s' "$d" | grep -q 'Use when' || { echo "::error::$f description has no 'Use when'"; rc=1; }
+            case "$d" in *': '*) echo "::error::$f description has ': ' (breaks the YAML frontmatter; use ' - ')"; rc=1 ;; esac
+            b="$(wc -c < "$f")"
+            [ "$b" -le 20000 ] || { echo "::error::$f is $b bytes (max 20000); move conditional detail to references/"; rc=1; }
+          done
+          exit $rc
+
       - name: New-chat hand-offs propose a title
         if: ${{ !cancelled() }}
         run: |

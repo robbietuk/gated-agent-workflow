@@ -1,6 +1,6 @@
 ---
 name: wf-escalate
-description: Escalation path of the agentic workflow. Use when the user answers a brief from /wf-build or /wf-pr (an option number), runs /wf-escalate, or rejects work at the code read. Carries out the user's choice - resume the slice, replan, rethink, or change the spec - with nothing thrown away, logs the decision, and routes to the right /wf-* command.
+description: Carries out the user's answer to a workflow brief (resume, replan, rethink or change the spec) without losing work. Use when the user answers a /wf-build or /wf-pr brief with an option number, runs /wf-escalate, or rejects work at the code read.
 ---
 
 # wf-escalate: carry out the user's answer

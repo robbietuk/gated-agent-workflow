@@ -13,6 +13,16 @@ diff between one release tag and the one before it. The format follows
   audit is built on (arXiv 2607.13091, 2611.14326, 2611.38501, Lauren Tan, Cursor
   Bugbot) and where each finding shows up in the kit.
 
+### Changed
+
+- Trimmed the skills for tokens (`docs/skill-review.md` has the before/after
+  assessment). All 12 descriptions are now "what it is + Use when ...", about
+  44% shorter; they are in context on every turn. `wf-start`'s first-run setup
+  and four conditional parts of `wf-retro` (review comments, rule upkeep, the
+  gate check, lessons beyond the repo) moved to `references/` files that load
+  only when needed. CI now keeps descriptions short and each `SKILL.md` within
+  about 5,000 tokens.
+
 ### Fixed
 
 - The guide and the slide deck now count 12 skills and name `/wf-audit`,
