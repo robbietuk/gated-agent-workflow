@@ -934,12 +934,14 @@ on; a session-start hook adds the guardrails and maps the names, and
 skills, subagents, rule and hook in the repo's <code>.cursor/</code> and
 sets up <code>.workflow/</code>.</li>
 </ul>
-<p>The plugin contains the 8 workflow skills, <code>/wf-update</code>
-(which updates the kit itself), 3 subagents (the read-only
-<code>verifier</code> and <code>researcher</code>, and the optional
-<code>slice-builder</code> for <code>BUILD_MODE=subagent</code>), the
-<code>wf.sh</code> script, the stop hook and the always-on
-rule.</p></li>
+<p>The plugin contains 12 skills: the 8 workflow stages,
+<code>/wf-audit</code> and <code>/wf-rule</code> (checks and rules),
+<code>/wf-retro</code> (the audit after each PR) and
+<code>/wf-update</code> (which updates the kit itself); 3 subagents (the
+read-only <code>verifier</code> and <code>researcher</code>, and the
+optional <code>slice-builder</code> for
+<code>BUILD_MODE=subagent</code>), the <code>wf.sh</code> script, the
+stop hook and the always-on rule.</p></li>
 <li><p><strong>Run <code>/wf-start</code> in the repo.</strong> On first
 use it creates <code>.workflow/config.env</code> and
 <code>.workflow/kit/</code> (scaling tiers, CI procedure, templates) and
@@ -976,7 +978,8 @@ Cursor (or, after a copy install, the files are in
 <li><p><label><input type="checkbox" />BUILD_CMD and TEST_CMD each run
 cleanly from the repo root in a terminal</label></p></li>
 <li><p><label><input type="checkbox" />Typing /wf- in Cursor chat lists
-the nine skills (the eight stages and
+the 12 skills (the eight stages, <code>/wf-audit</code>,
+<code>/wf-rule</code>, <code>/wf-retro</code> and
 <code>/wf-update</code>)</label></p></li>
 <li><p><label><input type="checkbox" />The three subagents (verifier,
 researcher, slice-builder) appear in Cursor</label></p></li>

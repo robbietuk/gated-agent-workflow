@@ -404,7 +404,7 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
     - **Claude Code**: `/plugin marketplace add robbietuk/gated-agent-workflow`, then `/plugin install gated-agent-workflow@gated-agent-workflow`. Skills are typed as `/gated-agent-workflow:wf-start` and so on; a session-start hook adds the guardrails and maps the names, and "new chat" means `/clear`.
     - **Copy into a repo** (no plugins): `bash tools/install-into-repo.sh /path/to/repo` puts the skills, subagents, rule and hook in the repo's `.cursor/` and sets up `.workflow/`.
 
-    The plugin contains the 8 workflow skills, `/wf-update` (which updates the kit itself), 3 subagents (the read-only `verifier` and `researcher`, and the optional `slice-builder` for `BUILD_MODE=subagent`), the `wf.sh` script, the stop hook and the always-on rule.
+    The plugin contains 12 skills: the 8 workflow stages, `/wf-audit` and `/wf-rule` (checks and rules), `/wf-retro` (the audit after each PR) and `/wf-update` (which updates the kit itself); 3 subagents (the read-only `verifier` and `researcher`, and the optional `slice-builder` for `BUILD_MODE=subagent`), the `wf.sh` script, the stop hook and the always-on rule.
 
 2.  **Run `/wf-start` in the repo.** On first use it creates `.workflow/config.env` and `.workflow/kit/` (scaling tiers, CI procedure, templates) and asks for `TEST_CMD`, `BUILD_CMD` and `CI_CMD` (for example `make ci`). Leave the MAX\_\* limits at their defaults to start. After a plugin update it offers to refresh `.workflow/kit/` and never overwrites your settings.
 
@@ -422,7 +422,7 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
 
 - [ ] BUILD_CMD and TEST_CMD each run cleanly from the repo root in a terminal
 
-- [ ] Typing /wf- in Cursor chat lists the nine skills (the eight stages and `/wf-update`)
+- [ ] Typing /wf- in Cursor chat lists the 12 skills (the eight stages, `/wf-audit`, `/wf-rule`, `/wf-retro` and `/wf-update`)
 
 - [ ] The three subagents (verifier, researcher, slice-builder) appear in Cursor
 

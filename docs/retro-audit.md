@@ -200,6 +200,20 @@ The audit never loosens a check, skips a test or raises a limit, and changes not
 repository without a yes. In medical-device repos, a new check is a change to the verification toolchain;
 the audit says so, so you can log it.
 
+## Why it works this way: the research
+
+The design follows published work on agents that learn rules, checked in December 2026. Coding tools with
+memory (Grok Build memory, Cursor memories) save notes automatically, with no human gate and no test that a
+note helps. The papers below show that a human gate and a test before a lesson is kept are what make it work.
+
+| Source | What it found | Where it shows up here |
+|---|---|---|
+| [Self-Improving AI Coding Agents Through Accumulated Behavioral Rules](https://huggingface.co/papers/2607.13091) (arXiv 2607.13091) | Accepted review comments turned into repo rules: 0 recurrences across 9 error classes; human review was the largest source (39%). The rule file only grew | Code-read send-backs and GitHub review comments are recorded (sections 3 and 4); rules are re-checked and merged (section 7) |
+| [Falsification-Gated Self-Evolution](https://arxiv.org/pdf/2611.14326) (arXiv 2611.14326) | Testing each lesson on target, falsification and regression cases before keeping it: harmful updates 3.6% with the tests, 10.6% without; broad lessons hurt more than narrow ones | `retro.sh --replay` with decoys and merged code; scoped one-line lessons (sections 5 and 7) |
+| [Bounded, Human-Gated Recursive Self-Improvement](https://arxiv.org/pdf/2611.38501) (arXiv 2611.38501) | Only a human applies proposals: 0 of 123 ported rules recurred. Built-in gates missed all 10 gate defects an independent agent found | Yes / no / later per item (section 6); the gate check (section 8); opt-in sharing (section 9) |
+| [All Code Is Slop](https://sozai.app/transcript/all-code-is-slop-lauren-tan-spacexsi/index.md), Lauren Tan | Every correction becomes a deterministic check whose message names the fix; block new cases first, clean up old ones after | Check first, words last (section 5); `--new-only` with a cleanup work item (section 7) |
+| [Cursor Bugbot learned rules](https://forum.cursor.com/t/bugbots-learned-rules-disapeared/167484) | Rules learned per repo by the PR reviewer, with a trial before they apply | Candidate rules on trial (section 7); contradictions with Bugbot checked (section 9) |
+
 ## Settings
 
 In `.workflow/config.env`:
