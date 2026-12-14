@@ -168,8 +168,21 @@ Every audit then re-checks each rule in the RULES section:
 | QUIET | It has not fired | Replay it: still catching its old failures means it is working |
 | TOO EARLY | Under 2 work items since it was added | Nothing yet |
 | CANDIDATE, trial n of m | A new rule still in its trial | Nothing yet |
-| CANDIDATE, READY TO PROMOTE | Trial done, no false alarms | Make it an error on all code (`--rule-promote`) |
-| CANDIDATE, FALSE ALARMS | It flagged good code in its trial | A narrower version and a new replay (the only narrowing allowed) |
+| CANDIDATE, READY TO PROMOTE | Trial done, no false alarms | You choose: promote, keep on trial, revise or drop |
+| CANDIDATE, FALSE ALARMS | It flagged good code in its trial | Revise it (recommended), keep on trial or drop; never promote |
+
+After a trial the four choices are:
+
+- **Promote:** make it an error on all code (`--rule-promote`). Refused until the trial is done with no
+  false alarms.
+- **Keep on trial:** nothing changes; the next audit asks again.
+- **Revise:** the rule does not yet say what you meant. You say what it should catch; the agent reads
+  the rule and its false alarms (`--rule-show`), drafts a new version, replays it with the false alarms as
+  decoys, and on your yes records it with `--rule-revise`. The rule stays a candidate and goes back into
+  a **fresh trial**: its counters and false alarms start again, its revision number goes up, and the old
+  version, your note and the old false alarms stay in `rules-log.md` and the history. This is the only
+  narrowing allowed, and only for a candidate; an active rule is sharpened, never sent back to a trial.
+- **Drop:** removing a rule, asked on its own (below).
 
 Rules that overlap are merged (`--rule-merge`; the merged rule covers both scopes) and long ones reworded
 (`--rule-edit`). Each needs a yes.

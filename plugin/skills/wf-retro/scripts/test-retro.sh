@@ -173,6 +173,30 @@ has "--rule-promote promotes after the trial" "$(bash "$RETRO" --rule-promote ca
 grep -q '	cand	lint:CAND	-	active	' .workflow/rules.tsv && ok "a promoted rule is active" || bad "promote status" "$(cat .workflow/rules.tsv)"
 rm .workflow/config.env; cp "$TMP/rules.keep" .workflow/rules.tsv
 
+# Revise: a candidate rewritten to fit its intent goes back into a fresh trial; its history is kept.
+printf '2026-11-09\trev\tlint:REV\treview:rev-target\tcandidate\tfirst try\n' >> .workflow/rules.tsv
+printf 'RULE_TRIAL_ITEMS=1\n' > .workflow/config.env
+printf '2026-11-10\twi-i\tS1\trecord-review\treview:false-alarm-rev\tflagged a log call in tests/\n' >> .workflow/failure-history.tsv
+has "--rule-show lists the false alarms of the current trial" "$(bash "$RETRO" --rule-show rev 2>&1)" "2026-11-10 | wi-i | flagged a log call in tests/ | yes"
+[ "$(expect_rc bash "$RETRO" --rule-revise rev "no note")" = 2 ] && ok "--rule-revise needs a --note" || bad "revise without note"
+[ "$(expect_rc bash "$RETRO" --rule-revise error-log --note "x" "y")" = 2 ] && ok "--rule-revise refuses an active rule" || bad "revise active"
+out="$(bash "$RETRO" --rule-revise rev --fires lint:REV2 --note "only src/, never tests/" "second try: src/ only" 2>&1)"
+has "--rule-revise starts a fresh trial" "$out" "RULE REVISED rev (revision 1)"
+awk -F'\t' '$2 == "rev" { print $3 "|" $4 "|" $5 "|" $6 "|" $8 }' .workflow/rules.tsv | grep -qx 'lint:REV2|review:rev-target|candidate|second try: src/ only|1' \
+  && ok "--rule-revise rewrites the rule, keeps it a candidate and counts the revision" || bad "revise row" "$(cat .workflow/rules.tsv)"
+grep -q 'REVISED rule rev (revision 1).*Was: first try | fires lint:REV | targets review:rev-target; 1 false alarms.*Why: only src/, never tests/' .workflow/rules-log.md \
+  && ok "--rule-revise logs the old version, its false alarms and the reason" || bad "revise log" "$(cat .workflow/rules-log.md)"
+r="$(section "$(bash "$RETRO" 2>&1)" RULES)"
+has "a revised candidate's counters restart (no false alarms, trial 0 of 1)" "$r" "rev | 2026-11-09 | 0 | 0 / 0 | 0.00 -> - | CANDIDATE (revision 1), trial 0 of 1"
+[ "$(expect_rc bash "$RETRO" --rule-promote rev)" = 2 ] && ok "--rule-promote refuses a revised rule before its fresh trial" || bad "promote right after revise"
+has "--rule-show keeps the earlier false alarm, marked as an earlier trial" "$(bash "$RETRO" --rule-show rev 2>&1)" "flagged a log call in tests/ | no, an earlier trial"
+has "--rule-show shows the revision log" "$(bash "$RETRO" --rule-show rev 2>&1)" "REVISED rule rev (revision 1)"
+printf '%s\twi-r\tS1\tgate-lint\tlint:OTHER\tnew work after the revision\n' "$(date -d '+1 minute' '+%Y-%m-%dT%H:%M:%S' 2>/dev/null || date -v+1M '+%Y-%m-%dT%H:%M:%S')" >> .workflow/failure-history.tsv
+has "a revised candidate is ready after its fresh trial" "$(section "$(bash "$RETRO" 2>&1)" RULES)" "CANDIDATE (revision 1), READY TO PROMOTE"
+has "--rule-promote counts only the fresh trial" "$(bash "$RETRO" --rule-promote rev 2>&1)" "RULE PROMOTED rev"
+sed -i.bak -e '/false-alarm-rev/d' -e '/wi-r/d' .workflow/failure-history.tsv && rm -f .workflow/failure-history.tsv.bak
+rm .workflow/config.env; cp "$TMP/rules.keep" .workflow/rules.tsv
+
 # ---- MEASURE and GATE CHECK ---------------------------------------------------------------------------
 out="$(bash "$RETRO" 2>&1)"; m="$(section "$out" MEASURE)"
 has "MEASURE shows before -> after for a decision" "$m" "build:-Wunused-variable | accepted | 2026-11-06 | 0 / 5 | 2 / 4 | 0.00 -> 0.50"

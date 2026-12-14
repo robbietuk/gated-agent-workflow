@@ -29,6 +29,10 @@
 #            work item, not a refusal. Exit 0 = KEEP, 1 = WEAK or REFUSE, 2 = cannot run or nothing to replay.
 #        bash retro.sh --rule-add <id> <fires key,...> <target key,...|-> <summary>   (starts as a candidate)
 #        bash retro.sh --rule-promote <id>                  (candidate -> active, after its trial)
+#        bash retro.sh --rule-revise <id> [--fires k,...] [--targets k,...|-] --note "<why>" <new summary>
+#            a candidate rewritten to fit its intent better: a fresh trial (counters from now, revision +1);
+#            the old version, the note and the earlier false alarms stay in rules-log.md and the history
+#        bash retro.sh --rule-show <id>                     (the rule, its log and every false alarm: for a revision)
 #        bash retro.sh --rule-edit <id> <new summary>       (reworded or simplified)
 #        bash retro.sh --rule-merge <id> <into id>          (two rules become one; keys move to <into id>)
 #        bash retro.sh --rule-retire <id> --approved-by <person> <reason>
@@ -84,13 +88,14 @@ if [ "${1:-}" = --decide ]; then
 fi
 here() { ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || { echo "retro: not inside a git repository" >&2; exit 2; }; cd "$ROOT" || exit 2; }
 RULES=.workflow/rules.tsv
-RULES_HEAD='added	id	fires	targets	status	summary'
+RULES_HEAD='added	id	fires	targets	status	summary	trial_from	revision'
 rules_set() { # id, column number, value: change one field of a rule's row
   local tmp; tmp="$(mktemp)" || exit 2
   RV="$3" awk -F'\t' -v OFS='\t' -v id="$1" -v c="$2" 'NR > 1 && $2 == id { $c = ENVIRON["RV"] } { print }' "$RULES" > "$tmp" && cat "$tmp" > "$RULES"
   rm -f "$tmp"
 }
 rule_field() { awk -F'\t' -v id="$1" -v c="$2" 'NR > 1 && $2 == id { v = $c } END { print v }' "$RULES" 2>/dev/null; }
+trial_start() { local t; t="$(rule_field "$1" 7)"; [ -n "$t" ] && printf '%s' "$t" || rule_field "$1" 1; } # current trial: since the last revision, else since added
 rules_log() { printf -- '- %s %s\n' "$(date '+%Y-%m-%d')" "$*" >> .workflow/rules-log.md; }
 clean() { printf '%s' "$*" | tr '\t\r\n' '   '; }
 
@@ -112,14 +117,60 @@ case "${1:-}" in
     [ -n "$id" ] || { echo "usage: retro.sh --rule-promote <id>" >&2; exit 2; }
     [ "$(rule_field "$id" 5)" = candidate ] || { echo "retro: no candidate rule $id in $RULES" >&2; exit 2; }
     trial="$(kv RULE_TRIAL_ITEMS)"; case "$trial" in ''|*[!0-9]*) trial=3 ;; esac
-    added="$(rule_field "$id" 1)"
+    added="$(trial_start "$id")"
     since="$( { [ -f .workflow/failure-history.tsv ] && awk -F'\t' 'NR > 1 && NF >= 5 { print $1 "\t" $2 }' .workflow/failure-history.tsv; [ -f .workflow/work-items.tsv ] && awk -F'\t' 'NR > 1 && $2 != "" { print $1 "\t" $2 }' .workflow/work-items.tsv; } \
       | sort | awk -F'\t' -v a="$added" '!s[$2]++ && $1 > a { c++ } END { print c + 0 }')"
     [ "$since" -ge "$trial" ] || { echo "retro: $id has had $since of $trial trial work items (RULE_TRIAL_ITEMS): too early to promote" >&2; exit 2; }
     fa="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="review:false-alarm-$id" -v a="$added" 'NR > 1 && $5 == k && $1 > a { c++ } END { print c + 0 }' .workflow/failure-history.tsv)"
-    [ "${fa:-0}" -eq 0 ] || { echo "retro: $id has ${fa} false alarms (review:false-alarm-$id) in its trial: narrow it (--rule-edit, new replay) before promoting" >&2; exit 2; }
+    [ "${fa:-0}" -eq 0 ] || { echo "retro: $id has ${fa} false alarms (review:false-alarm-$id) in its trial: revise it (--rule-revise, after a new replay) before promoting" >&2; exit 2; }
     rules_set "$id" 5 active; rules_log "promoted rule $id to active after $since trial work items"
     echo "RULE PROMOTED $id: make it an error on all code now (its own commit)."; exit 0 ;;
+  --rule-revise)
+    # A candidate that does not yet match its intent is rewritten and goes back into a fresh trial: its
+    # counters start again from now (column 7) and its revision goes up (column 8). Nothing is lost: the
+    # old version, the reason and the false alarms of the earlier trial go to rules-log.md, and the history
+    # keeps every review:false-alarm-<id> line. Active rules are not revised here: sending one back to a
+    # trial would loosen a check the repo relies on (sharpen it with --rule-edit or a stronger layer).
+    shift; here; id="${1:-}"; shift 2>/dev/null || true
+    fires=""; targets=""; note=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --fires) fires="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --targets) targets="${2:-}"; shift 2 2>/dev/null || shift ;;
+        --note) note="${2:-}"; shift 2 2>/dev/null || shift ;;
+        *) break ;;
+      esac
+    done
+    [ -n "$id" ] && [ -n "$note" ] && [ -n "$*" ] \
+      || { echo "usage: retro.sh --rule-revise <id> [--fires key,...] [--targets key,...|-] --note \"<why: the person's words>\" <new summary>" >&2; exit 2; }
+    st="$(rule_field "$id" 5)"
+    [ "$st" = candidate ] || { [ "$st" = active ] && echo "retro: $id is active: an active rule is not sent back to a trial (that loosens it); sharpen it with --rule-edit or a stronger layer" >&2 || echo "retro: no candidate rule $id in $RULES" >&2; exit 2; }
+    from="$(trial_start "$id")"; rev="$(rule_field "$id" 8)"; case "$rev" in ''|*[!0-9]*) rev=0 ;; esac
+    fa="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="review:false-alarm-$id" -v a="$from" 'NR > 1 && $5 == k && $1 > a { c++ } END { print c + 0 }' .workflow/failure-history.tsv)"
+    old="$(rule_field "$id" 6) | fires $(rule_field "$id" 3) | targets $(rule_field "$id" 4)"
+    [ -n "$fires" ] && rules_set "$id" 3 "$(clean "$fires" | tr -d ' ')"
+    [ -n "$targets" ] && rules_set "$id" 4 "$(clean "$targets" | tr -d ' ')"
+    rules_set "$id" 6 "$(clean "$*")"
+    now="$(date '+%Y-%m-%dT%H:%M:%S')"
+    rules_set "$id" 7 "$now"; rules_set "$id" 8 "$((rev + 1))"
+    rules_log "REVISED rule $id (revision $((rev + 1))), back to a fresh trial from $now. Was: $old; ${fa:-0} false alarms in that trial (since $from). Why: $(clean "$note"). Now: $(rule_field "$id" 6) | fires $(rule_field "$id" 3) | targets $(rule_field "$id" 4)"
+    echo "RULE REVISED $id (revision $((rev + 1))): a fresh trial of RULE_TRIAL_ITEMS work items starts now (new code only or a warning); earlier false alarms are kept in the history and rules-log.md but no longer count."
+    echo "Change the rule in the tool's config to match, in its own commit, after its replay (retro.sh --replay with the old false alarms as decoys)."
+    exit 0 ;;
+  --rule-show)
+    # Everything needed to draft a revision: the rule, its log lines and every false alarm recorded for it.
+    shift; here; id="${1:-}"
+    [ -n "$id" ] || { echo "usage: retro.sh --rule-show <id>" >&2; exit 2; }
+    [ -n "$(rule_field "$id" 2)" ] || { echo "retro: no rule $id in $RULES" >&2; exit 2; }
+    rev="$(rule_field "$id" 8)"
+    echo "RULE $id: $(rule_field "$id" 6)"
+    echo "  status $(rule_field "$id" 5) | fires $(rule_field "$id" 3) | targets $(rule_field "$id" 4) | added $(rule_field "$id" 1) | trial from $(trial_start "$id") | revision ${rev:-0}"
+    echo "LOG (.workflow/rules-log.md):"
+    { [ -f .workflow/rules-log.md ] && grep -F -e " rule $id " -e " rule $id," -e " rule $id:" -e " rule $id (" .workflow/rules-log.md; } || echo "  none"
+    echo "FALSE ALARMS (review:false-alarm-$id: date | work item | what it flagged | in the current trial?):"
+    out="$( [ -f .workflow/failure-history.tsv ] && awk -F'\t' -v k="review:false-alarm-$id" -v a="$(trial_start "$id")" 'NR > 1 && $5 == k { printf "  %s | %s | %s | %s\n", $1, $2, $6, ($1 > a ? "yes" : "no, an earlier trial") }' .workflow/failure-history.tsv)"
+    [ -n "$out" ] && printf '%s\n' "$out" || echo "  none"
+    exit 0 ;;
   --rule-edit)
     shift; here; id="${1:-}"; shift 2>/dev/null || true
     [ -n "$id" ] && [ -n "$*" ] || { echo "usage: retro.sh --rule-edit <id> <new summary>" >&2; exit 2; }
@@ -478,7 +529,7 @@ if [ "$HAVE" = 1 ]; then
       return c }
     FNR == 1 { next }
     FILENAME == decf { if (NF >= 3) { dk[$2] = $3; dd[$2] = $1 } next }
-    FILENAME == rulef { if (NF >= 5) { nr++; rid[nr] = $2; radd[nr] = $1; rf[nr] = $3; rt[nr] = $4; rst[nr] = $5 } next }
+    FILENAME == rulef { if (NF >= 5) { nr++; rid[nr] = $2; radd[nr] = $1; rf[nr] = $3; rt[nr] = $4; rst[nr] = $5; rtr[nr] = (NF >= 7 && $7 != "" ? $7 : $1); rrv[nr] = (NF >= 8 ? $8 + 0 : 0) } next }
     FILENAME == itf { if ($2 != "") { if (!($2 in idate) || $1 < idate[$2]) idate[$2] = $1; if ($4 ~ /^[0-9]+$/) tok[$2] = $4 } next }
     NF >= 5 { if (!($2 in idate) || $1 < idate[$2]) idate[$2] = $1
               if ($4 ~ /^observe/) next   # agent observations: a work item, but never a rule hit or a failure line
@@ -491,19 +542,20 @@ if [ "$HAVE" = 1 ]; then
       print "## RULES (adaptive ledger, " act " active, " cand " candidate: id | added | work items since | fired: times / work items | targets per work item before -> after | verdict)"
       for (r = 1; r <= nr; r++) {
         if (rst[r] != "active" && rst[r] != "candidate") continue
-        n = items(radd[r], ""); ft = hits(rf[r], radd[r], ""); fi = fireditems(rf[r], radd[r])
+        s = (rst[r] == "candidate" ? rtr[r] : radd[r])   # a revised candidate counts from its fresh trial
+        n = items(s, ""); ft = hits(rf[r], s, ""); fi = fireditems(rf[r], s)
         if (rt[r] == "-" || rt[r] == "") { bt = "-"; at = "-"; tb = 0; ta = 0 }
-        else { nb = items("", radd[r]); tb = hits(rt[r], "", radd[r]); ta = hits(rt[r], radd[r], ""); bt = rate(tb, nb); at = rate(ta, n) }
+        else { nb = items("", radd[r]); tb = hits(rt[r], "", radd[r]); ta = hits(rt[r], s, ""); bt = rate(tb, nb); at = rate(ta, n) }
         if (n < 2) v = "TOO EARLY (fewer than 2 work items since it was added)"
         else if (bt != "-" && ta > 0 && at + 0 >= bt + 0) v = "NOT WORKING (its targets did not drop: sharpen the message, widen the scope or move to a stronger layer)"
         else if (fi * 2 >= n) v = "COSTLY (it trips in " fi " of " n " work items: agents keep hitting it; make its message name the fix)"
         else if (ft == 0 && (bt == "-" || ta == 0)) v = "QUIET (no hits since added: it may be preventing the mistake, or not running; --replay shows which)"
         else v = "WORKING"
-        if (rst[r] == "candidate") { fa = hits("review:false-alarm-" rid[r], radd[r], "")
-          if (fa > 0) v = "CANDIDATE, " fa " FALSE ALARMS in its trial (review:false-alarm-" rid[r] "): narrow it before promoting"
-          else if (n < trial) v = "CANDIDATE, trial " n " of " trial " work items (new code only or a warning)"
-          else if (v ~ /^(NOT WORKING|COSTLY)/) v = "CANDIDATE, trial done but " v
-          else v = "CANDIDATE, READY TO PROMOTE (trial done, no false alarms; " v "): ask, then --rule-promote " rid[r] }
+        if (rst[r] == "candidate") { fa = hits("review:false-alarm-" rid[r], s, ""); rv = (rrv[r] > 0 ? " (revision " rrv[r] ")" : "")
+          if (fa > 0) v = "CANDIDATE" rv ", " fa " FALSE ALARMS in its trial (review:false-alarm-" rid[r] "): revise it (--rule-show, then --rule-revise) before promoting"
+          else if (n < trial) v = "CANDIDATE" rv ", trial " n " of " trial " work items (new code only or a warning)"
+          else if (v ~ /^(NOT WORKING|COSTLY)/) v = "CANDIDATE" rv ", trial done but " v ": revise it or keep it on trial"
+          else v = "CANDIDATE" rv ", READY TO PROMOTE (trial done, no false alarms; " v "): ask promote / keep on trial / revise / drop, then --rule-promote " rid[r] }
         printf "%s | %s | %d | %d / %d | %s -> %s | %s\n", rid[r], substr(radd[r], 1, 10), n, ft, fi, bt, at, v
       }
       if (act + cand == 0) print "None in .workflow/rules.tsv yet."

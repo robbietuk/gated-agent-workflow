@@ -16,10 +16,23 @@ After the offender proposals, add numbered items for:
   Flags nothing (not running, or the code it guarded is gone): say so; that is evidence for the user, not a
   removal.
 - **`CANDIDATE`**: a rule in its trial (new or changed code only, or a warning, for `RULE_TRIAL_ITEMS`
-  work items). `READY TO PROMOTE`: propose making it an error on all code (`retro.sh --rule-promote <id>`,
-  a normal yes). `FALSE ALARMS`: it flagged good code (`review:false-alarm-<id>` keys): propose a narrower
-  version and a new replay, never promotion. Narrowing a **candidate** for its recorded false alarms is
-  the one allowed narrowing: it has not yet become a check the repo relies on. A false alarm a person points out at the code read or in a
+  work items). Once its trial is done (`READY TO PROMOTE`, `trial done but ...`) or it has `FALSE ALARMS`
+  (`review:false-alarm-<id>` keys: it flagged good code), give the user four choices for that rule and
+  recommend one: **promote** (an error on all code, `<RETRO> --rule-promote <id>`, a normal yes; refused
+  while it has false alarms), **keep on trial** (nothing changes; asked again next retro), **revise** (it
+  does not yet say what it is for: rewrite it, then a fresh trial) or **drop** (a removal, asked on its
+  own, below). Recommend revise when it has false alarms, promote when it is ready and working.
+  **Revise**, on a yes: take the user's note on what the rule should catch (their words; ask for one line
+  if they gave none), run `<RETRO> --rule-show <id>` (the rule, its log and every false alarm), and draft
+  the new version from the note and the false alarms: its message, scope and pattern, and its keys if they
+  change. Show the draft and get a yes. Then follow `/wf-rule`'s replay for it, with each false alarm's code
+  as a `--decoy` (a REFUSE is not committed; say so and redraft). Change the tool's config in its own commit,
+  then record it with `<RETRO> --rule-revise <id> [--fires <keys>] [--targets <keys>] --note "<the user's
+  note>" "<new summary>"`: it stays a candidate, its revision goes up, and its trial counters and false
+  alarms start again from now. The old version, the note and the earlier false alarms stay in
+  `rules-log.md` and the history. Only candidates are revised; an active rule is sharpened, never sent
+  back to a trial. Narrowing a **candidate** for its recorded false alarms is the one allowed narrowing:
+  it has not yet become a check the repo relies on. A false alarm a person points out at the code read or in a
   PR reply to a bot is recorded the same way (`wf.sh record review false-alarm-<id> "<text>"`).
 - **Wording and overlap:** rules or lessons that say the same thing, or say it at length. Propose a merge
   (`retro.sh --rule-merge <id> <into>`: the merged rule covers both scopes, never less than either) or a shorter wording (`--rule-edit`).

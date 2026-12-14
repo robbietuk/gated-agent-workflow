@@ -107,9 +107,10 @@ For each candidate, on a branch `wf/rule/<slug>` from `BASE_BRANCH` (called from
   it was added to stop (e.g. `review:sleep-in-ui`), or `-`. **A new rule starts as a candidate** (a trial,
   as Bugbot does with learned rules): for `RULE_TRIAL_ITEMS` (3) work items it runs on new or changed code
   only, or as a warning where the tool has one. When the verifier or the user finds it flagging good code,
-  record it: `wf.sh record review false-alarm-<id> "<what it flagged>"`. `/wf-retro` offers promotion once the
-  trial is done with no false alarms (`retro.sh --rule-promote <id>`, a normal yes); then it becomes an
-  error on all code.
+  record it: `wf.sh record review false-alarm-<id> "<what it flagged>"`. `/wf-retro` then offers promote,
+  keep on trial, revise or drop. Promotion (`retro.sh --rule-promote <id>`, a normal yes) needs a finished
+  trial with no false alarms; then it becomes an error on all code. Revise rewrites it from the user's note
+  and its false alarms and starts a fresh trial (`retro.sh --rule-revise`).
 - Add a dated line to `.workflow/rules-log.md` (create it if missing): pattern, rule, tool, examples
   proven, the replay command and decoys, replay result, existing hits fixed, prose retired.
 - Show the user: each rule, its message, the bad/good example output, the hits fixed, and the
