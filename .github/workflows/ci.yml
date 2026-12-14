@@ -362,7 +362,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Release notes come from the right CHANGELOG section
+        run: bash .github/scripts/test-changelog-notes.sh
+
       - name: Manifests are valid JSON
+        if: ${{ !cancelled() }}
         run: |
           for f in plugin/.cursor-plugin/plugin.json plugin/.claude-plugin/plugin.json .cursor-plugin/marketplace.json \
                    .claude-plugin/marketplace.json plugin/hooks/hooks.json plugin/hooks/cursor-hooks.json; do
