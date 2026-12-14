@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-wf.sh - self-test for wf.sh. Builds a throwaway repo and walks one work item through every
 # command: check-outline, slice-start, lock, gate (red, cap, locked test, diff guard, green, reuse),
-# evidence, verdict, note, commit, brief, pr and report.
+# evidence, verdict, note, commit, brief (and unfilled), pr, report and summary.
 #
 # Usage: bash plugin/skills/wf-build/scripts/test-wf.sh     (needs bash and git)
 set -u
@@ -15,6 +15,8 @@ KIT="$TMP_BASE/kit"
 mkdir -p "$KIT/skills/wf-build/scripts" "$KIT/hooks"
 cp "$WF" "$KIT/skills/wf-build/scripts/wf.sh"
 cp "$(dirname "$WF")/../../../hooks/diff-guard.sh" "$KIT/hooks/diff-guard.sh"
+mkdir -p "$KIT/skills/wf-start/kit/templates"
+cp "$(dirname "$WF")/../../wf-start/kit/templates/summary.md" "$KIT/skills/wf-start/kit/templates/summary.md"
 W="bash $KIT/skills/wf-build/scripts/wf.sh"
 
 R="$TMP_BASE/repo dir"           # a space in the path on purpose
@@ -159,11 +161,25 @@ git log -1 --format=%B | grep -q '^Req-IDs: SRS-1' && ok "slice commit has the R
 # ---- brief, pr, report ---------------------------------------------------------------------------------
 expect "slice-start S2 once S1 is done" 0 "SLICE S2" $W slice-start S2
 echo "half done" > src/second
+$W verdict S2 STOP "AC1 contradicts the spec" > /dev/null 2>&1
 expect "brief keeps the work on a backup branch" 0 "Work kept on wf-backup/2026-01-01-demo/S2-1" $W brief S2 "plan issue"
 git show wf-backup/2026-01-01-demo/S2-1:src/second 2>/dev/null | grep -q 'half done' && ok "the backup branch holds the uncommitted work" || bad "backup branch content"
 [ -f src/second ] && ok "brief leaves the working tree as it was" || bad "brief changed the working tree"
 grep -q '^PHASE=escalated' .workflow/active.env && ok "brief sets PHASE=escalated" || bad "brief PHASE"
 grep -q 'Brief: S2 - plan issue' $D/decisions.md && ok "brief starts the decisions.md entry" || bad "decisions.md entry"
+B="$(sed -n '/Brief: S2 - plan issue/,$p' $D/decisions.md)"
+for want in "**What we're doing.** Work item 2026-01-01-demo (feature), slice S2 (2 of 2): second change." \
+            "- S1: done (" "make it pass" "- S2: this slice, stopped here." "0 red gate run(s)" "1 STOP" \
+            "Verifier's last finding: AC1 contradicts the spec" "**What we're stuck on.**" "**Why we're stuck.**" \
+            "3. <option 3>" "Or reply with your own instruction." "Safe: the work is kept on \`wf-backup/2026-01-01-demo/S2-1\`"; do
+  printf '%s' "$B" | grep -qF -- "$want" && ok "brief has: $want" || bad "brief has: $want" "$B"
+done
+printf '%s' "$B" | awk '/What we.re doing/{a=NR} /What we.ve done/{b=NR} /What we.re stuck on/{c=NR} /What we need from you/{d=NR} END{exit !(a<b && b<c && c<d)}' \
+  && ok "brief order: context, progress, blocker, decision last" || bad "brief order" "$B"
+expect "unfilled lists the fields still to fill" 1 "<the blocker in one or two plain sentences>" $W unfilled brief
+sed -i.bak -E '/Brief: S2/,$ { /^- Decision: /! s/<[a-z][^<>]* [^<>]*>/filled/g; }' $D/decisions.md && rm -f $D/decisions.md.bak
+expect "unfilled passes a filled brief (Decision is left for /wf-escalate)" 0 "FILLED" $W unfilled brief
+sed -i.bak 's/^- Decision: <filled by .*/- Decision: option 2, resume with the hint/' $D/decisions.md && rm -f $D/decisions.md.bak
 sed -i.bak 's/^PHASE=.*/PHASE=build/' .workflow/active.env && rm -f .workflow/active.env.bak
 expect "slice-start resumes an escalated slice with its work in place" 0 "RESUME S2" $W slice-start S2
 grep -q '^RED_RUNS=0' $D/slices/S2.env && grep -q '^STATUS=started' $D/slices/S2.env && ok "resume gives a fresh budget" || bad "resume state" "$(cat $D/slices/S2.env)"
@@ -175,6 +191,15 @@ expect "pr writes the traceability matrix" 0 "TRACEABILITY=" $W pr
 grep -q '| SRS-1 | S1 | tests/state_test.sh |' $D/traceability.md && ok "traceability maps req -> slice -> test" || bad "traceability" "$(cat $D/traceability.md)"
 grep -q 'rename x to state_value' $D/traceability.md && ok "pr lists parked notes" || bad "parked notes"
 expect "report counts gate runs and verdicts" 0 "| S1 | done |" $W report
+expect "summary writes the closing summary from the template" 0 "SUMMARY=$D/summary.md" $W summary
+for want in "# Work item summary: 2026-01-01-demo" "| S1 | the state says pass | make it pass |" "- 2026-" "Brief: S2 - plan issue: option 2, resume with the hint" \
+            "Traceability: 1 requirement" "[S1] AC2 (verify: manual)" "## What we need from you"; do
+  grep -qF -- "$want" $D/summary.md && ok "summary has: $want" || bad "summary has: $want" "$(cat $D/summary.md)"
+done
+grep -q '@@' $D/summary.md && bad "summary left a @@ token" "$(grep '@@' $D/summary.md)" || ok "summary replaces every @@ token"
+expect "unfilled lists the summary's open fields" 1 "UNFILLED" $W unfilled summary
+sed -i.bak -E 's/<[a-z][^<>]* [^<>]*>/filled/g' $D/summary.md && rm -f $D/summary.md.bak
+expect "unfilled passes a filled summary" 0 "FILLED" $W unfilled summary
 echo "# tampered" >> tests/state_test.sh
 expect "the branch gate catches an earlier slice's locked test" 3 "tests/state_test.sh" $W gate PR
 git checkout -q -- tests/state_test.sh

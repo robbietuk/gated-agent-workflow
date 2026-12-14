@@ -1,6 +1,6 @@
 ---
 name: wf-pr
-description: PR stage of the gated agent workflow - final checks, the PR description and the user's code read, then the retro audit. Use when the user runs /wf-pr, or when /wf-build hands over after every slice is done.
+description: PR stage of the gated agent workflow - final checks, the PR description and the user's code read, then the retro audit and a closing summary. Use when the user runs /wf-pr, or when /wf-build hands over after every slice is done.
 ---
 
 # wf-pr: prove it once, describe it, hand it over
@@ -66,8 +66,8 @@ Before acting on the answer, record each thing the user sent back, in general te
   the PR with pr-description.md as the body, and do it **only if the user asks**. The work item is complete;
   go on to step 7.
 - **Sends back nits** -> fix them (gate, commit, show again). They do not count as rounds.
-- **Sends back anything bigger** -> `/wf-escalate` (reason "code read"). Skip step 7 until the work item
-  comes back here and is approved.
+- **Sends back anything bigger** -> `/wf-escalate` (reason "code read"). Skip steps 7 and 8 until the
+  work item comes back here and is approved.
 
 ## 7. Retro audit (automatic, after the user approves)
 In this order: (a) the trends report, (b) the token question, (c) the retro.
@@ -89,6 +89,15 @@ unless `RETRO_AFTER_PR=false` in `.workflow/config.env`: run the `wf-retro` skil
 **after a PR** mode, with `--item <basename of WORK_DIR>`. It ranks what keeps failing in this repo,
 proposes at most 3 items in all, and waits for the user's yes / no / later on each. It changes
 nothing without a yes. No repeat offenders: it says so in one line. The work item is complete either way.
+
+## 8. Closing summary (always last)
+After everything else, the retro included (straight after the approval when step 7 is skipped), run
+`<WF> summary`. It writes `$WORK_DIR/summary.md` from `.workflow/kit/templates/summary.md` with the slices,
+the decisions and escalations (with how each was answered) and the checks filled in. Fill its `<...>`
+fields: the goal in one sentence, how it was done (two or three sentences from `design.md`), final CI,
+what the retro proposed and the user's answer to each, and **what we need from you**: a checklist of the
+user's actions with the exact command or link (merge the PR, manual checks, push, tag), or "Nothing".
+Check with `<WF> unfilled summary`, show it as it is, and stop. The user may read it cold, days later.
 
 ## Never
 - Merge, push, force-push, rebase or open a PR without the user asking. (Standing exception from config:

@@ -53,7 +53,7 @@ it is large and suggest splitting the PR.
 Rules for every tier:
 - Hazard IDs in scope or a high risk flag: say so in the verifier's prompt; it reads the safety lens first.
 - **MINOR findings never start a fix round**: `wf.sh note` parks them for the code read.
-- Fix rounds are capped at `MAX_VERIFY_ROUNDS` (2). A fix round **resumes the same verifier** with only its
+- Fix rounds are capped at `MAX_VERIFY_ROUNDS` (1). A fix round **resumes the same verifier** with only its
   open findings and the fix diff; it does not start a new one.
 
 ## 5. Research plan (`/wf-research`, and `/wf-debug` when it researches)

@@ -9,6 +9,46 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.3.0] - 2026-12-14
+
+Escalations and hand-backs give clear context (#41).
+
+### Changed
+
+- **Briefs stand alone.** The user often runs other work in parallel and reads a
+  brief cold. `wf.sh brief` now writes it in a fixed order: what we're doing
+  (work item, slice and goal, branch), what we've done (every slice's state and
+  commit, what is in place, each attempt and why it did not work), what we're
+  stuck on (with the verifier's last finding and the failing lines of the last
+  gate run quoted, not only a path), why we're stuck, and what we need from you
+  (the decision as one statement and exactly 3 options, one recommended). The
+  script fills the context, progress, counts and evidence; the agent fills the
+  rest.
+- `/wf-escalate` takes the user's own words as an answer, not only an option
+  number, and shows an unanswered brief again in full.
+- The `slice-builder` returns `Tried:` and `Evidence:` lines when it escalates.
+- Every hand-back stands alone (rule): what we're doing, what happened, what we
+  need from you. Stage hand-offs recap what the stage produced before asking to
+  continue.
+- **Lower retry caps**, so a problem the agents cannot fix quickly reaches you
+  early: `MAX_STOP_RUNS` 5 -> 2, `MAX_VERIFY_ROUNDS` 2 -> 1,
+  `MAX_SAME_FAILURE` 3 -> 2 (it only matters when `MAX_STOP_RUNS` is raised).
+  Existing repos keep the values in their `.workflow/config.env`; change them
+  there to adopt the new ones.
+
+### Added
+
+- `wf.sh unfilled [brief|summary|<file>]`: lists the `<...>` fields still to fill
+  (exit 1 if any). Run before showing a brief or the summary.
+- **Closing summary**: the last step of `/wf-pr`, after the approval and the
+  retro audit, runs `wf.sh summary`. It writes `summary.md` in the work item
+  from the new template `kit/templates/summary.md`: what we did (each slice,
+  result, commit), how (the approach, and each decision and escalation with how
+  it was answered), the checks, what the retro proposed and the answers, and
+  what we need from you. Edit the template to change the format.
+- CI checks that the skills keep the brief, the free-form answer and the
+  summary.
+
 ## [3.2.2] - 2026-12-14
 
 ### Added (repository)
@@ -585,7 +625,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.2...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.3.0...HEAD
+[3.3.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.2...v3.3.0
 [3.2.2]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.1...v3.2.2
 [3.2.1]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.2.0...v3.2.1
 [3.2.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.1.0...v3.2.0

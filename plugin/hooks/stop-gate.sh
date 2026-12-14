@@ -113,7 +113,7 @@ slice_get() { sed -n "s/^[[:space:]]*$1=//p" "$SLICE_ENV" 2>/dev/null | tail -n 
 BUILD_MODE=""; MAX_STOP_RUNS=""
 # shellcheck disable=SC1091
 [ -f .workflow/config.env ] && . .workflow/config.env
-case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=5 ;; esac
+case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=2 ;; esac
 
 # Which stop gates (see the header).
 if [ "$HOST" != claude ]; then

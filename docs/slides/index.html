@@ -513,7 +513,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 </div>
 <div class="dcard">
 <p class="dtitle">Branch review</p>
-<p class="dtxt">One branch verifier when there are 2+ slices, then the repo’s full CI once. Max 2 fix rounds.</p>
+<p class="dtxt">One branch verifier when there are 2+ slices, then the repo’s full CI once. Max 1 fix round.</p>
 </div>
 <div class="dcard">
 <p class="dtitle">Your code read</p>
@@ -558,7 +558,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
 <p class="mbox m-you">Show-me + commit</p>
-<p class="loop">↻ fix ≤ 3, next slice</p>
+<p class="loop">↻ fix ≤ 1, next slice</p>
 </div>
 <x-shape kind="arrow-right" class="col-arrow"></x-shape>
 <div class="col col-pr">
@@ -567,7 +567,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <p class="mbox m-agent">PR description</p>
 <p class="mbox m-agent">Branch review</p>
 <p class="mbox m-you">Your code read</p>
-<p class="loop">↻ fix ≤ 2</p>
+<p class="loop">↻ fix ≤ 1</p>
 </div>
 </div>
 <div class="esc-bar"><p class="esc-txt"><b>Escalate · /wf-escalate:</b> revert, replan, log it. Fired by a hit limit, a review, the show-me or your code read.</p></div>
@@ -575,19 +575,19 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <div class="details grid4">
 <div class="dcard">
 <p class="dtitle">Implement</p>
-<p class="dtxt">Stop hook: 5 runs, then escalate.</p>
+<p class="dtxt">Gate: 2 red runs, then a brief.</p>
 </div>
 <div class="dcard">
 <p class="dtitle">Slice review</p>
-<p class="dtxt">3 fix rounds, then escalate.</p>
+<p class="dtxt">1 fix round, then a brief.</p>
 </div>
 <div class="dcard">
 <p class="dtitle">PR fixes</p>
-<p class="dtxt">2 rounds, then escalate.</p>
+<p class="dtxt">1 round, then a brief.</p>
 </div>
 <div class="dcard">
 <p class="dtitle">Escalation</p>
-<p class="dtxt">Revert the slice, log it, then rethink or replan. Never loosen a locked test.</p>
+<p class="dtxt">A brief that stands alone: what we did, where we're stuck and why, 3 options. Work is kept; never loosen a locked test.</p>
 </div>
 </div>
 
@@ -636,7 +636,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <p class="code-line">3. Verifier keeps findings with exact</p>
 <p class="code-line">   failing inputs and state</p>
 <p class="code-line">4. Rank BLOCKER / IMPORTANT / NIT</p>
-<p class="code-line">5. NIT fix · IMPORTANT fix (max 2)</p>
+<p class="code-line">5. NIT fix · IMPORTANT fix (max 1)</p>
 <p class="code-line">   BLOCKER escalate</p>
 </div>
 <div class="card card-you">

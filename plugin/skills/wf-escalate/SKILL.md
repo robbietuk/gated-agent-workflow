@@ -1,6 +1,6 @@
 ---
 name: wf-escalate
-description: Carries out the user's answer to a workflow brief (resume, replan, rethink or change the spec) without losing work. Use when the user answers a /wf-build or /wf-pr brief with an option number, runs /wf-escalate, or rejects work at the code read.
+description: Carries out the user's answer to a workflow brief (resume, replan, rethink or change the spec) without losing work. Use when the user answers a /wf-build or /wf-pr brief (an option number or their own words), runs /wf-escalate, or rejects work at the code read.
 ---
 
 # wf-escalate: carry out the user's answer
@@ -15,11 +15,15 @@ what the user picked. It never decides for them: when their intent is unclear, a
 - `<WF> state`, the last `Brief:` entry in `$WORK_DIR/decisions.md`, and the slice's gate log it names.
   Name this chat for this stage (rule: **Chat titles**).
 - **No brief yet** (the user ran `/wf-escalate` themselves, or rejected the code read): set
-  `PHASE=escalated` and run `<WF> brief <S|PR> "<reason>"`, fill its fields (evidence first, 2 to 4
-  numbered options, one recommended), show it and stop.
-- **Brief shown, no answer yet**: show it again, ask for an option number, stop.
+  `PHASE=escalated` and run `<WF> brief <S|PR> "<reason>"`, fill its fields as `/wf-build` says (**Stop
+  and brief**: what was done and tried, the blocker and why, the decision and 3 options, one recommended),
+  check with `<WF> unfilled brief`, show it and stop.
+- **Brief shown, no answer yet**: show it again in full (not a summary: the user may be coming back cold)
+  and stop.
+- **The answer**: an option number, or the user's own instruction. Their own words are a valid answer:
+  map them to the route below that fits. Only when it is unclear what they want, ask one question.
 
-## 2. Carry out the option (say in one line which one)
+## 2. Carry out the answer (say in one line which route, and why it fits their words)
 - **Resume** (the plan holds; the slice is close, maybe with the user's hint): add the hint to the slice
   block as `- **Notes:** User guidance: ...`, keep the outline approved, set `PHASE=build`, then "Continue
   with `/wf-build` now?". `slice-start` resumes the slice with its work in place and a fresh budget.
@@ -43,9 +47,9 @@ Never run `reset --hard`, `clean`, `checkout -- .`, `branch -D`, `stash drop`, `
 without that confirmation.
 
 ## 4. Log and route
-Fill the brief entry's `Decision:` line with the option the user picked, in their words, and what was
-undone (or "nothing"). Plan changes from here are signed off at the `/wf-pr` code read. If this chat is long,
-recommend a new chat named `<topic> · /wf-<next>`.
+Fill the brief entry's `Decision:` line with the option the user picked or their own instruction, in their
+words, and what was undone (or "nothing"). The closing summary of `/wf-pr` lists it. Plan changes from here
+are signed off at the `/wf-pr` code read. If this chat is long, recommend a new chat named `<topic> · /wf-<next>`.
 
 ## Never
 - Keep coding "just to try one thing" after a brief.

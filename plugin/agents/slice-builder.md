@@ -24,9 +24,12 @@ verifier's findings: go straight to them.
 5. End with:
 ```
 RESULT: GREEN | ESCALATE
-Summary: <one line on what the slice now does>
+Summary: <one line on what the slice now does, or for ESCALATE what is in place so far>
 Reason: <ESCALATE only: "locked test wrong", "plan issue", or the cap message>
+Tried: <ESCALATE only: each attempt and why it did not work, or "nothing: <why it needs the user>">
+Evidence: <ESCALATE only: the 2 to 5 lines that show the problem (failing test and assertion, error)>
 ```
+The chat writes the user's brief from these lines, and the user may read it cold: be specific.
 
 Never: edit a locked test, commit (the chat commits with `wf.sh commit`), push, merge, rebase,
 `reset --hard`, `clean`, change the outline or design, touch files outside the slice's goal, or launch
