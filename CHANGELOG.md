@@ -7,7 +7,11 @@ diff between one release tag and the one before it. The format follows
 
 ## [Unreleased]
 
-Nothing yet.
+### Added
+
+- `docs/retro-audit.md`: a "Why it works this way" section with the research the
+  audit is built on (arXiv 2607.13091, 2611.14326, 2611.38501, Lauren Tan, Cursor
+  Bugbot) and where each finding shows up in the kit.
 
 ## [3.2.0] - not yet tagged
 
