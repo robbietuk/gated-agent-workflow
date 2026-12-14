@@ -642,19 +642,19 @@ not trying harder.</p>
 <tbody>
 <tr class="odd">
 <td>Red gate runs</td>
-<td>5 per slice</td>
+<td>2 per slice</td>
 <td>Brief</td>
 <td><code>wf.sh</code> (<code>MAX_STOP_RUNS</code>)</td>
 </tr>
 <tr class="even">
 <td>Same failure in a row</td>
-<td>3 runs</td>
+<td>2 runs (only matters if you raise the red-run cap)</td>
 <td>Brief, early</td>
 <td><code>wf.sh</code> (<code>MAX_SAME_FAILURE</code>)</td>
 </tr>
 <tr class="odd">
 <td>Verifier fix rounds</td>
-<td>2 per slice, 2 for the branch</td>
+<td>1 per slice, 1 for the branch</td>
 <td>Brief</td>
 <td><code>wf.sh</code> (<code>MAX_VERIFY_ROUNDS</code>)</td>
 </tr>
@@ -666,8 +666,10 @@ not trying harder.</p>
 </tr>
 </tbody>
 </table>
-<p>The numbers live in <code>.workflow/config.env</code>. Cursor's
-loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.</p>
+<p>The numbers live in <code>.workflow/config.env</code>. They are low
+on purpose: a problem the agents cannot fix quickly reaches you early,
+with a brief that says what was tried. Cursor's loop_limit (20) is only
+a backstop, so keep MAX_STOP_RUNS below 20.</p>
 <p><strong>Never keep going past a limit. Never edit or loosen a locked
 test.</strong> A limit hit is information: the plan, the design or the
 spec is wrong somewhere, and more attempts will hide that.</p>
@@ -681,9 +683,19 @@ about what you want), the chat runs <code>wf.sh brief</code>. It keeps
 every change, committed or not, on a
 <code>wf-backup/&lt;work-item&gt;/&lt;slice&gt;-&lt;n&gt;</code> branch
 without touching your files, sets <code>PHASE=escalated</code> and
-starts an entry in <code>decisions.md</code>. The chat fills in the
-question, the evidence, what was tried and numbered options with one
-recommended, and stops. Reply with a number.</p>
+writes the brief into <code>decisions.md</code>, and the chat shows it
+and stops.</p>
+<p>A brief is written for someone coming back cold from other work, so
+it stands alone and always reads in the same order: <strong>what we're
+doing</strong> (one line), <strong>what we've done</strong> (each slice,
+what is in place, every attempt and why it did not work), <strong>what
+we're stuck on</strong> (with the evidence quoted), <strong>why we're
+stuck</strong> (opinion, marked as such) and <strong>what we need from
+you</strong> (the decision as one statement, 3 options, one
+recommended). <code>wf.sh</code> fills the context, progress, counts and
+evidence; the agent fills the rest, and
+<code>wf.sh unfilled brief</code> catches any field left empty. Reply
+with a number or in your own words.</p>
 <p><strong>What <code>/wf-escalate</code> does with your
 answer</strong></p>
 <ul>
@@ -698,6 +710,16 @@ runs them only once you confirm.</p></li>
 <code>/wf-pr</code> lists every plan change made since you approved the
 outline as a checklist at your code read.</p></li>
 </ul>
+<p><strong>The closing summary.</strong> The very last step of
+<code>/wf-pr</code>, after your approval and the retro audit, is
+<code>wf.sh summary</code>. It writes <code>summary.md</code> in the
+work item from the template
+<code>.workflow/kit/templates/summary.md</code>: what we did (each
+slice, its result and commit), how we did it (the approach, and every
+decision and escalation with how it was answered), the checks, what the
+retro proposed and what you said, and what we need from you (each action
+with its command or link, or "nothing"). Edit the template to change the
+format.</p>
 <p><strong>Rethink or replan?</strong></p>
 <table>
 <thead>
@@ -725,17 +747,55 @@ order, missing slice, wrong tests</td>
 </table>
 <p>If you cannot tell, rethink: a cheap design check beats a second
 failed plan.</p>
-<p><strong>Decision-log entry format</strong>
-(<code>decisions.md</code>)</p>
-<p>## 2026-11-20 — Brief: S3 - verify-round cap</p>
+<p><strong>Example brief</strong> (<code>decisions.md</code>, made up to
+show the format)</p>
+<p>## 2026-11-20 - Brief: S3 - verify-round cap</p>
 <ul>
-<li>Trigger: verifier still said FIX after 2 rounds; it flagged a plan
-issue</li>
-<li>What we learned: profile writes and sync reads race; design had no
-ownership rule</li>
-<li>Decision: rethink; add a single-writer rule for the device profile
-to <code>design.md</code></li>
-<li>Affected req IDs: CFG-12, CFG-14</li>
+<li>Status: waiting for the user</li>
+</ul>
+<p><strong>What we're doing.</strong> Work item 2026-11-18-profile-sync
+(feature), slice S3 (3 of 4): sync applies the device profile without
+losing local edits. Branch <code>feature/profile-sync</code>.</p>
+<p><strong>What we've done.</strong></p>
+<ul>
+<li>S1: done (4f2a91c) - profile is read from the device on connect</li>
+<li>S2: done (b81c07e) - local edits are saved to the profile store</li>
+<li>S3: this slice, stopped here. Sync merges remote and local profiles;
+the locked tests for AC1 and AC2 pass.</li>
+<li>Attempts on S3 (from the event log): 1 red gate run(s) and 2 green
+(cap 2); verifier 2 FIX / 0 PASS / 0 STOP (cap 1 fix round(s)); 0
+earlier brief(s).</li>
+<li>Tried: a lock around the profile write (the verifier showed sync
+still reads half-written state); writing to a temp copy and swapping
+(fixed the race, but a config apply during the swap is lost).</li>
+</ul>
+<p><strong>What we're stuck on.</strong> Config apply and sync both
+write the device profile, and the design says nothing about which one
+wins.</p>
+<ul>
+<li>Verifier's last finding: config apply during sync loses the applied
+value (CFG-14), <code>sync.py:88</code></li>
+</ul>
+<p><strong>Why we're stuck.</strong> In our reading this is a design
+gap, not a code bug: any fix picks an owner for the profile, and that is
+your call (CFG-12 and CFG-14 both touch it).</p>
+<p><strong>What we need from you.</strong> Who owns the device profile
+while a sync is running?</p>
+<ol type="1">
+<li>Sync owns it; config apply waits for sync to finish (recommended) -
+a small design change, then S3 resumes (<code>/wf-brainstorm</code>,
+then <code>/wf-build</code>).</li>
+<li>Config apply wins; sync retries afterwards - S3 is replanned with a
+retry criterion (<code>/wf-plan</code>).</li>
+<li>Keep both and record the conflict as a known limitation - S3 resumes
+as is; you sign it off at the code read. Or reply with your own
+instruction. Safe: the work is kept on
+<code>wf-backup/2026-11-18-profile-sync/S3-1</code>; nothing was reset
+or deleted.</li>
+</ol>
+<ul>
+<li>Decision: 1, sync owns the profile; added a single-writer rule to
+<code>design.md</code> (rethink)</li>
 </ul>
 <h2 id="10-code-review">10. Code review</h2>
 <p>Deterministic checks are the gate; one fresh reader judges what they
@@ -1129,7 +1189,7 @@ lock failing test, root cause) → <code>/wf-build</code> (one slice) →
 <td>brief → <code>/wf-escalate</code> → resume,
 <code>/wf-brainstorm</code> (rethink) or <code>/wf-plan</code>
 (replan)</td>
-<td>Pick an option</td>
+<td>Pick an option, or say what you want</td>
 </tr>
 <tr class="odd">
 <td><strong>Kit update</strong></td>
@@ -1162,17 +1222,17 @@ by hand any time)</td>
 <tbody>
 <tr class="odd">
 <td>Red gate runs</td>
-<td>5 per slice</td>
+<td>2 per slice</td>
 <td>Brief</td>
 </tr>
 <tr class="even">
 <td>Same failure</td>
-<td>3 in a row</td>
+<td>2 in a row</td>
 <td>Brief</td>
 </tr>
 <tr class="odd">
 <td>Verifier fix rounds</td>
-<td>2</td>
+<td>1</td>
 <td>Brief</td>
 </tr>
 <tr class="even">
@@ -1197,7 +1257,7 @@ every gate, the full CI once in <code>/wf-pr</code>
 (<code>CI_CMD</code>, e.g. <code>make ci</code>, or found in the
 Makefile / <code>.github/workflows/</code>).</p></li>
 <li><p><strong>Checks</strong>: one verifier per slice; one branch
-verifier with 2+ slices. MINOR: parked. IMPORTANT: fix (2 rounds).
+verifier with 2+ slices. MINOR: parked. IMPORTANT: fix (1 round).
 BLOCKER: brief. A tier L slice is split.</p></li>
 <li><p><strong>Always</strong>: never loosen a locked test; never go
 past a limit; never throw work away; the agent never merges.</p></li>

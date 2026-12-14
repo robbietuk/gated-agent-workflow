@@ -66,8 +66,8 @@ every audit. How it works end to end: [docs/retro-audit.md](docs/retro-audit.md)
 `SELF_AUDIT=false`.
 
 **Inside `/wf-build`, per slice.** Two loops run without you: the gate loop (implement until `wf.sh gate`
-is green) and the verifier loop (at most 2 fix rounds, resuming the same verifier). Each has a cap, and
-a cap ends in a brief to you, never "one more try". Nothing is committed unless the gate is green on the
+is green) and the verifier loop (1 fix round, resuming the same verifier). Each has a low cap on purpose,
+and a cap ends in a brief to you, never "one more try". Nothing is committed unless the gate is green on the
 exact files and the verifier said PASS.
 
 ```mermaid
@@ -78,9 +78,9 @@ flowchart TD
   lock -- "yes: committed and locked" --> impl["Implement"]
   impl --> gate{"wf.sh gate<br/>build, tests, lint,<br/>verify: run, locked tests,<br/>diff guard"}
   gate -- "RED (the stop hook also re-runs it;<br/>wf.sh records what failed)" --> impl
-  gate -- "5 red runs, or the same failure 3 times" --> brief["wf.sh brief<br/>work kept on wf-backup/...<br/>you choose an option"]
+  gate -- "2 red runs" --> brief["wf.sh brief<br/>work kept on wf-backup/...<br/>you choose an option"]
   gate -- GREEN --> ver{"One verifier subagent<br/>(fresh, read-only)"}
-  ver -- "FIX: fix, re-gate,<br/>resume the same verifier (max 2)" --> impl
+  ver -- "FIX: fix, re-gate,<br/>resume the same verifier (max 1)" --> impl
   ver -. "MINOR findings" .-> note["wf.sh note<br/>parked for your code read"]
   ver -- "STOP, or FIX cap" --> brief
   ver -- PASS --> obs["wf.sh observe<br/>the slice's own redos and friction<br/>(for /wf-retro, max 3)"]
@@ -119,10 +119,11 @@ refresh `.workflow/kit/`. Details: [Updating](#updating).
 | `/wf-build` (start a new chat) | One commit per slice, each locked test-first, gated by `wf.sh` and passed by the verifier; `build-report.md` | Only if a slice stops with a brief |
 | `/wf-pr` | Final CI once, `pr-description.md` with a traceability table | Yes: your code read. It never merges |
 | `/wf-retro` (runs at the end of `/wf-pr`) | Up to 3 proposed fixes for what keeps failing in this repo, with evidence (up to 7 when run by hand); skipped with `RETRO_AFTER_PR=false` or `SELF_AUDIT=false` | Yes: each one, yes / no / later |
+| Closing summary (last step of `/wf-pr`) | `summary.md`: what was done, how, the checks, the retro, and what you need to do next | No: read it and act on its list |
 
 Bugs: `/wf-start` -> `/wf-debug` (reproduce, lock a failing test, root cause; you approve) -> `/wf-build` ->
 `/wf-pr`. Small change: `/wf-start` -> `/wf-plan` (one slice) -> `/wf-build` -> `/wf-pr`. When a slice
-stops, answer its brief with an option number; `/wf-escalate` carries it out.
+stops, answer its brief with an option number or in your own words; `/wf-escalate` carries it out.
 
 ### How to use it in Cursor / Grok Build
 - **One work item, one writer.** Inside a work item, let the kit run its own
@@ -164,10 +165,11 @@ traceability matters.
                slice-start -> write failing tests -> wf.sh lock -> implement until wf.sh gate is GREEN
                (build, tests, lint, locked tests, diff guard; the stop hook re-runs it as a backstop)
                -> ONE read-only verifier (fresh context) -> PASS: wf.sh commit | FIX: fix, re-check the
-               same verifier (max 2) | STOP: wf.sh brief -> you pick an option
+               same verifier (max 1) | STOP: wf.sh brief -> you pick an option
              2+ slices: wf.sh pr (traceability) + one branch verifier -> build-report.md
                          |
   /wf-pr            final CI once, pr-description.md, your code read  <-------------> [you approve]
+                    then /wf-retro, then summary.md: what was done, how, and what you need to do
                          |
   /wf-escalate  <--- you answer a brief: resume, replan (/wf-plan) or rethink (/wf-brainstorm)
                      nothing is thrown away (wf-backup/... branch) -> decisions.md
@@ -189,7 +191,7 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claud
 | `skills/wf-retro` | `/wf-retro`: the self-correcting audit. Runs at the end of every `/wf-pr` (and by hand): ranks the failures that keep coming back in this repo (lint, types, tests, UI, final CI, code-read findings), proposes at most 3 repo-level fixes, and applies only the ones you accept. `scripts/retro.sh` is the read-only ranking, `test-retro.sh` its self-test |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
 | `agents/` | Three subagents. Read-only: `verifier` (one per slice, and one for the branch) and `researcher`. Writing, optional: `slice-builder` (only with `BUILD_MODE=subagent`). In Claude Code read-only agents cannot write or edit files but can run Bash, so read-only there rests on their instructions |
-| `skills/wf-build/scripts/wf.sh` | The deterministic half of the build: slice state, locking tests, the gate (build, tests, lint, locked tests, diff guard), verdicts, refusing a commit that is not green on the exact tree, briefs, traceability, the build report. `test-wf.sh` is its self-test |
+| `skills/wf-build/scripts/wf.sh` | The deterministic half of the build: slice state, locking tests, the gate (build, tests, lint, locked tests, diff guard), verdicts, refusing a commit that is not green on the exact tree, briefs, traceability, the build report and the closing summary. `test-wf.sh` is its self-test |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
 | `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code), a backstop: in build phase, while a slice is implementing, it runs `wf.sh gate` when the writer stops (your chat's `stop`, or `subagentStop` with `BUILD_MODE=subagent`) and sends the failure back |
 | `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Cursor and for Claude Code (`hooks.json` also adds the guardrails at session start) |
@@ -209,7 +211,7 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/config.env` | Your build/test/CI commands, the iteration limits and the size thresholds |
 | `.workflow/kit/scaling.md` | How many researchers to run and how deep the verifier reads, scaled to the size and risk of the work |
 | `.workflow/kit/ci-procedure.md` | How the skills find and run the repo's own CI checks (`make ci`, `.github/workflows/`, ...) |
-| `.workflow/kit/templates/` | `spec.md`, `bug-report.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md` |
+| `.workflow/kit/templates/` | `spec.md`, `bug-report.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `summary.md` (edit it to change the closing summary's format) |
 | `.workflow/ci-checks.md` | The repo's CI checks, found on first use |
 | `.workflow/tooling-audit.md` | The last `/wf-audit` report: checks per language, recommendations, proposed commands |
 | `.workflow/findings-ledger.md` | Review findings a tool could have caught, counted across work items; `/wf-rule` turns repeats into rules |
@@ -414,13 +416,33 @@ Code problems are fixed in the loop; plan problems stop. When a slice cannot fin
 cap, the verifier's fix-round cap, a STOP verdict, a locked test that looks wrong, a slice too large, or
 any doubt about what you want), the chat runs `wf.sh brief <S> "<reason>"`. That keeps every change,
 committed or not, on a `wf-backup/<work-item>/<S>-<n>` branch without touching your tree, sets
-`PHASE=escalated` (the hook goes quiet) and starts an entry in `decisions.md`. The chat fills it in (the
-question, what happened, what was tried, numbered options with one recommended), shows it to you and stops.
+`PHASE=escalated` (the hook goes quiet) and writes the brief into `decisions.md`, shows it to you and stops.
 
-Reply with an option number. `/wf-escalate` carries it out: **resume** the slice (its work stays; a fresh
+A brief is written for someone coming back cold from other work. It always reads in this order:
+1. **What we're doing**: one line with the work item, the slice and its goal, and the branch.
+2. **What we've done**: each slice's state and commit, what is in place in this one, every attempt and why
+   it did not work (or why it came to you without one).
+3. **What we're stuck on**: the blocker in plain words, with the evidence quoted (the verifier's finding,
+   the failing lines of the last gate run), not only a path.
+4. **Why we're stuck**: why the agents cannot settle it, marked as opinion.
+5. **What we need from you**: the decision as one statement and 3 options, one recommended.
+
+`wf.sh` fills the context, progress, counts and evidence; the agent fills the rest, and `wf.sh unfilled
+brief` refuses to let a `<...>` field through. The caps are low (2 red gate runs, 1 verifier fix round), so a
+problem reaches you early rather than after many tries.
+
+Reply with an option number, or in your own words. `/wf-escalate` carries it out: **resume** the slice (its work stays; a fresh
 budget; your hint goes into the slice), **replan** (`/wf-plan`), **rethink** (`/wf-brainstorm`) or change
 the spec. Any undo is a command you confirm first; nothing is thrown away. At your code read, `/wf-pr`
 lists every plan change made since you approved the outline as a checklist to sign off.
+
+### At the end: the closing summary
+The very last thing `/wf-pr` does, after your approval and the retro audit, is `wf.sh summary`. It writes
+`summary.md` in the work item from the template `.workflow/kit/templates/summary.md`: **what we did** (each
+slice, its result and commit), **how we did it** (the approach, and every decision and escalation with how
+it was answered), the **checks** (final gate, CI, traceability, manual checks), what the **retro** proposed
+and what you said, and **what we need from you** (each action with its command or link, or "nothing").
+Facts come from the files the workflow already keeps; change the template to change the format.
 
 ## Where artifacts live
 
@@ -445,6 +467,7 @@ lists every plan change made since you approved the outline as a checklist to si
     traceability.md               # req/hazard ID -> slice -> tests -> commit (wf.sh pr)
     build-report.md               # counts from build-log.tsv (wf.sh report)
     pr-description.md             # PR body
+    summary.md                    # closing summary: what was done, how, what you need to do (wf.sh summary)
 ```
 
 `PHASE` is one of `start | research | brainstorm | plan | build | pr | escalated`. The stop hook only acts
@@ -455,9 +478,9 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 
 | Loop | Limit | On limit | Enforced by |
 |---|---|---|---|
-| Red gate runs per slice | 5 (`MAX_STOP_RUNS`) | `wf.sh gate` exits 4 (`CAP`): brief | `wf.sh` (`RED_RUNS` in `slices/<S>.env`); the hook goes quiet |
-| Same failure in a row | 3 (`MAX_SAME_FAILURE`, 0 = off) | `CAP` before `MAX_STOP_RUNS`: brief | `wf.sh` |
-| Verifier fix rounds | 2 per slice and 2 for the branch (`MAX_VERIFY_ROUNDS`) | `wf.sh verdict` exits 4: brief | `wf.sh` |
+| Red gate runs per slice | 2 (`MAX_STOP_RUNS`) | `wf.sh gate` exits 4 (`CAP`): brief | `wf.sh` (`RED_RUNS` in `slices/<S>.env`); the hook goes quiet |
+| Same failure in a row | 2 (`MAX_SAME_FAILURE`, 0 = off; matters only if you raise `MAX_STOP_RUNS`) | `CAP` before `MAX_STOP_RUNS`: brief | `wf.sh` |
+| Verifier fix rounds | 1 per slice and 1 for the branch (`MAX_VERIFY_ROUNDS`) | `wf.sh verdict` exits 4: brief | `wf.sh` |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 
 Never: keep going past a limit, or edit a locked test. The gate compares every locked test with the lock
