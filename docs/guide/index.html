@@ -465,9 +465,11 @@ in Claude Code the chat writes and the Stop hook gates it.</p></li>
 <li><p><strong>PR loop: <code>/wf-pr</code></strong></p>
 <ul>
 <li><p>Agent: re-runs the gate on the final tree, runs the full CI once
-(locally or on the remote), writes <code>pr-description.md</code> from
-<code>traceability.md</code>, the build report and the decision log, and
-updates the findings ledger.</p></li>
+(locally or on the remote), writes <code>pr-description.md</code> as a
+short briefing (Why, What changed, Scope, Tradeoffs, Blast Radius,
+Verification, at most 40 lines, checked by <code>wf.sh pr-check</code>)
+with the <code>traceability.md</code> table folded below it, and updates
+the findings ledger.</p></li>
 <li><p>You: read the code and tick off any plan changes made without
 you; approve or send back. Nits are fixed in the PR.</p></li>
 <li><p>Files: <code>pr-description.md</code>.</p></li>
@@ -621,8 +623,9 @@ goal; design patterns followed</label></p></li>
 </ul>
 <p><strong>Final code read</strong> (end of <code>/wf-pr</code>)</p>
 <ul class="task-list">
-<li><p><label><input type="checkbox" />PR description lists req IDs
-covered, test evidence, decisions, known risks</label></p></li>
+<li><p><label><input type="checkbox" />PR description says why, what
+changed, what is out of scope, the blast radius and the evidence; every
+req ID is in its traceability block</label></p></li>
 <li><p><label><input type="checkbox" />Verifier findings resolved;
 parked notes and manual checks read; plan changes ticked
 off</label></p></li>

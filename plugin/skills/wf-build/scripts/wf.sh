@@ -26,6 +26,9 @@
 #                                  decisions.md with the context, progress, attempts and evidence filled in
 #   unfilled [brief|summary|<file>]  list '<...>' fields still to fill (exit 1 if any): run before showing
 #   pr                             traceability matrix, manual checks, whole-branch diff guard
+#   pr-check [<file>]              check pr-description.md is a short briefing: template headings in order,
+#                                  at most 40 lines above the traceability block, no '<...>' left, every
+#                                  req/hazard ID from traceability.md named (exit 1 = problems listed)
 #   report                         build report from the event log
 #   summary                        the closing work item summary ($WORK_DIR/summary.md) from the kit's
 #                                  template, with what was done, decisions and checks filled in
@@ -747,6 +750,46 @@ cmd_unfilled() {
   echo "FILLED: $f has no '<...>' fields left"
 }
 
+# The PR description is a one-minute briefing (Why, What changed, Scope, Tradeoffs, Blast Radius,
+# Verification) of at most PR_BRIEF_MAX lines; the traceability table sits below it, folded, and must still
+# name every requirement/hazard ID from traceability.md.
+PR_BRIEF_MAX=40
+PR_HEADINGS="Why|What changed|Scope|Tradeoffs|Blast Radius|Verification|Traceability and evidence"
+cmd_pr_check() {
+  need_work
+  local f="${1:-$WORK_DIR/pr-description.md}" brief n h got want left id probs=""
+  [ -f "$f" ] || fail "no $f: fill it from .workflow/kit/templates/pr-description.md"
+  brief="$(awk '/^## Traceability and evidence[[:space:]]*$/{exit} {print}' "$f")"
+  n="$(printf '%s\n' "$brief" | grep -v '^[[:space:]]*$' | grep -v '^[[:space:]]*<!--' | grep -vc '^# ' || true)"
+  [ "$n" -le "$PR_BRIEF_MAX" ] || probs="$probs
+LONG: $n lines above '## Traceability and evidence' (max $PR_BRIEF_MAX). Link logs, tables and long lists instead of pasting them."
+  for h in "Why" "What changed" "Verification" "Traceability and evidence"; do
+    grep -qx "## $h[[:space:]]*" "$f" || probs="$probs
+MISSING heading: ## $h"
+  done
+  while IFS= read -r h; do
+    case "|$PR_HEADINGS|" in *"|$h|"*) ;; *) probs="$probs
+UNKNOWN heading: ## $h (use the template's headings: ${PR_HEADINGS//|/, })" ;; esac
+  done <<EOF_H
+$(printf '%s\n' "$brief" | sed -n 's/^## \(.*[^[:space:]]\)[[:space:]]*$/\1/p')
+EOF_H
+  got="$(sed -n 's/^## \(.*[^[:space:]]\)[[:space:]]*$/\1/p' "$f" | grep -xF "$(printf '%s\n' "$PR_HEADINGS" | tr '|' '\n')" | tr '\n' '|')"
+  want="$(printf '%s\n' "$PR_HEADINGS" | tr '|' '\n' | grep -xF "$(printf '%s' "$got" | tr '|' '\n')" | tr '\n' '|')"
+  [ "$got" = "$want" ] || probs="$probs
+ORDER: headings must run ${PR_HEADINGS//|/, }"
+  left="$(grep -v '^[[:space:]]*<!--' "$f" | grep -oE '<[a-z][^<>]* [^<>]*>' || true)"
+  [ -z "$left" ] || probs="$probs
+UNFILLED: $(printf '%s\n' "$left" | grep -c .) field(s), e.g. $(printf '%s\n' "$left" | head -n 1)"
+  if [ -f "$WORK_DIR/traceability.md" ]; then
+    for id in $(grep -E '^\| [^|]+ \| S[0-9]+ \|' "$WORK_DIR/traceability.md" | cut -d'|' -f2 | tr -d ' ' | grep -vx none | sort -u); do
+      grep -qF -- "$id" "$f" || probs="$probs
+NO TRACE: $id is in traceability.md but not in the PR description"
+    done
+  fi
+  if [ -n "$probs" ]; then echo "PR DESCRIPTION NEEDS WORK: $f$probs"; exit 1; fi
+  echo "PR DESCRIPTION OK: $f ($n briefing lines, max $PR_BRIEF_MAX)"
+}
+
 cmd_brief() {
   need_work
   local s="${1:-}"; shift || true
@@ -1007,6 +1050,7 @@ case "$cmd" in
   commit)        cmd_commit "$@" ;;
   brief)         cmd_brief "$@" ;;
   pr)            cmd_pr "$@" ;;
+  pr-check)      cmd_pr_check "$@" ;;
   report)        cmd_report "$@" ;;
   summary)       cmd_summary "$@" ;;
   unfilled)      cmd_unfilled "$@" ;;

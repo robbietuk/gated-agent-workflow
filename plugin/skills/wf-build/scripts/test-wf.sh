@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-wf.sh - self-test for wf.sh. Builds a throwaway repo and walks one work item through every
 # command: check-outline, slice-start, lock, gate (red, cap, locked test, diff guard, green, reuse),
-# evidence, verdict, note, commit, brief (and unfilled), pr, report and summary.
+# evidence, verdict, note, commit, brief (and unfilled), pr (and pr-check), report and summary.
 #
 # Usage: bash plugin/skills/wf-build/scripts/test-wf.sh     (needs bash and git)
 set -u
@@ -17,6 +17,7 @@ cp "$WF" "$KIT/skills/wf-build/scripts/wf.sh"
 cp "$(dirname "$WF")/../../../hooks/diff-guard.sh" "$KIT/hooks/diff-guard.sh"
 mkdir -p "$KIT/skills/wf-start/kit/templates"
 cp "$(dirname "$WF")/../../wf-start/kit/templates/summary.md" "$KIT/skills/wf-start/kit/templates/summary.md"
+PRT="$(dirname "$WF")/../../wf-start/kit/templates/pr-description.md"
 W="bash $KIT/skills/wf-build/scripts/wf.sh"
 
 R="$TMP_BASE/repo dir"           # a space in the path on purpose
@@ -205,6 +206,23 @@ git checkout -q -b feature/demo 2>/dev/null
 expect "pr writes the traceability matrix" 0 "TRACEABILITY=" $W pr
 grep -q '| SRS-1 | S1 | tests/state_test.sh |' $D/traceability.md && ok "traceability maps req -> slice -> test" || bad "traceability" "$(cat $D/traceability.md)"
 grep -q 'rename x to state_value' $D/traceability.md && ok "pr lists parked notes" || bad "parked notes"
+P=$D/pr-description.md
+cp "$PRT" $P
+expect "pr-check lists the template's open fields" 1 "UNFILLED" $W pr-check
+{ sed -E '/^<summary>/! s/<[a-z][^<>]* [^<>]*>/filled/g; s/\(<how many> IDs\)/(1 ID)/' "$PRT" | sed '/^<\/details>/d'; cat $D/traceability.md; echo; echo '</details>'; } > $P
+expect "pr-check passes a filled briefing that keeps every req ID" 0 "PR DESCRIPTION OK" $W pr-check
+expect "pr-check reads a named file" 0 "PR DESCRIPTION OK" $W pr-check $P
+sed 's/SRS-1/SRS-X/g' $P > $P.alt
+expect "pr-check flags a req ID missing from the description" 1 "NO TRACE: SRS-1" $W pr-check $P.alt
+awk '/^## Verification/{for(i=0;i<41;i++) print "- pasted log line " i} {print}' $P > $P.alt
+expect "pr-check flags a briefing over 40 lines" 1 "LONG: " $W pr-check $P.alt
+awk '/^## Why/{w=1} /^## What changed/{w=0; print "## What changed"; print "- moved"; print "## Why"; print "- moved"; skip=1; next} skip&&/^## /{skip=0} skip{next} w{next} {print}' $P > $P.alt
+expect "pr-check flags headings out of order" 1 "ORDER: " $W pr-check $P.alt
+sed 's/^## Tradeoffs/## Test evidence/' $P > $P.alt
+expect "pr-check flags a heading the template does not have" 1 "UNKNOWN heading: ## Test evidence" $W pr-check $P.alt
+sed '/^## Why/d' $P > $P.alt
+expect "pr-check flags a missing required heading" 1 "MISSING heading: ## Why" $W pr-check $P.alt
+rm -f $P.alt
 expect "report counts gate runs and verdicts" 0 "| S1 | done |" $W report
 expect "summary writes the closing summary from the template" 0 "SUMMARY=$D/summary.md" $W summary
 for want in "# Work item summary: 2026-01-01-demo" "| S1 | the state says pass | make it pass |" "- 2026-" "Brief: S2 - plan issue: option 2, resume with the hint" \

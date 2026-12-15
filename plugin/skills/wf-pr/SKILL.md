@@ -38,18 +38,24 @@ Anything that would touch a locked test, change the design or outline, or is sti
 `<WF> brief PR "<reason>"` and stop.
 
 ## 4. PR description
-Fill `$WORK_DIR/pr-description.md` from `.workflow/kit/templates/pr-description.md`. Copy, do not rewrite:
-the traceability table and manual checks from `traceability.md`, parked notes from `notes.md`, counts from
-`build-report.md` (`<WF> report` refreshes it). Add the summary, changes, test evidence (the gate log and
-CI results with commit and date), decisions from `decisions.md`, and the branch check result. Every claim
-is backed by a run or a file; no estimates.
+Fill `$WORK_DIR/pr-description.md` from `.workflow/kit/templates/pr-description.md`. It is a one-minute
+briefing for the reviewer, at most 40 lines, under the template's headings in order: **Why** (the goal in
+user or device terms, the ticket), **What changed** (one line per component), **Scope** (left out on
+purpose; follow-ups and parked notes from `notes.md`), **Tradeoffs** (only rejected options a reviewer would
+ask about, from `decisions.md`), **Blast Radius** (what outside the diff this can affect, and the one fact
+it is safe because of, labelled measured, inferred or guess), **Verification** (the gate log and CI results
+with commit and date, verifier verdicts and fix rounds from `build-report.md`, manual or bench checks; one
+line each). Link logs and long lists; do not paste them. Below the briefing, copy the traceability table
+and manual checks from `traceability.md` unchanged into the folded **Traceability and evidence** block,
+so every req/hazard ID stays in the PR. Every claim is backed by a run or a file; no estimates. Run
+`<WF> pr-check` and fix what it lists (again after step 5).
 
 ## 5. Findings ledger
 Lines in `notes.md` that start `checkable:` go into `.workflow/findings-ledger.md` (create it from
 `.workflow/kit/templates/findings-ledger.md`): a pattern already there gets `Seen` + 1, its last-seen work
 item and one more example; a new one gets a row, written in general terms. A pattern whose `Rule` cell is
 already filled means the rule is missing from `LINT_CMD` or was bypassed: that is a step 3 finding. List
-rows at `RULE_THRESHOLD` (default 2) with no rule under "Known risks and follow-ups" as "Rule candidates:
+rows at `RULE_THRESHOLD` (default 2) with no rule under **Scope** follow-ups as "Rule candidates:
 run `/wf-rule`".
 
 ## 6. The user's code read
