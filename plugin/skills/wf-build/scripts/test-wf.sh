@@ -219,7 +219,7 @@ for want in '- `tests/new_test.sh`: added in' 'feat(S9): add a branch test, then
             '- `tests/old_test.sh`: an existing test, changed by:' '-[ 1 -eq 1 ]'; do
   printf '%s' "$TE" | grep -qF -- "$want" && ok "test edits show: $want" || bad "test edits show: $want" "$TE"
 done
-git revert -q --no-edit HEAD HEAD~1 && $W pr >/dev/null
+git revert --no-edit HEAD HEAD~1 >/dev/null && $W pr >/dev/null || bad "fixture: revert the test edits"
 P=$D/pr-description.md
 cp "$PRT" $P
 expect "pr-check lists the template's open fields" 1 "UNFILLED" $W pr-check
