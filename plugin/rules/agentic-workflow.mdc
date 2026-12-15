@@ -1,5 +1,5 @@
 ---
-description: Agentic workflow kit - guardrails for every agent turn (artifacts, limits, locked tests, escalation)
+description: Agentic workflow kit - guardrails for every agent turn (artifacts, limits, tests, escalation)
 alwaysApply: true
 ---
 
@@ -12,12 +12,12 @@ slice is done.
 - **Artifacts live in `.workflow/`.** The active work item is in `.workflow/active.env` (`WORK_DIR`,
   `TRACK` feature|bug|small, `PHASE` start|research|brainstorm|plan|build|pr|escalated, `SLICE`,
   `DEV_BRANCH`). Read it before acting on any `/wf-*` command; write plain `KEY=value` lines. Slice state
-  (`slices/<S>.env`, `locked-tests.txt`, `runs/`) belongs to `wf.sh` (in the `wf-build` skill's `scripts/`):
+  (`slices/<S>.env`, `runs/`) belongs to `wf.sh` (in the `wf-build` skill's `scripts/`):
   read it, never hand-edit it.
-- **The script decides what has a right answer.** Lock tests, gate, record verdicts, commit slices and
+- **The script decides what has a right answer.** Gate, record verdicts, commit slices and
   start briefs with `wf.sh`, not by hand. If it refuses, read why and fix that; never work around it.
-- **Leave locked tests alone.** Fix the code, not the tests. A locked test that looks wrong is a plan
-  problem: `wf.sh brief <S> "locked test wrong"`.
+- **Fix the code, not the tests.** Change a test only when the test itself is wrong, and say why in the
+  slice summary. Never loosen one to get green.
 - **Respect the caps** in `.workflow/config.env` (`MAX_STOP_RUNS`, `MAX_SAME_FAILURE`,
   `MAX_VERIFY_ROUNDS`). On a cap, brief; never "one more try".
 - **Plan issues stop; code issues get fixed.** If the outline, design or a requirement is wrong, do not

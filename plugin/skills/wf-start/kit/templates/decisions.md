@@ -4,7 +4,7 @@
      approvals, escalations, scope changes, rulings on review findings. Feeds the PR description. -->
 
 ## <YYYY-MM-DD> - <short title>
-- **Trigger:** <approval | brief: gate cap | brief: verify-round cap | brief: plan issue | brief: locked test wrong | brief: slice too large | code read | other>
+- **Trigger:** <approval | brief: gate cap | brief: verify-round cap | brief: plan issue | brief: slice too large | code read | other>
 - **Context:** <slice, stage, what happened>
 - **What we learned:** <facts, with evidence (file:line, test output)>
 - **Decision:** <what we decided and who decided>

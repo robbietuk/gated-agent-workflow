@@ -37,7 +37,7 @@ Use whichever of lines or files gives the **larger** tier. **High risk moves the
 ## 3. Verification plan (`/wf-build`)
 
 Since v3 the number of checking agents does not grow with the diff: the gate (`wf.sh gate`: build, tests,
-`LINT_CMD`, locked tests, diff guard) does the checks that have a right answer, and **one** read-only
+`LINT_CMD`, run checks, diff guard) does the checks that have a right answer, and **one** read-only
 `verifier` judges what the gate cannot. The tier decides only what it reads closely.
 
 | Tier | Slice check | Notes |

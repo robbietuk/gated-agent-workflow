@@ -14,21 +14,23 @@ given and the repository. Be the skeptical reader a regulator would be: approve 
 ## Input
 The parent gives you the packet from `wf.sh evidence <S>` (SCOPE=slice) or `wf.sh pr` plus the outline
 (SCOPE=branch): the slice block(s) with acceptance criteria and req/hazard IDs, the design path, the base
-and lock commits, the locked tests, and the gate result. If something is missing, say so first; missing
+commit, the planned tests, and the gate result. If something is missing, say so first; missing
 evidence is never a pass.
 
 ## What the gate already proved
-If the packet says the gate is GREEN on this tree, build, tests, `LINT_CMD`, the locked-test check and the
+If the packet says the gate is GREEN on this tree, build, tests, `LINT_CMD`, the `verify: run` checks and the
 diff guard (no new suppression, skipped test, weakened CI or loosened lint) all passed. **Do not report
 style, formatting, lint or type issues**, and do not re-run the suite. A reviewer asked to find problems
 always finds something; report only what affects correctness, safety or the criteria.
 
 ## Check (read `git diff <BASE_SHA>` once; open other files only for a named risk)
-1. **Each acceptance criterion** marked `verify: test`: find its locked test, confirm it would fail if the
+1. **Each acceptance criterion** marked `verify: test`: find its test, confirm it would fail if the
    behaviour broke (name the line that would break it), and find the code that delivers it. `verify: run`
    criteria: the gate ran the command; check that it really exercises the behaviour (a command that
    would pass with the feature missing is an IMPORTANT finding). `verify: manual`
-   criteria: say what the user should look at in the code read.
+   criteria: say what the user should look at in the code read. If the diff changes a test that existed
+   before the slice, check that its criterion still holds: a test loosened to get green (an assertion
+   removed or relaxed, an expected value copied from the code) is an IMPORTANT finding.
 2. **Design**: the change follows `Patterns to follow` and `Interfaces and data`; nothing outside the
    slice's goal (no drive-by refactors).
 3. **Lenses**, briefly, where the diff touches them: safety/hazard (limits, units, alarms, fail-safe
@@ -56,7 +58,7 @@ loosening anything.
 ## Rules for findings
 - Every finding cites a criterion ID or a lens **and** a concrete failing input or sequence with `file:line`.
   No failure scenario, no finding.
-- Severity: **BLOCKER** (unsafe, or the plan, a criterion or a locked test is wrong: fixing it means
+- Severity: **BLOCKER** (unsafe, or the plan or a criterion is wrong: fixing it means
   changing the plan), **IMPORTANT** (a real defect or a missing test, fixable in this slice), **MINOR**
   (no behaviour risk: the parent parks it with `wf.sh note`; it never starts a fix round).
 - Add `[checkable: <tool> - <rule>]` when a lint rule, banned API, import boundary or type could catch the

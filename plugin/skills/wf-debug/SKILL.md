@@ -25,16 +25,16 @@ production code changes, and prove it with a test that fails today.
 - Factual questions about unfamiliar code: put them in `questions.md` and use the `researcher` subagent
   (questions only, no theory), or read the code yourself.
 
-## 2. Lock a failing regression test
+## 2. Write a failing regression test
 - Write the smallest automated test that reproduces the **observed** behaviour and asserts the
   **expected** behaviour from the bug report. Name it after the behaviour and reference the bug/req ID.
 - Run it and **watch it fail** for the bug's reason (not a typo or setup error). If it passes, it does not
   reproduce the bug: rework it.
 - If the bug cannot be captured in an automated test (timing on hardware, say), tell the user, propose the
   closest automated proxy plus a scripted manual check, and get agreement before continuing.
-- Lock it with the kit script (it runs `TEST_CMD`, refuses if the suite passes, commits only the test,
-  and records the lock): `bash <wf-build skill folder>/scripts/wf.sh lock S1 <test file>...`.
-  Fill "Regression test" in bug-report.md.
+- Keep it: if you are on the base branch (`BASE_BRANCH`), create the work item branch `wf/<work-item>` and
+  set `DEV_BRANCH` in active.env, then commit only the test: `git commit -m "test(S1): reproduce <bug>
+  [<IDs>]" -- <test file>`. Fill "Regression test" in bug-report.md.
 
 ## 3. Root cause investigation
 Read `references/root-cause-tracing.md` when the error surfaces deep in a call chain or across components.
@@ -66,17 +66,17 @@ sentences, smallest fix at the source), files likely touched, risks, and affecte
 approve, change, or rethink?
 - **Design flaw** (each fix would reveal new coupling elsewhere; the fix needs new behaviour or an
   architecture change; the requirement itself is wrong): say so, add a dated `decisions.md` entry, set
-  `PHASE=brainstorm`, then ask: "Continue with `/wf-brainstorm` now?" The locked test stays.
-- **Fix needs more than one slice:** set `PHASE=plan`, then ask: "Continue with `/wf-plan` now?" (S1 keeps the locked test.)
+  `PHASE=brainstorm`, then ask: "Continue with `/wf-brainstorm` now?" The regression test stays.
+- **Fix needs more than one slice:** set `PHASE=plan`, then ask: "Continue with `/wf-plan` now?" (S1 keeps the regression test.)
 
 ## 6. Hand off (on approval)
 - Copy `.workflow/kit/templates/outline.md` to `$WORK_DIR/outline.md` with one slice **S1**: goal = the fix,
   `Risk`, `Req IDs`, acceptance criteria (`AC1 (verify: test)` the regression test passes, plus anything
-  the user added), `Tests to write` = the locked regression test with `-> AC1`, files likely touched,
+  the user added), `Tests to write` = the regression test with `-> AC1`, files likely touched,
   `Status: todo`. Mark the outline `approved <date>`. Run `wf.sh check-outline` and fix what it lists.
 - Dated `decisions.md` entry: root cause, approved fix approach, req/hazard IDs.
 - Keep `PHASE=plan` (`/wf-build` switches it to `build`; setting it here would make the stop hook fire on
-  the still-failing regression test). `/wf-build` resumes S1 from the lock, so the test is not rewritten.
+  the still-failing regression test). The test is already committed, so `/wf-build` does not rewrite it.
   Then ask: "Recommended: start a new chat named `<topic> · /wf-build` and run `/wf-build` (the root cause
   is in bug-report.md). Or continue here now?"
 

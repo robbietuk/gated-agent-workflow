@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-wf.sh - self-test for wf.sh. Builds a throwaway repo and walks one work item through every
-# command: check-outline, slice-start, lock, gate (red, cap, locked test, diff guard, green, reuse),
+# command: check-outline, slice-start, gate (red, cap, diff guard, green, reuse),
 # evidence, verdict, note, commit, brief (and unfilled), pr (and pr-check), report and summary.
 #
 # Usage: bash plugin/skills/wf-build/scripts/test-wf.sh     (needs bash and git)
@@ -88,6 +88,7 @@ cat > $D/outline.md <<'EOF'
 - **Tests to write:**
 - **Status:** todo
 EOF
+printf '#!/usr/bin/env bash\n[ 1 -eq 1 ]\n' > tests/old_test.sh   # an existing test, from before the work item
 git checkout -q -b main && git add -A && git commit -qm init
 
 # ---- check-outline -------------------------------------------------------------------------------------
@@ -111,22 +112,13 @@ rm -f stray.txt
 expect "slice-start prints the slice block" 0 "### S1: make it pass" $W slice-start S1
 grep -q '^SLICE=S1' .workflow/active.env && ok "slice-start sets SLICE in active.env" || bad "slice-start sets SLICE in active.env"
 
-# ---- lock ----------------------------------------------------------------------------------------------
+grep -q '^STATUS=implementing' $D/slices/S1.env && ok "slice-start marks the slice implementing" || bad "slice status after slice-start" "$(cat $D/slices/S1.env)"
+grep -q 'Status:\*\* implementing' $D/outline.md && ok "slice-start marks the slice implementing in outline.md" || bad "outline status after slice-start"
+expect "the removed lock command says so" 2 "removed in 4.0.0" $W lock S1 tests/state_test.sh
 printf '#!/usr/bin/env bash\n[ "$(cat src/state)" = pass ]\n' > tests/state_test.sh
-echo pass > src/state
-expect "lock refuses tests that already pass" 1 "do not test missing behaviour" $W lock S1 tests/state_test.sh
-echo fail > src/state
-expect "lock commits failing tests" 0 "LOCKED S1" $W lock S1 tests/state_test.sh
-git log -1 --format=%s | grep -qF 'test(S1): lock failing tests [SRS-1]' && ok "lock commit message carries the req IDs" || bad "lock commit message" "$(git log -1 --format=%s)"
-grep -qx 'S1|tests/state_test.sh' $D/locked-tests.txt && ok "lock records the locked test" || bad "lock records the locked test"
-grep -q 'Status:\*\* implementing' $D/outline.md && ok "lock marks the slice implementing in outline.md" || bad "outline status after lock"
-[ -z "$(git status --porcelain -- src)" ] && ok "lock leaves the production file uncommitted-free" || bad "lock touched src"
 
 # ---- gate ----------------------------------------------------------------------------------------------
 expect "gate is red while the code is wrong" 1 "RED S1: tests failed (run 1 of 3)" $W gate S1
-echo 'exit 0' > tests/state_test.sh
-expect "gate refuses an edited locked test" 3 "LOCKED-TEST-CHANGED S1" $W gate S1
-git checkout -q -- tests/state_test.sh
 echo pass > src/state
 touch src/app-ok
 echo 'x = 1  # noqa' > src/extra.py
@@ -207,7 +199,7 @@ expect "unfilled passes a filled brief (Decision is left for /wf-escalate)" 0 "F
 sed -i.bak 's/^- Decision: <filled by .*/- Decision: option 2, resume with the hint/' $D/decisions.md && rm -f $D/decisions.md.bak
 sed -i.bak 's/^PHASE=.*/PHASE=build/' .workflow/active.env && rm -f .workflow/active.env.bak
 expect "slice-start resumes an escalated slice with its work in place" 0 "RESUME S2" $W slice-start S2
-grep -q '^RED_RUNS=0' $D/slices/S2.env && grep -q '^STATUS=started' $D/slices/S2.env && ok "resume gives a fresh budget" || bad "resume state" "$(cat $D/slices/S2.env)"
+grep -q '^RED_RUNS=0' $D/slices/S2.env && grep -q '^STATUS=implementing' $D/slices/S2.env && ok "resume gives a fresh budget" || bad "resume state" "$(cat $D/slices/S2.env)"
 expect "pr refuses while a slice is not done" 1 "every slice must be done" $W pr
 sed -i.bak '/^### S2/,$d' $D/outline.md && rm -f $D/outline.md.bak
 rm -f src/second
@@ -215,6 +207,19 @@ git checkout -q -b feature/demo 2>/dev/null
 expect "pr writes the traceability matrix" 0 "TRACEABILITY=" $W pr
 grep -q '| SRS-1 | S1 | tests/state_test.sh |' $D/traceability.md && ok "traceability maps req -> slice -> test" || bad "traceability" "$(cat $D/traceability.md)"
 grep -q 'rename x to state_value' $D/traceability.md && ok "pr lists parked notes" || bad "parked notes"
+grep -q '^TEST-EDITS: none' <<<"$($W pr)" && grep -A2 '^## Test edits' $D/traceability.md | grep -qx 'None.' \
+  && ok "pr: no test edits when each test is only written once" || bad "pr test edits (none)" "$(sed -n '/## Test edits/,$p' $D/traceability.md)"
+printf '#!/usr/bin/env bash\n[ 2 -gt 1 ]\n' > tests/new_test.sh && git add tests && git commit -qm "feat(S9): add a branch test"
+expect "pr: a test only written once is not an edit" 0 "TEST-EDITS: none" $W pr
+printf '# relaxed\n' >> tests/new_test.sh; printf '#!/usr/bin/env bash\ntrue\n' > tests/old_test.sh
+git add tests && git commit -qm "fix(review): relax the tests"
+expect "pr counts test files changed after they were written" 0 "TEST-EDITS: 2 test file(s)" $W pr
+TE="$(sed -n '/^## Test edits/,$p' $D/traceability.md)"
+for want in '- `tests/new_test.sh`: added in' 'feat(S9): add a branch test, then changed by:' '  - ' 'fix(review): relax the tests' '+# relaxed' \
+            '- `tests/old_test.sh`: an existing test, changed by:' '-[ 1 -eq 1 ]'; do
+  printf '%s' "$TE" | grep -qF -- "$want" && ok "test edits show: $want" || bad "test edits show: $want" "$TE"
+done
+git revert --no-edit HEAD HEAD~1 >/dev/null && $W pr >/dev/null || bad "fixture: revert the test edits"
 P=$D/pr-description.md
 cp "$PRT" $P
 expect "pr-check lists the template's open fields" 1 "UNFILLED" $W pr-check
@@ -242,15 +247,14 @@ grep -q '@@' $D/summary.md && bad "summary left a @@ token" "$(grep '@@' $D/summ
 expect "unfilled lists the summary's open fields" 1 "UNFILLED" $W unfilled summary
 sed -i.bak -E 's/<[a-z][^<>]* [^<>]*>/filled/g' $D/summary.md && rm -f $D/summary.md.bak
 expect "unfilled passes a filled summary" 0 "FILLED" $W unfilled summary
-echo "# tampered" >> tests/state_test.sh
-expect "the branch gate catches an earlier slice's locked test" 3 "tests/state_test.sh" $W gate PR
+echo "# a later edit to an earlier slice's test" >> tests/state_test.sh
+expect "an edited test is an ordinary change: the branch gate just runs it" 0 "GREEN PR" $W gate PR
 git checkout -q -- tests/state_test.sh
 
 # ---- failure history (read by /wf-retro) ---------------------------------------------------------------
 H=.workflow/failure-history.tsv
 [ -f $H ] && head -n 1 $H | grep -q '^date	work_item	slice	source	key	detail	snapshot$' && ok "failure history has its header" || bad "failure history header" "$(head -n 3 $H 2>/dev/null)"
 grep -q '	gate-tests	' $H && ok "a red gate is recorded in the failure history" || bad "red gate not in history" "$(cat $H)"
-grep -q '	gate-locked	locked:tests/state_test.sh	' $H && ok "a locked-test edit is recorded" || bad "locked edit not in history" "$(cat $H)"
 grep -q '	verify-FIX	process:verifier-fix	' $H && ok "a FIX verdict is recorded" || bad "FIX not in history"
 grep -q '	brief	process:brief	plan issue	$' $H && ok "a brief is recorded" || bad "brief not in history"
 [ -f .workflow/.gitattributes ] && grep -qx '\*.tsv merge=union text eol=lf' .workflow/.gitattributes && ok "the history is union-merged (.workflow/.gitattributes)" || bad "no union merge for the history"

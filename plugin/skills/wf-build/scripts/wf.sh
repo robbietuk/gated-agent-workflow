@@ -2,7 +2,7 @@
 # wf.sh - the deterministic half of the gated agent workflow.
 #
 # The agent decides what code to write; this script does everything that has a right answer: slice
-# state, locking tests, the gate (build, tests, lint, locked tests, diff guard), refusing a commit that is
+# state, the gate (build, tests, lint, run checks, diff guard), refusing a commit that is
 # not green on the current tree, the escalation brief skeleton, traceability and the build report.
 # Agents call it instead of following pages of procedure. Each command prints a short result and exits
 # non-zero with a reason when it refuses.
@@ -10,12 +10,11 @@
 # Usage: bash wf.sh <command> [args]          (run from anywhere inside the repo)
 #   state                          where the work item stands and the next action
 #   check-outline                  validate outline.md before it is approved (exit 1 = problems listed)
-#                                  criteria are verified by a locked test, a run of the real program
+#                                  criteria are verified by a test, a run of the real program
 #                                  ("verify: run `<cmd>`", run by every gate) or the user (verify: manual)
 #   slice-start <S>                start slice S: clean tree, base commit, prints the slice block
-#   lock <S> <test>... [-- <stub>...]  run the tests (they must fail), commit them, lock them
-#   gate [<S>] [--reuse]           build, tests, lint, run checks, locked tests, diff guard; logs the tree hash
-#   evidence <S>                   the verifier's packet: slice block, commits, locked tests, gate result
+#   gate [<S>] [--reuse]           build, tests, lint, run checks, diff guard; logs the tree hash
+#   evidence <S>                   the verifier's packet: slice block, commits, planned tests, gate result
 #   verdict <S> PASS|FIX|STOP [why]  record the verifier's verdict; FIX counts a round (cap: MAX_VERIFY_ROUNDS)
 #   note <S> <text>                park a minor finding for the PR description
 #   note <S> premise "<premise> - <probe> - held|false"
@@ -25,7 +24,7 @@
 #   brief <S|PR> <reason>          keep the work on a backup branch, write the brief skeleton into
 #                                  decisions.md with the context, progress, attempts and evidence filled in
 #   unfilled [brief|summary|<file>]  list '<...>' fields still to fill (exit 1 if any): run before showing
-#   pr                             traceability matrix, manual checks, whole-branch diff guard
+#   pr                             traceability matrix, manual checks, test edits, whole-branch diff guard
 #   pr-check [<file>]              check pr-description.md is a short briefing: template headings in order,
 #                                  at most 40 lines above the traceability block, no '<...>' left, every
 #                                  req/hazard ID from traceability.md named (exit 1 = problems listed)
@@ -40,9 +39,9 @@
 #   usage <tokens> [note]          record the tokens this work item used, for /wf-retro's measurements
 #
 # Exit codes: 0 ok / green; 1 refused or red (reason printed); 2 cannot run (setup or usage);
-#             3 a locked test changed; 4 the red-run cap is reached (run `brief`).
+#             4 the red-run cap is reached (run `brief`).
 # State: .workflow/active.env (WORK_DIR, PHASE, SLICE, ...), $WORK_DIR/slices/<S>.env (script-owned),
-#        $WORK_DIR/locked-tests.txt ("<S>|<path>"), $WORK_DIR/runs/ (gate logs), $WORK_DIR/build-log.tsv.
+#        $WORK_DIR/runs/ (gate logs), $WORK_DIR/build-log.tsv.
 #        Repo-wide: .workflow/failure-history.tsv, one line per failure key (red gates, FIX verdicts, briefs,
 #        recorded CI and code-read findings), kept across work items and read by /wf-retro. Commit it.
 #        .workflow/work-items.tsv, one row per work item at the PR stage (head commit, tokens). Commit it.
@@ -198,6 +197,7 @@ field() { # $1 block text, $2 field name: the text after "- **Name:**"
 ac_lines()   { printf '%s\n' "$1" | grep -E '^[[:space:]]+-[[:space:]]+(\[[ xX]\][[:space:]]+)?AC[0-9]+' || true; }
 run_cmds()   { printf '%s\n' "$1" | sed -n 's/.*verify: run `\([^`]*\)`.*/\1/p'; }  # AC "(verify: run `<cmd>`)"
 test_lines() { printf '%s\n' "$1" | awk '/\*\*Tests to write:\*\*/{on=1; next} on && /^[[:space:]]*-[[:space:]]*\*\*/{exit} on && /^[[:space:]]+-[[:space:]]+[^[:space:]]/{print}'; }
+test_names() { test_lines "$1" | sed -e 's/^[[:space:]]*-[[:space:]]*//' -e 's/[[:space:]]*->.*$//' -e 's/`//g'; }  # "file::test" per planned test
 ids_in() { grep -oE '[A-Z][A-Z0-9]*-[0-9][0-9A-Za-z.]*' | sed 's/\.$//' | sort -u; }
 set_outline_status() { # $1 slice, $2 status
   local f tmp; f="$(OUTLINE)"; [ -f "$f" ] || return 0
@@ -314,27 +314,26 @@ cmd_slice_start() {
     [ "$d" = "$s" ] && continue
     [ "$(sget "$d" STATUS)" = implementing ] && fail "$d is still implementing: commit or brief it first"
   done
-  if [ "$st" = implementing ] || [ "$st" = started ] || [ "$st" = escalated ] || [ -n "$(sget "$s" LOCK_SHA)" ]; then
-    # Resuming, or tests locked earlier (bug track: /wf-debug locked the regression test).
+  if [ "$st" = implementing ] || [ "$st" = started ] || [ "$st" = escalated ]; then
+    # Resuming (after a brief, or in a new chat): same base, same work.
     base="$(sget "$s" BASE_SHA)"
-    [ -n "$base" ] || { base="$(git rev-parse "$(sget "$s" LOCK_SHA)^" 2>/dev/null)"; sset "$s" BASE_SHA "$base"; }
+    [ -n "$base" ] || { base="$(git rev-parse HEAD)"; sset "$s" BASE_SHA "$base"; }
     if [ "$st" = escalated ]; then
       # The user answered a brief with "resume": a fresh budget, the same work.
       sset "$s" RED_RUNS 0; sset "$s" VERIFY_ROUNDS 0; sset "$s" VERDICT ""
       log_event "$s" resume "after brief"
     fi
-    if [ -n "$(sget "$s" LOCK_SHA)" ]; then sset "$s" STATUS implementing; set_outline_status "$s" implementing
-    else sset "$s" STATUS started; set_outline_status "$s" started; fi
-    echo "RESUME $s (base ${base:0:12}, lock $(sget "$s" LOCK_SHA | cut -c1-12))"
+    sset "$s" STATUS implementing; set_outline_status "$s" implementing
+    echo "RESUME $s (base ${base:0:12})"
   else
     dirty_outside_workflow && fail "the working tree has uncommitted changes outside .workflow/: commit or stash them first"
     base="$(git rev-parse HEAD)"
-    sset "$s" BASE_SHA "$base"; sset "$s" STATUS started; sset "$s" LOCK_SHA ""
+    sset "$s" BASE_SHA "$base"; sset "$s" STATUS implementing
     sset "$s" VERIFY_ROUNDS 0; sset "$s" RED_RUNS 0
-    set_outline_status "$s" started
+    set_outline_status "$s" implementing
     log_event "$s" start "$base"
   fi
-  kv_set "$ACTIVE" SLICE "$s"; kv_set "$ACTIVE" BASE_SHA "$base"; kv_set "$ACTIVE" LOCK_SHA "$(sget "$s" LOCK_SHA)"
+  kv_set "$ACTIVE" SLICE "$s"; kv_set "$ACTIVE" BASE_SHA "$base"
   rm -f "$WORK_DIR/runs/.same-$s" 2>/dev/null
   echo "SLICE $s  base $(git rev-parse --short "$base")  branch $(git rev-parse --abbrev-ref HEAD)"
   echo "---- slice block (outline.md) ----"
@@ -345,78 +344,7 @@ cmd_slice_start() {
     echo "---- repo lessons (.workflow/lessons.md, from /wf-retro: mistakes that kept coming back here) ----"
     grep -E '^[[:space:]]*- ' .workflow/lessons.md | head -n 20
   fi
-  echo "NEXT: write the failing tests listed above, then: wf.sh lock $s <test files>"
-}
-
-cmd_lock() {
-  need_work; need_slice_arg "${1:-}"
-  local s="$1"; shift
-  local tests=() stubs=() mode=t a rc ids msg base lockf
-  for a in "$@"; do
-    if [ "$a" = "--" ]; then mode=s; continue; fi
-    [ -e "$a" ] || fail "$a does not exist"
-    if [ "$mode" = t ]; then tests+=("$a"); else stubs+=("$a"); fi
-  done
-  [ "${#tests[@]}" -gt 0 ] || die "usage: wf.sh lock <S> <test file>... [-- <stub file>...]"
-  [ -z "$(sget "$s" LOCK_SHA)" ] || fail "$s already has locked tests ($(sget "$s" LOCK_SHA | cut -c1-12))"
-  [ -n "${TEST_CMD:-}" ] || die "TEST_CMD is empty in .workflow/config.env"
-  base="$(sget "$s" BASE_SHA)"
-  if [ -z "$base" ]; then base="$(git rev-parse HEAD)"; sset "$s" BASE_SHA "$base"; fi
-  # Only the tests (and stubs) may be in this commit.
-  git diff --cached --quiet || fail "the index has staged changes: unstage them, lock commits only the tests"
-  lockf="$WORK_DIR/runs/lock-$s.log"
-  { echo "# lock $s | $(date '+%Y-%m-%d %H:%M:%S') | TEST_CMD=$TEST_CMD"; } > "$lockf"
-  if [ -n "${BUILD_CMD:-}" ]; then
-    ( bash -c "$BUILD_CMD" ) >> "$lockf" 2>&1 </dev/null || true   # a missing symbol may fail the build: that is a failing test too
-  fi
-  ( bash -c "$TEST_CMD" ) >> "$lockf" 2>&1 </dev/null; rc=$?
-  echo "# exit $rc" >> "$lockf"
-  if [ "$rc" -eq 0 ]; then
-    fail "TEST_CMD passes with the new tests, so they do not test missing behaviour yet. Make each one fail for the expected reason first. Log: $lockf"
-  fi
-  ids="$(field "$(slice_block "$s")" 'Req IDs')"
-  git add -- "${tests[@]}" ${stubs[@]+"${stubs[@]}"} || fail "git add failed"
-  msg="test($s): lock failing tests"; [ -n "$ids" ] && [ "$ids" != none ] && msg="$msg [$ids]"
-  git commit -q -m "$msg" -- "${tests[@]}" ${stubs[@]+"${stubs[@]}"} || fail "git commit failed"
-  sset "$s" LOCK_SHA "$(git rev-parse HEAD)"; sset "$s" STATUS implementing
-  [ -n "$(sget "$s" VERIFY_ROUNDS)" ] || sset "$s" VERIFY_ROUNDS 0
-  for a in "${tests[@]}"; do echo "$s|$a" >> "$WORK_DIR/locked-tests.txt"; done
-  kv_set "$ACTIVE" SLICE "$s"; kv_set "$ACTIVE" LOCK_SHA "$(git rev-parse HEAD)"
-  set_outline_status "$s" implementing
-  log_event "$s" lock "$(git rev-parse --short HEAD) ${tests[*]}"
-  echo "LOCKED $s at $(git rev-parse --short HEAD): ${tests[*]}"
-  echo "Failing run (first lines of the failure are in $lockf):"
-  grep -iE 'fail|error|assert' "$lockf" | head -n 8
-  echo "NEXT: implement until the gate is green: wf.sh gate $s"
-}
-
-# Locked tests: every path in locked-tests.txt must be unchanged since this slice's lock commit (or its
-# base, before it locks). Sequential slices: the current branch holds every earlier lock.
-check_locks() { # $1 slice (unused but kept for the call shape); prints changed paths, returns 1 if any
-  # Every locked path is compared with the lock commit of the slice that locked it, so the check covers
-  # earlier slices' tests too and works for the branch-level gate (gate PR).
-  local line o p ref out="" c
-  [ -f "$WORK_DIR/locked-tests.txt" ] || return 0
-  while IFS= read -r line || [ -n "$line" ]; do
-    line="$(printf '%s' "$line" | sed -e 's/\r$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
-    case "$line" in ''|'#'*) continue ;; esac
-    case "$line" in *'|'*) o="${line%%|*}"; p="${line#*|}" ;; *) o="${1:-}"; p="$line" ;; esac
-    [ -n "$p" ] || continue
-    ref="$(sget "$o" LOCK_SHA)"; [ -n "$ref" ] || ref="$(sget "$o" BASE_SHA)"
-    [ -n "$ref" ] || continue
-    c="$(git diff --name-only "$ref" -- "$p" 2>/dev/null)"
-    [ -n "$c" ] && out="$out$c
-"
-  done < "$WORK_DIR/locked-tests.txt"
-  [ -z "$out" ] && return 0
-  printf '%s' "$out" | sort -u; return 1
-}
-
-lock_ref_of() { # $1 path, $2 fallback slice: the lock commit of the slice that locked the path
-  local o ref
-  o="$(grep -F "|$1" "$WORK_DIR/locked-tests.txt" 2>/dev/null | head -n 1 | cut -d'|' -f1)"; [ -n "$o" ] || o="$2"
-  ref="$(sget "$o" LOCK_SHA)"; [ -n "$ref" ] || ref="$(sget "$o" BASE_SHA)"
-  printf '%s' "${ref:-HEAD}"
+  echo "NEXT: write the tests listed above and the code, test first, until the gate is green: wf.sh gate $s"
 }
 
 cmd_gate() {
@@ -427,30 +355,15 @@ cmd_gate() {
   done
   [ -n "$s" ] || s="$(kv_get "$ACTIVE" SLICE)"
   need_slice_arg "$s"
-  local log="$WORK_DIR/runs/gate-$s.log" tree rc=0 step="" runfail="" changed base reds sig prev pn same=1 guard skipped
+  local log="$WORK_DIR/runs/gate-$s.log" tree rc=0 step="" runfail="" base reds sig prev pn same=1 guard skipped
   tree="$(tree_hash)"
   # Reuse a green run of exactly these files.
   if [ "$reuse" = true ] && [ "${REUSE_GREEN_RUNS:-true}" != false ] && [ -f "$log" ] \
      && grep -q "^# tree ${tree} " "$log" && [ "$(grep '^# exit ' "$log" | tail -n 1)" = "# exit 0" ]; then
     echo "GREEN (reused: $log, tree ${tree:0:12})"; log_event "$s" gate-reuse "${tree:0:12}"; exit 0
   fi
-  # 1. Locked tests.
-  if ! changed="$(check_locks "$s")"; then
-    { echo "# gate $s | $(date '+%Y-%m-%d %H:%M:%S')"; echo "# tree ${tree:-unknown} | HEAD $(git rev-parse HEAD)"; echo "locked tests changed:"; echo "$changed"; echo "# exit 3"; } > "$log"
-    log_event "$s" gate-locked "$(printf '%s' "$changed" | tr '\n' ' ')"
-    HIST_SNAP="$(snapshot_tree)"
-    printf '%s\n' "$changed" | while IFS= read -r c; do [ -n "$c" ] && history_add gate-locked "$s" "locked:$c" "locked test edited"; done
-    echo "LOCKED-TEST-CHANGED $s:"; printf '%s\n' "$changed"
-    echo "Locked tests define done. Keep your edit in a stash, then restore them:"
-    echo "  git stash push -m 'wf: locked-test edit $s' -- $(printf '%s' "$changed" | tr '\n' ' ')"
-    printf '%s\n' "$changed" | while IFS= read -r c; do
-      [ -n "$c" ] && echo "  git checkout $(lock_ref_of "$c" "$s") -- $c"
-    done
-    echo "Then fix the production code. If a locked test itself is wrong: wf.sh brief $s \"locked test wrong\"."
-    exit 3
-  fi
   [ -n "${BUILD_CMD:-}${TEST_CMD:-}" ] || die "BUILD_CMD and TEST_CMD are both empty in .workflow/config.env"
-  # 2. Build, tests, lint.
+  # 1. Build, tests, lint.
   { echo "# gate $s | $(date '+%Y-%m-%d %H:%M:%S')"
     echo "# tree ${tree:-unknown} | HEAD $(git rev-parse HEAD)"
     echo "# cmd BUILD_CMD=${BUILD_CMD:-} | TEST_CMD=${TEST_CMD:-} | LINT_CMD=${LINT_CMD:-}"; } > "$log"
@@ -461,7 +374,7 @@ cmd_gate() {
     ( bash -c "$c" ) >> "$log" 2>&1 </dev/null; rc=$?
     if [ "$rc" -ne 0 ]; then step="$(printf '%s' "$a" | tr 'A-Z' 'a-z')"; [ "$step" = test ] && step=tests; break; fi
   done
-  # 2b. Run checks: each "verify: run `<cmd>`" criterion drives the real program and must exit 0
+  # 2. Run checks: each "verify: run `<cmd>`" criterion drives the real program and must exit 0
   #     (the slice's own; for the branch gate PR, every slice's).
   if [ "$rc" -eq 0 ] && [ -f "$(OUTLINE)" ]; then
     local rs rcmd rlist=""
@@ -536,7 +449,7 @@ EOF_RUNS
   if [ "$step" = diff-guard ]; then
     echo "RED $s: diff guard (run $reds of $MAX_STOP_RUNS). The change adds a line that switches a check off (suppression, skipped test, weakened CI, loosened lint). Remove it and fix the cause. Only the user can allow an exception (decisions.md, then allowed-suppressions.txt)."
   else
-    echo "RED $s: $step failed (run $reds of $MAX_STOP_RUNS). Fix the code, not the tests; never silence a check."
+    echo "RED $s: $step failed (run $reds of $MAX_STOP_RUNS). Fix the code; change a test only if the test itself is wrong, and say why in the slice summary. Never silence a check."
   fi
   [ -n "$skipped" ] && premise_skipped "$s"
   [ "$step" = diff-guard ] || [ "$reds" -lt 2 ] || premise_step "$s" "$same" fix
@@ -570,20 +483,20 @@ premise_skipped() { # $1 slice: the last red run asked for the premise and none 
 
 cmd_evidence() {
   need_work; need_slice_arg "${1:-}"
-  local s="$1" base lock log tree last
-  base="$(sget "$s" BASE_SHA)"; lock="$(sget "$s" LOCK_SHA)"
+  local s="$1" base log tree last
+  base="$(sget "$s" BASE_SHA)"
   [ -n "$base" ] || fail "$s has not started"
   log="$WORK_DIR/runs/gate-$s.log"; tree="$(tree_hash)"
   echo "== Evidence packet for $s (give this to the verifier verbatim) =="
   echo "SCOPE=slice  SLICE=$s  WORK_DIR=$WORK_DIR"
-  echo "BASE_SHA=$base  LOCK_SHA=${lock:-none}  HEAD=$(git rev-parse HEAD)  (diff: git diff $base)"
+  echo "BASE_SHA=$base  HEAD=$(git rev-parse HEAD)  (diff: git diff $base)"
   echo "Design: $(for d in design.md spec.md bug-report.md; do [ -f "$WORK_DIR/$d" ] && printf '%s ' "$WORK_DIR/$d"; done)"
-  echo "Locked tests of this slice: $(grep "^$s|" "$WORK_DIR/locked-tests.txt" 2>/dev/null | cut -d'|' -f2- | tr '\n' ' ')"
+  echo "Planned tests of this slice: $(test_names "$(slice_block "$s")" | tr '\n' ' ')"
   echo "Changed files:"; git diff --stat "$base" -- . ':(exclude).workflow' | tail -n 25
   if [ -f "$log" ]; then
     last="$(grep '^# exit ' "$log" | tail -n 1)"
     if grep -q "^# tree ${tree} " "$log" && [ "$last" = "# exit 0" ]; then
-      echo "Gate: GREEN on this exact tree (build, tests, lint, locked tests, diff guard). Log: $log"
+      echo "Gate: GREEN on this exact tree (build, tests, lint, run checks, diff guard). Log: $log"
     else
       echo "Gate: NOT GREEN on this tree ($last; the files changed since, or it failed). Run wf.sh gate $s before verifying."
     fi
@@ -669,7 +582,6 @@ Gate: green on tree ${tree:0:12}" || fail "git commit failed (nothing to commit?
   set_outline_status "$s" "done ($(git rev-parse --short HEAD))"
   log_event "$s" commit "$(git rev-parse --short HEAD) $summary"
   write_slice_report "$s" "$summary"
-  kv_set "$ACTIVE" LOCK_SHA ""
   echo "COMMITTED $s as $(git rev-parse --short HEAD). Report: $WORK_DIR/slice-$s-report.md"
   local nxt=""; for x in $(slice_ids); do [ "$(sget "$x" STATUS)" = done ] || { nxt="$x"; break; }; done
   if [ -n "$nxt" ]; then echo "NEXT: wf.sh slice-start $nxt"; else echo "NEXT: all slices done: branch check (2+ slices), then /wf-pr"; fi
@@ -685,10 +597,10 @@ write_slice_report() { # $1 slice, $2 summary
     echo
     echo "- **Summary:** $2"
     echo "- **Req IDs:** $(field "$blk" 'Req IDs')"
-    echo "- **Commits:** base $(sget "$s" BASE_SHA | cut -c1-12), lock $(sget "$s" LOCK_SHA | cut -c1-12), slice $(sget "$s" COMMIT_SHA | cut -c1-12)"
+    echo "- **Commits:** base $(sget "$s" BASE_SHA | cut -c1-12), slice $(sget "$s" COMMIT_SHA | cut -c1-12)"
     echo "- **Gate:** $(grep -c "	$s	gate-red	" "$WORK_DIR/build-log.tsv" 2>/dev/null) red run(s), then green on the committed tree"
     echo "- **Verifier:** PASS after $(sget "$s" VERIFY_ROUNDS) fix round(s)"
-    echo "- **Locked tests:** $(grep "^$s|" "$WORK_DIR/locked-tests.txt" 2>/dev/null | cut -d'|' -f2- | tr '\n' ' ')"
+    echo "- **Tests:** $(test_names "$blk" | tr '\n' ' ')"
     echo "- **Manual checks for the code read:** $(ac_lines "$blk" | grep 'verify: manual' | sed 's/^[[:space:]]*-[[:space:]]*//' | tr '\n' ';' | sed 's/;$//')"
     echo "- **Parked notes:** $(grep -c "^- \[$s\]" "$WORK_DIR/notes.md" 2>/dev/null || echo 0)"
     echo
@@ -865,25 +777,55 @@ cmd_brief() {
   echo "      wf.sh unfilled brief, show it to the user as it is, and stop. They answer with a number or their own words."
 }
 
+# Test edits on the branch, for the code read (tests are not locked: this makes a loosened one visible).
+# A test file is a path from any slice's "Tests to write", or one that looks like a test by its path.
+TEST_PATH_RE='(^|/)(tests?|specs?|__tests__|testing)/|(^|/)test_[^/]*$|_tests?\.[A-Za-z0-9]+$|\.(test|spec)\.[A-Za-z0-9]+$|Tests?\.[A-Za-z0-9]+$'
+is_test_path() { # $1 path, $2 planned test paths (one per line)
+  printf '%s\n' "$2" | grep -qxF -- "$1" && return 0
+  printf '%s\n' "$1" | grep -qE -- "$TEST_PATH_RE"
+}
+test_edits() { # $1 merge base: markdown for each test file that existed before the branch and changed, or
+  # was added on the branch and changed by a later commit. Prints nothing when there are none.
+  local mb="$1" planned p st add later x
+  planned="$(for x in $(slice_ids); do test_names "$(slice_block "$x")"; done | sed 's/::.*$//' | sort -u)"
+  git diff --name-status --no-renames "$mb" HEAD -- . ':(exclude).workflow' 2>/dev/null | while IFS="$(printf '\t')" read -r st p; do
+    [ -n "$p" ] && is_test_path "$p" "$planned" || continue
+    if [ "$st" = A ]; then
+      add="$(git log --diff-filter=A --format=%H "$mb..HEAD" -- "$p" 2>/dev/null | tail -n 1)"
+      [ -n "$add" ] || continue
+      later="$(git log --format='%h %s' "$add..HEAD" -- "$p" 2>/dev/null)"
+      [ -n "$later" ] || continue
+      echo "- \`$p\`: added in $(git log -1 --format='%h %s' "$add"), then changed by:"
+      printf '%s\n' "$later" | sed 's/^/  - /'
+      echo '```diff'; git diff -U1 "$add" HEAD -- "$p" | sed -n '5,64p'; echo '```'
+    else
+      if [ "$st" = D ]; then echo "- \`$p\`: an existing test, **deleted** by:"; else echo "- \`$p\`: an existing test, changed by:"; fi
+      git log --format='%h %s' "$mb..HEAD" -- "$p" 2>/dev/null | sed 's/^/  - /'
+      echo '```diff'; git diff -U1 "$mb" HEAD -- "$p" | sed -n '5,64p'; echo '```'
+    fi
+  done
+}
+
 cmd_pr() {
   need_work
-  local base mb s blk ids id t out="$WORK_DIR/traceability.md" g open=0
+  local base mb s blk ids id t out="$WORK_DIR/traceability.md" g open=0 edits n
   base="${BASE_BRANCH:-}"
   [ -n "$base" ] || base="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null)"
   [ -n "$base" ] || die "BASE_BRANCH is empty and the branch has no upstream: set BASE_BRANCH in .workflow/config.env"
   mb="$(git merge-base "$base" HEAD 2>/dev/null)" || die "no merge base with $base"
   for s in $(slice_ids); do [ "$(sget "$s" STATUS)" = done ] || { echo "OPEN: $s is $(sget "$s" STATUS)"; open=1; }; done
   [ "$open" -eq 0 ] || fail "every slice must be done before the PR stage"
+  edits="$(test_edits "$mb")"
   {
     echo "# Traceability: $(basename "$WORK_DIR")"
     echo
-    echo "<!-- Written by wf.sh pr from outline.md, locked-tests.txt and git. -->"
+    echo "<!-- Written by wf.sh pr from outline.md (Tests to write) and git. -->"
     echo
-    echo "| Req / hazard ID | Slice | Tests (locked) | Commit |"
+    echo "| Req / hazard ID | Slice | Tests | Commit |"
     echo "|---|---|---|---|"
     for s in $(slice_ids); do
       blk="$(slice_block "$s")"; ids="$(field "$blk" 'Req IDs')"
-      t="$(grep "^$s|" "$WORK_DIR/locked-tests.txt" 2>/dev/null | cut -d'|' -f2- | tr '\n' ' ' | sed 's/ $//')"
+      t="$(test_names "$blk" | tr '\n' ' ' | sed 's/ $//')"
       for id in $(printf '%s' "$ids" | ids_in); do echo "| $id | $s | ${t:-none} | $(sget "$s" COMMIT_SHA | cut -c1-12) |"; done
       [ -n "$(printf '%s' "$ids" | ids_in)" ] || echo "| none | $s | ${t:-none} | $(sget "$s" COMMIT_SHA | cut -c1-12) |"
     done
@@ -896,9 +838,16 @@ cmd_pr() {
     echo
     echo "## Allowed exceptions to the diff guard (check each against decisions.md at the code read)"
     grep -v '^[[:space:]]*\(#\|$\)' "$WORK_DIR/allowed-suppressions.txt" 2>/dev/null | sed 's/^/- /' | grep . || echo "None."
+    echo
+    echo "## Test edits (check each at the code read: was the test wrong, or was it loosened?)"
+    echo "<!-- Existing tests changed on this branch, and tests changed after the commit that added them. -->"
+    if [ -n "$edits" ]; then printf '%s\n' "$edits"; else echo "None."; fi
   } > "$out"
   echo "MERGE_BASE=$mb ($base)"
   echo "TRACEABILITY=$out"
+  n="$(printf '%s\n' "$edits" | grep -c '^- `' || true)"
+  if [ "${n:-0}" -gt 0 ]; then echo "TEST-EDITS: $n test file(s) changed after they were written; listed in $out for the code read"
+  else echo "TEST-EDITS: none"; fi
   # Every slice commit carries the gate trailer (it went through wf.sh commit).
   for s in $(slice_ids); do
     git log -1 --format=%B "$(sget "$s" COMMIT_SHA)" 2>/dev/null | grep -q '^Gate: green on tree ' \
@@ -998,7 +947,7 @@ summary_block() { # $1 name
       fixes="$(awk -F'\t' '$3=="verdict-FIX"' "$WORK_DIR/build-log.tsv" 2>/dev/null | grep -c . || true)"
       echo "- Along the way: ${red:-0} red gate run(s), ${fixes:-0} verifier fix round(s), $(awk -F'\t' '$3=="brief"' "$WORK_DIR/build-log.tsv" 2>/dev/null | grep -c . || true) brief(s)"
       ids="$(grep -E '^\| [^|]+ \| S[0-9]+ \|' "$WORK_DIR/traceability.md" 2>/dev/null | grep -vc '^| none |' || true)"
-      echo "- Traceability: ${ids:-0} requirement/hazard ID(s) mapped to locked tests ($WORK_DIR/traceability.md)"
+      echo "- Traceability: ${ids:-0} requirement/hazard ID(s) mapped to tests ($WORK_DIR/traceability.md)"
       man="$(for x in $(slice_ids); do ac_lines "$(slice_block "$x")" | grep 'verify: manual' | sed "s/^[[:space:]]*-[[:space:]]*/  - [$x] /"; done)"
       if [ -n "$man" ]; then echo "- Manual checks:"; printf '%s\n' "$man"; else echo "- Manual checks: none"; fi ;;
   esac
@@ -1061,7 +1010,7 @@ case "$cmd" in
   state)         cmd_state "$@" ;;
   check-outline) cmd_check_outline "$@" ;;
   slice-start)   cmd_slice_start "$@" ;;
-  lock)          cmd_lock "$@" ;;
+  lock)          die "wf.sh lock was removed in 4.0.0: tests are ordinary files. Write them with the code and run wf.sh gate" ;;
   gate)          cmd_gate "$@" ;;
   evidence)      cmd_evidence "$@" ;;
   verdict)       cmd_verdict "$@" ;;

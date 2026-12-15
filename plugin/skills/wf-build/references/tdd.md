@@ -1,4 +1,4 @@
-# Test-first rules for locked tests (wf-build step a)
+# Test-first rules (wf-build step 2)
 
 Core principle: if you did not watch the test fail, you do not know it tests the right thing.
 
@@ -26,7 +26,7 @@ Run the focused test command and confirm, for each test:
 |---|---|
 | Test passes already | It tests existing behaviour. Change the test until it fails for the new behaviour. |
 | Test errors / does not compile | Fix the test, or add the minimal compiling stub (returns a wrong value), re-run. |
-| Fails for the wrong reason | Fix the test, re-run. Lock only when every test fails correctly. |
+| Fails for the wrong reason | Fix the test, re-run. Write code only when every test fails correctly. |
 
 ## Green
 Write the simplest production code that passes. No options, flags or extensibility the slice does not ask
@@ -42,5 +42,5 @@ Only while green. Remove duplication, improve names. Do not add behaviour. Re-ru
 | "Too simple to test" | Simple code breaks; the test takes a minute. |
 | "I'll test after" | Tests written after pass immediately and prove nothing. |
 | "Already checked manually" | Not repeatable, not recorded, not evidence. |
-| "The test is wrong, I'll tweak it" | After `wf.sh lock`, a locked test is never edited: a wrong one is `wf.sh brief <S> "locked test wrong"`. The gate refuses the edit anyway. |
-| "That old test is in the way" | Fix the production code first. Override only when both cannot hold, and say why. |
+| "The test is wrong, I'll tweak it" | Only if the test is wrong, not the code. Say why in the slice summary; the verifier checks that the criterion still holds. Never loosen a test just to get green. |
+| "That old test is in the way" | Fix the production code first. Change the old test only when both cannot hold, and say why. |

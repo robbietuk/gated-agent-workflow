@@ -95,7 +95,7 @@
     <div class="arrow">›</div>
     <div class="stage"><div class="t">Planning loop</div><div class="cmd">/wf-plan</div><div class="s">Vertical slices, req IDs, tests · <b>you approve</b></div></div>
     <div class="arrow">›</div>
-    <div class="stage"><div class="t">Per slice loop</div><div class="cmd">/wf-build</div><div class="s">Lock tests → implement → gate → <b>one verifier</b> → commit</div></div>
+    <div class="stage"><div class="t">Per slice loop</div><div class="cmd">/wf-build</div><div class="s">Failing tests → implement → gate → <b>one verifier</b> → commit</div></div>
     <div class="arrow">›</div>
     <div class="stage"><div class="t">PR loop</div><div class="cmd">/wf-pr</div><div class="s">Final CI, description, <b>your code read</b></div></div>
   </div>
@@ -147,9 +147,9 @@
       <div class="ch"><span class="cmd">/wf-build</span><span class="chip c-agent">Agent · you at show-me</span></div>
       <p class="what">Build one slice at a time, tests first.</p>
       <dl class="rows">
-        <dt>Agent</dt><dd>Slice by slice: <code>wf.sh lock</code> failing tests → implement until <code>wf.sh gate</code> is green (build, tests, lint, locked tests, diff guard; max 3 red runs) → one fresh verifier (max 1 fix round) → <code>wf.sh commit</code>.</dd>
+        <dt>Agent</dt><dd>Slice by slice: failing tests first → implement until <code>wf.sh gate</code> is green (build, tests, lint, run checks, diff guard; max 3 red runs) → one fresh verifier (max 1 fix round) → <code>wf.sh commit</code>.</dd>
         <dt>You</dt><dd>Nothing, unless a slice stops with a <b>brief</b>. The verifier’s PASS and a green gate commit it.</dd>
-        <dt>Makes</dt><dd>One commit per slice, <code>locked-tests.txt</code>, <code>build-report.md</code></dd>
+        <dt>Makes</dt><dd>One commit per slice, <code>traceability.md</code>, <code>build-report.md</code></dd>
       </dl>
       <div class="ex">Re-run to resume; start a fresh chat if it gets long.</div>
     </div>
@@ -157,7 +157,7 @@
       <div class="ch"><span class="cmd">/wf-debug</span><span class="chip c-gate">Agent · you approve fix</span></div>
       <p class="what">Bug track: no fix without a root cause.</p>
       <dl class="rows">
-        <dt>Agent</dt><dd>Reproduces, locks a failing regression test, traces the root cause with evidence.</dd>
+        <dt>Agent</dt><dd>Reproduces with a failing regression test, traces the root cause with evidence.</dd>
         <dt>You</dt><dd><b>Approve root cause + fix</b>, then <code>/wf-build</code>. A design flaw goes to brainstorm.</dd>
         <dt>Makes</dt><dd>Investigation in <code>bug-report.md</code>, one-slice <code>outline.md</code></dd>
       </dl>
@@ -177,7 +177,7 @@
       <div class="ch"><span class="cmd">/wf-escalate</span><span class="chip c-you">You decide</span></div>
       <p class="what">The planned exit when a loop won’t converge.</p>
       <dl class="rows">
-        <dt>Fires</dt><dd>A brief: a limit hit, a STOP from the verifier, a wrong locked test, or you say no at the code read.</dd>
+        <dt>Fires</dt><dd>A brief: a limit hit, a STOP from the verifier, or you say no at the code read.</dd>
         <dt>Agent</dt><dd>Shows a brief that stands alone (what we're doing, what we did, where we're stuck and why, 3 options); you answer with a number or your own words. Any revert needs <b>you to confirm</b> the git commands; logged in <code>decisions.md</code>.</dd>
         <dt>Route</dt><dd><b>Rethink</b> → <code>/wf-brainstorm</code> · <b>Replan</b> → <code>/wf-plan</code></dd>
       </dl>
@@ -207,7 +207,7 @@
     <div class="panel">
       <h3>Never</h3>
       <ul class="never">
-        <li>Edit or loosen a locked test</li><li>Throw work away (briefs keep it on a backup branch)</li>
+        <li>Loosen a test to get green</li><li>Throw work away (briefs keep it on a backup branch)</li>
         <li>Keep going past a limit</li>
         <li>Let the agent merge, push or run destructive git</li>
         <li>Fix a plan problem inside a build — brief</li>

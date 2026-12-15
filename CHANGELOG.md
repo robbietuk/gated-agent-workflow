@@ -9,6 +9,48 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [4.0.0] - not yet tagged
+
+Test locks are gone (issue #45). Tests are ordinary files: a slice's
+acceptance criteria are checked by the gate, the verifier per slice, the branch
+verifier and your code read at the PR stage, not by a lock on the test files.
+
+### Removed
+
+- `wf.sh lock` (it now exits 2 with a note), the locked-test check in every
+  gate (exit 3, `LOCKED-TEST-CHANGED`), the fail-first check at lock time,
+  `locked-tests.txt`, `LOCK_SHA` and the `gate-locked` failure-history key.
+- The "locked test wrong" brief reason and its route through `/wf-escalate`.
+
+### Added
+
+- **Test edits** in `traceability.md`: `wf.sh pr` lists every test file that
+  existed before the branch and changed on it, and every test changed after
+  the commit that added it, with the commits and the diff, and prints
+  `TEST-EDITS: <n>`. It blocks nothing; the PR description and your code read
+  show each one. A test file is a planned test path or one that looks like a
+  test (`tests/`, `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`, `*Test.*`).
+
+### Changed
+
+- `wf.sh slice-start` marks the slice `implementing` straight away, so the stop
+  hook gates from the start of the slice. Write the tests first and watch them
+  fail (`references/tdd.md`), then the code; the slice is one commit.
+- Traceability (`traceability.md`, slice reports, the verifier's packet) lists
+  each slice's tests from its `Tests to write` lines in `outline.md`.
+- A test may be changed when the test itself is wrong; the slice summary says
+  why. The verifier treats a test loosened to get green as an IMPORTANT finding.
+  The diff guard still fails on skipped or switched-off tests.
+- `/wf-debug` commits its failing regression test on the work item branch
+  (creating `wf/<work-item>` first if needed) instead of locking it.
+- `/wf-retro` still reads `locked:` keys in history written before 4.0.0.
+
+### Upgrading
+
+A work item in progress keeps working: `slice-start` resumes an
+`implementing`, `started` or `escalated` slice as before, and an old
+`locked-tests.txt` is ignored.
+
 ## [3.8.0] - not yet tagged
 
 ### Added
@@ -758,7 +800,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.8.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.8.0...v4.0.0
 [3.8.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.7.0...v3.8.0
 [3.7.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.5.0...v3.6.0

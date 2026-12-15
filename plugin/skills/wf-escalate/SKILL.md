@@ -28,10 +28,10 @@ what the user picked. It never decides for them: when their intent is unclear, a
   block as `- **Notes:** User guidance: ...`, keep the outline approved, set `PHASE=build`, then "Continue
   with `/wf-build` now?". `slice-start` resumes the slice with its work in place and a fresh budget.
 - **Replan -> `/wf-plan`** (the design holds; a slice is too big, mis-ordered, has a wrong criterion or a
-  wrong locked test): set the outline `Status: draft` and `PHASE=plan`. To restart a slice from its base,
+  wrong test): set the outline `Status: draft` and `PHASE=plan`. To restart a slice from its base,
   propose the exact commands (below) and run them only once the user confirms them.
 - **Rethink -> `/wf-brainstorm`** (the design, a requirement or a hazard mitigation is wrong): set
-  `PHASE=brainstorm`. The locked tests and the backup branch stay.
+  `PHASE=brainstorm`. The tests and the backup branch stay.
 - **Spec is wrong**: edit `spec.md` with the user, then `/wf-brainstorm`.
 
 ## 3. Undo only what the user confirms
@@ -41,8 +41,7 @@ commands:
 - `git stash push -u -m "wf: <S> before restart"` (the tree), then `git reset --hard <BASE_SHA>` only if no
   slice was committed after it (`git log --oneline <BASE_SHA>..HEAD` shows only this slice's commits).
 - A slice already committed: `git revert <its commit>` (never rewrite history).
-- Then delete `$WORK_DIR/slices/<S>.env` and the slice's `<S>|...` lines in `locked-tests.txt` if its tests
-  were reverted, and set its outline `Status: todo`.
+- Then delete `$WORK_DIR/slices/<S>.env` and set its outline `Status: todo`.
 Never run `reset --hard`, `clean`, `checkout -- .`, `branch -D`, `stash drop`, `rebase` or a force push
 without that confirmation.
 
@@ -53,7 +52,7 @@ are signed off at the `/wf-pr` code read. If this chat is long, recommend a new 
 
 ## Never
 - Keep coding "just to try one thing" after a brief.
-- Edit a locked test to make a problem go away.
+- Loosen a test to make a problem go away.
 - Push, merge or delete branches.
 
 Safety rules for git adapted from obra/superpowers finishing-a-development-branch (MIT).

@@ -195,7 +195,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <div class="col col-slice">
 <p class="col-title">Per slice loop</p>
 <p class="skill">/wf-build</p>
-<p class="mbox m-agent">Lock tests</p>
+<p class="mbox m-agent">Write tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
 <p class="mbox m-agent">Verify + commit</p>
@@ -236,7 +236,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <p class="tag-agent">Bug</p>
 <h3>Root cause first</h3>
 <p class="skill">/wf-start · /wf-debug · /wf-build · /wf-pr</p>
-<p class="txt">Reproduce, lock a failing regression test, find the root cause with evidence. You approve the cause and fix, then one slice and a PR.</p>
+<p class="txt">Reproduce with a failing regression test, find the root cause with evidence. You approve the cause and fix, then one slice and a PR.</p>
 <p class="txt-sm">Example: a sync message dropped after reconnect.</p>
 </div>
 <div class="card">
@@ -282,7 +282,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <div class="col col-slice">
 <p class="col-title">Per slice loop</p>
 <p class="skill">/wf-build</p>
-<p class="mbox m-agent">Lock tests</p>
+<p class="mbox m-agent">Write tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
 <p class="mbox m-agent">Verify + commit</p>
@@ -348,7 +348,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <div class="col col-slice">
 <p class="col-title">Per slice loop</p>
 <p class="skill">/wf-build</p>
-<p class="mbox m-agent">Lock tests</p>
+<p class="mbox m-agent">Write tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
 <p class="mbox m-agent">Verify + commit</p>
@@ -418,7 +418,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <div class="col col-slice">
 <p class="col-title">Per slice loop</p>
 <p class="skill">/wf-build</p>
-<p class="mbox m-agent">Lock tests</p>
+<p class="mbox m-agent">Write tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
 <p class="mbox m-agent">Verify + commit</p>
@@ -438,12 +438,12 @@ a.home { color: #B8AFF5; text-decoration: none; }
 </div>
 <div class="details grid4">
 <div class="dcard">
-<p class="dtitle">Lock failing tests</p>
-<p class="dtxt">Written from the outline, seen to fail, committed before any code.</p>
+<p class="dtitle">Write failing tests</p>
+<p class="dtxt">Written from the outline and seen to fail before any code.</p>
 </div>
 <div class="dcard">
 <p class="dtitle">Implement</p>
-<p class="dtxt">wf.sh gate: build, tests, fast CI checks, locked tests, diff guard. 3 red runs, then a brief.</p>
+<p class="dtxt">wf.sh gate: build, tests, fast CI checks, run checks, diff guard. 3 red runs, then a brief.</p>
 </div>
 <div class="dcard">
 <p class="dtitle">Fresh review</p>
@@ -488,7 +488,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <div class="col col-slice">
 <p class="col-title">Per slice loop</p>
 <p class="skill">/wf-build</p>
-<p class="mbox m-agent">Lock tests</p>
+<p class="mbox m-agent">Write tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
 <p class="mbox m-agent">Verify + commit</p>
@@ -578,7 +578,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <div class="col col-slice">
 <p class="col-title">Per slice loop</p>
 <p class="skill">/wf-build</p>
-<p class="mbox m-agent">Lock tests</p>
+<p class="mbox m-agent">Write tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
 <p class="mbox m-agent">Verify + commit</p>
@@ -611,7 +611,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 </div>
 <div class="dcard">
 <p class="dtitle">Escalation</p>
-<p class="dtxt">A brief that stands alone: what we did, where we're stuck and why, 3 options. Work is kept; never loosen a locked test.</p>
+<p class="dtxt">A brief that stands alone: what we did, where we're stuck and why, 3 options. Work is kept; never loosen a test to get green.</p>
 </div>
 </div>
 
@@ -707,7 +707,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 </div>
 <div class="card card-you">
 <h3>Tests as executable spec</h3>
-<p class="txt">Locked before the code, and the agent can’t change them.</p>
+<p class="txt">Written before the code from the criteria; any change is checked by the verifier and you.</p>
 </div>
 <div class="card card-you">
 <h3>Decision log</h3>
@@ -731,7 +731,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 </div>
 <div class="card">
 <h3>1 script, 1 verifier</h3>
-<p class="txt-sm">wf.sh locks tests, gates and commits. One read-only verifier (fresh context) checks each slice; a researcher answers questions.</p>
+<p class="txt-sm">wf.sh gates and commits. One read-only verifier (fresh context) checks each slice; a researcher answers questions.</p>
 </div>
 <div class="card">
 <h3>1 stop hook</h3>
@@ -764,7 +764,7 @@ a.home { color: #B8AFF5; text-decoration: none; }
 <p class="num">3</p>
 <p class="stage">Build loop</p>
 <p class="skill">/wf-build</p>
-<p class="txt-sm">Locked tests and fresh review per slice.</p>
+<p class="txt-sm">Test-first slices and fresh review per slice.</p>
 </div>
 <x-shape kind="arrow-right" class="arrow"></x-shape>
 <div class="flow-card">

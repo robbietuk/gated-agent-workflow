@@ -2,8 +2,8 @@
 # retro.sh - rank the failures that keep coming back in this repository, for /wf-retro.
 #
 # Reads what the workflow already records and never changes anything:
-#   .workflow/failure-history.tsv   one line per failure key, written by wf.sh (red gates, locked-test edits,
-#                                   caps, verifier FIX/STOP, briefs) and by `wf.sh record` (final CI, code read)
+#   .workflow/failure-history.tsv   one line per failure key, written by wf.sh (red gates, caps,
+#                                   verifier FIX/STOP, briefs) and by `wf.sh record` (final CI, code read)
 #   .workflow/findings-ledger.md    checkable review findings counted by /wf-pr
 #   .workflow/retro-decisions.tsv   what the user decided at earlier retros (accepted / rejected / later)
 #   .workflow/config.env            RETRO_MIN_ITEMS, RETRO_UI_PATTERN, RULE_THRESHOLD

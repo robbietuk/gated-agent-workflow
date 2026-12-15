@@ -30,7 +30,7 @@
 <details>
 <summary>Requirements and hazards covered (<how many> IDs)</summary>
 
-<copy the table and the manual checks from traceability.md, written by wf.sh pr>
+<copy the table, the manual checks and the test edits from traceability.md, written by wf.sh pr>
 
 </details>
 

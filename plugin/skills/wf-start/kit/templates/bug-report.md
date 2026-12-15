@@ -29,7 +29,7 @@
 <Who is affected, safety relevance, workaround if any.>
 
 ## Investigation (filled by /wf-debug)
-- **Regression test:** <path::name>, locked at <LOCK_SHA>, fails with: <message>
+- **Regression test:** <path::name>, committed at <sha>, fails with: <message>
 - **Root cause (with evidence):** <file:line, what is wrong, how we know>
 - **Proposed fix approach:** <one or two sentences>
 - **Design flaw?** no | yes -> /wf-brainstorm

@@ -38,7 +38,7 @@ The build reads the outline with a script (`wf.sh`), so keep the template's exac
   server); every gate runs it. Mark a criterion `(verify: manual)` only when neither a test nor a run can
   show it (a visual detail, a feel); it goes to the user's code read instead.
 - `Tests to write`: one line per test, `<file>::<test name> -> AC<n>`; every `verify: test` criterion needs
-  one. These become the slice's **locked tests**, so they must be specific enough to write before the
+  one. These are the slice's tests and its traceability, so they must be specific enough to write before the
   code and to fail without it.
 - `Files likely touched`: exact paths. `Risk`: `low`, `med` or `high` with the reason (safety,
   concurrency, config, compatibility). `Status: todo`.
@@ -69,7 +69,7 @@ you revise. Responses:
 - **Replanned after an escalation:** set every slice that was `escalated`, or that you changed, back to
   `Status: todo`, and delete its `$WORK_DIR/slices/<S>.env` so `wf.sh` starts it fresh (its earlier work
   stays on its `wf-backup/...` branch). Leave `done` slices as they are. On the bug track keep S1's
-  locked regression test (`slices/S1.env` from `/wf-debug`).
+  regression test (committed by `/wf-debug`).
 - In `.workflow/active.env` keep `PHASE=plan`. Do **not** set `PHASE=build` here: `/wf-build` does that
   when it starts, so the stop hook never fires at the end of a planning turn.
 - Recommend where to build (rule: **Hand-off**), then ask:

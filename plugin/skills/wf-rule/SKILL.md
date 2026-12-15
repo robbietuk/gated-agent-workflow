@@ -126,5 +126,5 @@ For each candidate, on a branch `wf/rule/<slug>` from `BASE_BRANCH` (called from
   its recorded false alarms); removing one needs the
   user's explicit yes to that one rule (`retro.sh --rule-retire`).
 - Ship a rule that flags code you did not fix, without the user agreeing.
-- Edit locked tests, or run during `PHASE=build`.
+- Edit tests, or run during `PHASE=build`.
 - Merge, push or open a PR unless the user asks.
