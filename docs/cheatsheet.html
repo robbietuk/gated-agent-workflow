@@ -147,7 +147,7 @@
       <div class="ch"><span class="cmd">/wf-build</span><span class="chip c-agent">Agent · you at show-me</span></div>
       <p class="what">Build one slice at a time, tests first.</p>
       <dl class="rows">
-        <dt>Agent</dt><dd>Slice by slice: <code>wf.sh lock</code> failing tests → implement until <code>wf.sh gate</code> is green (build, tests, lint, locked tests, diff guard; max 2 red runs) → one fresh verifier (max 1 fix round) → <code>wf.sh commit</code>.</dd>
+        <dt>Agent</dt><dd>Slice by slice: <code>wf.sh lock</code> failing tests → implement until <code>wf.sh gate</code> is green (build, tests, lint, locked tests, diff guard; max 3 red runs) → one fresh verifier (max 1 fix round) → <code>wf.sh commit</code>.</dd>
         <dt>You</dt><dd>Nothing, unless a slice stops with a <b>brief</b>. The verifier’s PASS and a green gate commit it.</dd>
         <dt>Makes</dt><dd>One commit per slice, <code>locked-tests.txt</code>, <code>build-report.md</code></dd>
       </dl>

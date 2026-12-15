@@ -46,7 +46,7 @@
 #            (an exit code that can be hidden, no tests or lint in the gate, ...), files to read.
 #        bash retro.sh --export <tag> <lesson>
 #            copy a proven lesson to LESSONS_EXPORT_DIR/<tag>.md (opt-in shared template; off when empty).
-# Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## EXAMPLES, ## THIS WORK ITEM, ## OBSERVED,
+# Output: plain text sections (# wf-retro, ## SUMMARY, ## OFFENDERS, ## EXAMPLES, ## THIS WORK ITEM, ## OBSERVED, ## PREMISES,
 #         ## DECIDED, ## RULES, ## MEASURE, ## GATE CHECK, ## SHARED LESSONS / ## BUGBOT when there are any, and
 #         ## LEDGER). OFFENDERS and SUMMARY count measured failures only; agent observations (wf.sh
 #         observe) are listed in OBSERVED as weaker evidence. EXAMPLES lists the kit's example rules
@@ -429,6 +429,10 @@ if [ "$HAVE" = 1 ]; then
     FNR == 1 { next }
     NF < 5 { next }
     since != "" && $1 < since { next }
+    $4 == "premise" {   # a premise that a probe proved false after a repeated failure: listed on its own
+      np++; pdt[np] = $1; pit[np] = $2; psl[np] = $3; ptx[np] = $6
+      next
+    }
     $4 ~ /^observe/ {   # agent observations: weaker evidence, counted on their own
       k = $5; nobs++
       if (!(k in otimes)) { oorder[++nok] = k }
@@ -496,6 +500,10 @@ if [ "$HAVE" = 1 ]; then
       for (i = 1; i <= n; i++) { k = obn[i]; printf "%d | %s | %s | %d | %d | %d | %s | %s\n", i, k, area(k, oex[k]), oitems[k], otimes[k], items[k] + 0, substr(olast[k], 1, 10), oex[k] }
       if (n == 0) print "None."
       print ""
+      print "## PREMISES (false premises found after the same failure twice: rule candidates; latest 10: date | work item | slice | premise - probe - result)"
+      for (i = np; i >= 1 && i > np - 10; i--) printf "%s | %s | %s | %s\n", substr(pdt[i], 1, 10), pit[i], psl[i], ptx[i]
+      if (np == 0) print "None."
+      print ""
       print "## DECIDED (earlier retros, still quiet: key | decision | date | hits since | work items since)"
       q = 0
       for (k in dk) { if (k in times) { if ((dk[k] == "accepted" && after[k] == 0) || (dk[k] != "accepted" && afteritems[k] < minitems)) {
@@ -532,7 +540,7 @@ if [ "$HAVE" = 1 ]; then
     FILENAME == rulef { if (NF >= 5) { nr++; rid[nr] = $2; radd[nr] = $1; rf[nr] = $3; rt[nr] = $4; rst[nr] = $5; rtr[nr] = (NF >= 7 && $7 != "" ? $7 : $1); rrv[nr] = (NF >= 8 ? $8 + 0 : 0) } next }
     FILENAME == itf { if ($2 != "") { if (!($2 in idate) || $1 < idate[$2]) idate[$2] = $1; if ($4 ~ /^[0-9]+$/) tok[$2] = $4 } next }
     NF >= 5 { if (!($2 in idate) || $1 < idate[$2]) idate[$2] = $1
-              if ($4 ~ /^observe/) next   # agent observations: a work item, but never a rule hit or a failure line
+              if ($4 ~ /^observe/ || $4 == "premise") next   # observations, false premises: a work item, never a rule hit or a failure line
               khit[$5 SUBSEP $2]++; if ($5 !~ /^process:/) fl[$2]++ }
     END {
       ni = 0; for (it in idate) { ni++; itn[ni] = it }

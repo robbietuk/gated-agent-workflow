@@ -9,6 +9,41 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.8.0] - not yet tagged
+
+### Added
+
+- **Attack the premise after a failed fix** (#52, after pstack's
+  `principle-attack-the-premise`). The first red gate run is a plain fix. From
+  the second on, `wf.sh gate` prints `PREMISE`: before another fix, write down
+  the one sentence the last fix assumed, test it with a probe that would come
+  out differently if it were false, and record it with
+  `wf.sh note <S> premise "<premise> - <probe> - held|false"`. A false premise
+  means the next fix starts from what the probe showed. At the cap, `CAP` asks
+  for the premise before the brief. A diff guard red does not ask (the cause
+  is the line it names). The message also carries pstack's two other points:
+  look at where the failures fall, not only how far off they are; and when
+  the premise is false, change what puts the failure there instead of adding
+  something that cleans up after it (a retry, a sleep, a catch-and-ignore).
+- The gate warns (`WARNING`, never a refusal) when a red run comes after a
+  premise was asked for and none was recorded.
+- `wf.sh brief` lists each recorded premise under the evidence
+  (`Premise checked:`), or leaves a `<...>` field for it when a premise was due
+  and none was recorded, so `wf.sh unfilled brief` catches it.
+- False premises go into the failure history (source `premise`, key
+  `premise:false`). `/wf-retro` lists them in a new **PREMISES** section as rule
+  candidates; they never count as failures, offenders or rule hits.
+- `/wf-debug` step 3: after a failed hypothesis, attack its premise before the
+  next one. The `slice-builder` does the same on `PREMISE` and returns
+  a `Premise:` line when it escalates.
+
+### Changed
+
+- **Red-run cap 2 -> 3** (`MAX_STOP_RUNS`, and `MAX_SAME_FAILURE` 2 -> 3), so a
+  slice gets a plain fix, then a premise-led fix, before the brief. Existing
+  repos keep the values in their `.workflow/config.env`; change them there to
+  adopt the new ones.
+
 ## [3.7.0] - not yet tagged
 
 The PR description is now a one-minute briefing for the reviewer (#55), an idea
@@ -723,7 +758,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.7.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.8.0...HEAD
+[3.8.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.7.0...v3.8.0
 [3.7.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.4.0...v3.5.0

@@ -29,8 +29,11 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    unsure), then `<WF> lock <S> <test files> [-- <stub files>]`. It refuses tests that already pass.
 3. Implement the minimum that makes them pass. Run `<WF> gate <S>` until it says GREEN (it also runs the
    slice's `verify: run` commands against the real program). On RED, fix the
-   code, never the tests, and never silence a check. On `CAP` or `LOCKED-TEST-CHANGED` that you cannot
-   undo, go to **Stop and brief**.
+   code, never the tests, and never silence a check. On `PREMISE` (from the second red run: your fix
+   did not work), before another fix: write down the one sentence that fix assumed, test it with a probe that would come out differently
+   if it were false, and record it with `<WF> note <S> premise "<premise> - <probe> - held|false"`. A false
+   premise: fix what puts the failure there, not a workaround after it. Skipping it gets a `WARNING`. On `CAP` or `LOCKED-TEST-CHANGED` that you
+   cannot undo, go to **Stop and brief**.
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
    prompt, the `slice-start` output and the path of `wf.sh`, in the foreground (Grok Build fires
    `subagentStop` reliably only for foreground subagents); keep its agent ID and resume it for fixes.
@@ -79,7 +82,8 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
 reads it cold, so it is built to stand alone. The script fills the context (work item, slice, goal,
 branch), the progress of every slice, the counts of attempts and the evidence (the verifier's last
 finding, the last gate run's failing lines). You fill its `<...>` fields:
-- **What we've done**: what is in place in this slice, and each attempt and why it did not work
+- **What we've done**: what is in place in this slice, each attempt and why it did not work, and the
+  premise you tested (`Premise checked:`, filled from your `note <S> premise`; fill it if it is still `<...>`)
   (`BUILD_MODE=subagent`: start from the slice-builder's `Tried:` and `Evidence:` lines). If you brief
   without trying (a plan problem, a STOP, a wrong locked test, unclear intent), say so and why.
 - **What we're stuck on** and **why**: plain words, no unexplained ids; your reading marked as opinion.

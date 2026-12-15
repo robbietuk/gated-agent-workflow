@@ -653,13 +653,13 @@ not trying harder.</p>
 <tbody>
 <tr class="odd">
 <td>Red gate runs</td>
-<td>2 per slice</td>
+<td>3 per slice</td>
 <td>Brief</td>
 <td><code>wf.sh</code> (<code>MAX_STOP_RUNS</code>)</td>
 </tr>
 <tr class="even">
 <td>Same failure in a row</td>
-<td>2 runs (only matters if you raise the red-run cap)</td>
+<td>3 runs (only matters if you raise the red-run cap)</td>
 <td>Brief, early</td>
 <td><code>wf.sh</code> (<code>MAX_SAME_FAILURE</code>)</td>
 </tr>
@@ -677,6 +677,15 @@ not trying harder.</p>
 </tr>
 </tbody>
 </table>
+<p>When a fix does not work, the agent attacks the premise before trying
+another. From the second red gate run on (not for the diff guard, whose
+cause is the line it names) <code>wf.sh gate</code> prints
+<code>PREMISE</code>: the agent writes down the one sentence its fix
+assumed, tests it with a probe that would come out differently if it
+were false, and records it with
+<code>wf.sh note &lt;S&gt; premise "&lt;premise&gt; - &lt;probe&gt; - held|false"</code>.
+A brief then shows what was assumed and what was checked, and
+<code>/wf-retro</code> lists false premises as rule candidates.</p>
 <p>The numbers live in <code>.workflow/config.env</code>. They are low
 on purpose: a problem the agents cannot fix quickly reaches you early,
 with a brief that says what was tried. Grok Build's loop_limit (20) is
