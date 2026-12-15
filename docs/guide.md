@@ -139,7 +139,7 @@ Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when 
 
 6.  **PR loop: `/wf-pr`**
 
-    - Agent: re-runs the gate on the final tree, runs the full CI once (locally or on the remote), writes `pr-description.md` from `traceability.md`, the build report and the decision log, and updates the findings ledger.
+    - Agent: re-runs the gate on the final tree, runs the full CI once (locally or on the remote), writes `pr-description.md` as a short briefing (Why, What changed, Scope, Tradeoffs, Blast Radius, Verification, at most 40 lines, checked by `wf.sh pr-check`) with the `traceability.md` table folded below it, and updates the findings ledger.
 
     - You: read the code and tick off any plan changes made without you; approve or send back. Nits are fixed in the PR.
 
@@ -275,7 +275,7 @@ There are four human gates; each has a short checklist. The agent-run loops betw
 
 **Final code read** (end of `/wf-pr`)
 
-- [ ] PR description lists req IDs covered, test evidence, decisions, known risks
+- [ ] PR description says why, what changed, what is out of scope, the blast radius and the evidence; every req ID is in its traceability block
 
 - [ ] Verifier findings resolved; parked notes and manual checks read; plan changes ticked off
 

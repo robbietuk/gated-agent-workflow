@@ -117,7 +117,7 @@ refresh `.workflow/kit/`. Details: [Updating](#updating).
 | `/wf-brainstorm` | `design.md` (about 200 lines), after one question at a time and 2-3 approaches | Yes: the design |
 | `/wf-plan` | `outline.md`: thin vertical slices, each with req IDs, acceptance criteria (`verify: test`, `run` or `manual`) and tests to write | Yes: the outline |
 | `/wf-build` (start a new chat) | One commit per slice, each locked test-first, gated by `wf.sh` and passed by the verifier; `build-report.md` | Only if a slice stops with a brief |
-| `/wf-pr` | Final CI once, `pr-description.md` with a traceability table | Yes: your code read. It never merges |
+| `/wf-pr` | Final CI once, `pr-description.md`: a 40-line briefing (why, scope, blast radius, evidence) with the traceability table folded below | Yes: your code read. It never merges |
 | `/wf-retro` (runs at the end of `/wf-pr`) | Up to 3 proposed fixes for what keeps failing in this repo, with evidence (up to 7 when run by hand); skipped with `RETRO_AFTER_PR=false` or `SELF_AUDIT=false` | Yes: each one, yes / no / later |
 | Closing summary (last step of `/wf-pr`) | `summary.md`: what was done, how, the checks, the retro, and what you need to do next | No: read it and act on its list |
 
@@ -473,7 +473,7 @@ Facts come from the files the workflow already keeps; change the template to cha
     slice-<S>-report.md           # written by wf.sh commit
     traceability.md               # req/hazard ID -> slice -> tests -> commit (wf.sh pr)
     build-report.md               # counts from build-log.tsv (wf.sh report)
-    pr-description.md             # PR body
+    pr-description.md             # PR body: short briefing + folded traceability (wf.sh pr-check)
     summary.md                    # closing summary: what was done, how, what you need to do (wf.sh summary)
 ```
 

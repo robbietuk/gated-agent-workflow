@@ -1,42 +1,37 @@
-# <PR title: imperative, <= 72 chars>
+# <type(scope): subject in the imperative, at most 72 characters>
 
-## Summary
-<Two or three sentences: what changed and why, in user/device terms.>
+<!-- A one-minute briefing: at most 40 lines above "Traceability and evidence". Link logs and tables; do not paste them. Drop an optional heading only when it would be empty. Check with: wf.sh pr-check -->
 
-- **Work item:** .workflow/<YYYY-MM-DD>-<slug>/
-- **Track:** feature | bug | small change
-- **Ticket:** <link or ID>
+## Why
+<the goal in user or device terms: what problem this solves, for whom, and the ticket>
 
-## Requirements and hazards covered
-<Copy the table and the manual checks from traceability.md (written by `wf.sh pr`).>
+## What changed
+- <component>: <what changed, in one line>
 
-| Req / hazard ID | Slice | Tests (locked) | Commit |
-|---|---|---|---|
+## Scope
+- **Not in this PR:** <what was left out on purpose, or "nothing">
+- **Follow-ups:** <tickets, parked notes and rule candidates, or "none">
 
-## Changes
-- <component>: <what changed>
+## Tradeoffs
+- <rejected option> - <why not, with the decisions.md date>
 
-## Test evidence
-- **Command:** `<TEST_CMD>`
-- **Result:** <N passed, 0 failed> on commit <sha>, <date>
-- **CI checks (local):** <`CI_CMD` or each check from .workflow/ci-checks.md -> result, time>
-- **CI-only checks still to prove in the pipeline:** <list, or "none">
-- **Locked tests:** <list from locked-tests.txt> - unchanged since their lock commits (`wf.sh gate PR`)
-- **Gate:** green on tree <hash> (`<WORK_DIR>/runs/gate-PR.log`); every slice commit carries a `Gate:` trailer
-- **Manual / bench verification:** <device, firmware, what was checked> (or "none")
-
-## Decisions
-<Summarised from decisions.md: date - decision - why.>
+## Blast Radius
+- **Could affect:** <what outside the diff this can change: callers, persisted formats, config keys, other devices or firmware>
+- **Safe because:** <the one fact the change is safe because of> (<measured, inferred or guess>)
 
 ## Verification
-- **Slices:** <per slice: verifier verdict and fix rounds used, from build-report.md>
-- **Branch check:** <verifier SCOPE=branch verdict, or "one slice: covered by the slice check">
-- **Fixed:** <IMPORTANT findings fixed, with commit>
+- **Gate:** green on tree <tree hash>, commit <short sha>, <date> (`<WORK_DIR>/runs/gate-PR.log`)
+- **CI:** <local result per check, or "remote: pending">; CI-only checks still to prove: <list, or "none">
+- **Independent checks:** <slice verdicts and fix rounds; branch check verdict>
+- **Manual / bench:** <device, firmware and what was checked, or "none">
 - **Open:** <none, or what and why>
 
-## Known risks and follow-ups
-- <risk / limitation / follow-up ticket>
-- <parked MINOR notes from notes.md>
+## Traceability and evidence
+<details>
+<summary>Requirements and hazards covered (<how many> IDs)</summary>
 
-## Reviewer guide
-<Where to start reading, what deserves the closest look.>
+<copy the table and the manual checks from traceability.md, written by wf.sh pr>
+
+</details>
+
+- Work item: `<WORK_DIR>/` (`decisions.md`, `build-report.md`, `traceability.md`)

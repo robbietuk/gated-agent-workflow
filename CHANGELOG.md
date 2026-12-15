@@ -9,6 +9,29 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.7.0] - not yet tagged
+
+The PR description is now a one-minute briefing for the reviewer (#55), an idea
+taken from pstack's "Opening a PR" playbook.
+
+### Changed
+
+- `pr-description.md` template: `Why`, `What changed`, `Scope`, `Tradeoffs`,
+  `Blast Radius` and `Verification`, at most 40 lines, with logs and long lists
+  linked instead of pasted. The traceability table and manual checks from
+  `traceability.md` move into a folded `Traceability and evidence` block below
+  the briefing, so every requirement and hazard ID stays in the PR.
+- `/wf-pr` step 4 fills the new headings. Blast Radius names the one fact the
+  change is safe because of, labelled measured, inferred or guess. Rule
+  candidates go under Scope follow-ups.
+
+### Added
+
+- `wf.sh pr-check [<file>]`: fails with a list when the description is over 40
+  lines above the traceability block, has headings missing, unknown or out of
+  order, has `<...>` fields left, or leaves out a requirement or hazard ID that
+  `traceability.md` names. Covered by `test-wf.sh`.
+
 ## [3.6.0] - 2026-12-14
 
 Cursor is now **Grok Build** (renamed 30 November 2026). The kit and its docs
@@ -700,7 +723,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.6.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.7.0...HEAD
+[3.7.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.3.0...v3.4.0
