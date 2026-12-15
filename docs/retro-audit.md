@@ -62,7 +62,7 @@ cannot skip or edit them:
 - every red gate, with keys parsed from the tool output (Ruff, Pyrefly, mypy, ESLint, tsc, clang-tidy,
   gcc/clang, MSVC, dotnet, pytest, ctest, jest, ast-grep). The failing code is also kept as a local git
   ref under `refs/wf/snap/`, never pushed, so a new rule can later be replayed against it.
-- an edit to a locked test, a retry limit being hit, a verifier FIX or STOP verdict (with a one-line
+- a retry limit being hit, a verifier FIX or STOP verdict (with a one-line
   reason), and an escalation brief to you.
 
 **Reported by the slice's build agent** with `wf.sh observe <slice> <area> <key> "<text>"`, just before the

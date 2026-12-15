@@ -122,4 +122,4 @@ On a branch `wf/audit/<YYYY-MM-DD>` from the current development branch:
 - Replace a working tool with the checklist's default just because it is the default.
 - Install tools or change files before the user picks what to apply.
 - Write lint rules for specific mistakes (that is `/wf-rule`) or rewrite prose rule files.
-- Run during `PHASE=build`, edit locked tests, merge, push or open a PR unless the user asks.
+- Run during `PHASE=build`, edit tests, merge, push or open a PR unless the user asks.

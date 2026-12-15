@@ -28,7 +28,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash plugin/hooks/test-diff-guard.sh
 
-      - name: wf.sh self-test (lock, gate, verdict, commit, brief, pr, summary)
+      - name: wf.sh self-test (slice-start, gate, verdict, commit, brief, pr, summary)
         if: ${{ !cancelled() }}
         run: bash plugin/skills/wf-build/scripts/test-wf.sh
 

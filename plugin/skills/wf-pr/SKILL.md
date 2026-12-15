@@ -16,7 +16,7 @@ description from facts the script recorded, and puts the branch in front of the 
   this chat for this stage (rule: **Chat titles**).
 - `<WF> pr` (again, if `/wf-build` ran it: it is cheap and refreshes `traceability.md` after any fix).
   Note `MERGE_BASE`. Each diff-guard line it prints is a finding for step 3.
-- `<WF> gate PR --reuse`: build, tests, lint and every slice's locked tests on the final tree. It reuses a
+- `<WF> gate PR --reuse`: build, tests, lint and every slice's run checks on the final tree. It reuses a
   green run of this exact tree. RED: fix it if trivial (`fix(review): ...` after a green gate), otherwise
   `<WF> brief PR "<reason>"` and stop.
 
@@ -34,7 +34,7 @@ can see which checks keep failing in this repo: `<WF> record ci <check name> "<f
 ## 3. Findings from this stage
 Diff-guard lines, final CI failures and anything the gate turned up. Fix what is a plain defect in at most
 `MAX_VERIFY_ROUNDS` rounds, each one `<WF> gate PR` to GREEN then a `fix(review): <what> [<req IDs>]` commit.
-Anything that would touch a locked test, change the design or outline, or is still open after the rounds:
+Anything that would loosen a test, change the design or outline, or is still open after the rounds:
 `<WF> brief PR "<reason>"` and stop.
 
 ## 4. PR description

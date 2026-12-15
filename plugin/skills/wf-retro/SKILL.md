@@ -42,7 +42,7 @@ asked on its own (step 6).
 Run `<RETRO> --item <work item folder name>` (by hand, without `--item`; `--since <YYYY-MM-DD>` to look at
 recent history only). It is read-only. It prints:
 - **SUMMARY**: failure lines and work items hit, per area (lint, types, build, test, ui, ci, review,
-  guard, locked-test, run-check, process).
+  guard, run-check, process; locked-test only in history from before 4.0.0).
 - **OFFENDERS**: keys hit in at least `RETRO_MIN_ITEMS` work items (default 2), or 3 times in one; with
   their area, counts, last date, hits in this work item, a status and an example line. Briefs, caps
   and verifier verdicts (`process:` keys) only count in SUMMARY: their causes show up as other keys. Status `open` is
@@ -107,7 +107,7 @@ where the worked examples are: `references/check-first.md`.
 | UI keys (`ui` area): screens, QML, widgets, visual checks | A check where the pattern is visible in code (e.g. no `time.sleep` in `ui/`, `qtbot.waitUntil` instead), else a `verify: run` check the planner adds to every slice touching that UI (a repo lesson), or a missing UI test helper as a work item |
 | Tests that only cover the happy path (`review:happy-path-only`, `review:missing-edge-case`) | A structural check for what is visible (an ast-grep rule: a test of a validator or limit with no `parametrize` / `@given`), plus a lesson for `/wf-plan` to name edge cases per criterion |
 | A tool that cannot start, a missing dependency, a wrong path (`build:` / `*:unclassified` with a setup error) | Fix the command in `.workflow/config.env` |
-| `locked:` keys, and many briefs, caps or verifier FIX rounds (`process` in SUMMARY) | Slices there are too big or the design is unclear: a repo lesson for `/wf-plan` (smaller slices, a design note) |
+| Many briefs, caps or verifier FIX rounds (`process` in SUMMARY) | Slices there are too big or the design is unclear: a repo lesson for `/wf-plan` (smaller slices, a design note) |
 | A one-off, or the cause is gone | Nothing: say so |
 
 Every remedy is **repo-level**: config, checks, tests, or the repo's own lessons file. Never change the
@@ -192,4 +192,4 @@ contradictions with Bugbot's learned rules). Otherwise skip this step.
 - Change the kit, the global rules, or anything outside this repository (the one exception: `--export` into
   `LESSONS_EXPORT_DIR`, on a yes).
 - Remove or retire a rule or lesson without the user's explicit yes to that one item, asked on its own.
-- Edit locked tests, run during `PHASE=build`, merge, push or open a PR unless the user asks.
+- Edit tests, run during `PHASE=build`, merge, push or open a PR unless the user asks.

@@ -12,7 +12,7 @@ This guide explains how to run software features and bug fixes through a staged,
 |-------|--------------|--------------------------------------------|
 | You   | The **what** | Spec, design, outline, final code read     |
 | Agent | The **how**  | Research, implement, test, self-review     |
-| Tests | **Done**     | A slice is done when its locked tests pass |
+| Tests | **Done**     | A slice is done when its tests pass and the verifier agrees |
 
 ## 2. The workflow at a glance
 
@@ -30,7 +30,7 @@ Work flows left to right, then down into the build; a hit limit, plan issue or B
 | 2   | Research        | `/wf-research`   | Agent (researcher subagent)  | `questions.md` only                     | `research.md` (facts, file:line refs, no opinions)               | None                                                      |
 | 3   | Brainstorm loop | `/wf-brainstorm` | You + agent                  | spec, research                        | `design.md` (~200 lines)                                         | **You approve design**                                    |
 | 4   | Planning loop   | `/wf-plan`       | Agent drafts, you approve    | `design.md`                             | `outline.md` (vertical slices)                                   | **You approve outline** (then `/wf-build` sets `PHASE=build`) |
-| 5   | Per-slice loop  | `/wf-build`      | Your chat + `wf.sh` + one verifier subagent | Every slice of `outline.md`   | Locked tests, code, one commit per slice, slice reports, `traceability.md`, `build-report.md` | Gate green on the exact tree, **verifier PASS** (you only on a brief) |
+| 5   | Per-slice loop  | `/wf-build`      | Your chat + `wf.sh` + one verifier subagent | Every slice of `outline.md`   | Tests, code, one commit per slice, slice reports, `traceability.md`, `build-report.md` | Gate green on the exact tree, **verifier PASS** (you only on a brief) |
 | 6   | PR loop         | `/wf-pr`         | Agent, then you              | Whole branch, `traceability.md`, `decisions.md` | Final CI, `pr-description.md`                             | **Your code read** (agent never merges)                   |
 | 7   | Escalate        | `/wf-escalate`   | You                          | A brief: a cap, a plan issue or a STOP | Dated entry in `decisions.md`, work kept on a backup branch     | You pick resume, rethink or replan                        |
 | 8   | Retro           | `/wf-retro`      | Agent, then you              | `.workflow/failure-history.tsv` (every red gate, CI failure, code-read finding, agent observation) | Numbered proposals, `retro-log.md`, accepted changes on a `wf/retro/<date>` branch | **You answer yes / no / later per item** |
@@ -49,11 +49,11 @@ After every PR, `/wf-retro` ranks what keeps failing in this repository and prop
 
 - **Slice**: one thin, end-to-end piece of work with an id, req IDs, acceptance criteria, tests to write, files likely touched and a risk flag.
 
-- **Locked tests**: tests written from a slice's acceptance criteria, confirmed to FAIL, then committed by `wf.sh lock` as test(\<slice\>): lock failing tests. The files are listed in `locked-tests.txt` as `<slice>|<path>`. Nobody loosens them: every gate compares each one with the lock commit of the slice that locked it. A locked test that looks wrong is a plan problem, and the slice stops with a brief.
+- **Slice tests**: tests written from a slice's acceptance criteria (its `Tests to write` lines), written first and watched to fail before the code exists. They are ordinary files: there is no test lock (removed in 4.0.0). A test changed only to get green is a finding for the verifier and for your code read.
 
-- **`wf.sh`**: the kit's script (in the `wf-build` skill's `scripts/` folder). It does everything that has a right answer: slice state, locking tests, the gate, recording verdicts, refusing a commit that is not green on the exact tree, briefs, traceability and the build report. The agent decides what code to write; the script decides whether it counts.
+- **`wf.sh`**: the kit's script (in the `wf-build` skill's `scripts/` folder). It does everything that has a right answer: slice state, the gate, recording verdicts, refusing a commit that is not green on the exact tree, briefs, traceability and the build report. The agent decides what code to write; the script decides whether it counts.
 
-- **Gate** (`wf.sh gate`): build, tests, `LINT_CMD`, the slice's `verify: run` commands (which drive the real program), the locked-test check and the diff guard, logged with a hash of the exact files it checked.
+- **Gate** (`wf.sh gate`): build, tests, `LINT_CMD`, the slice's `verify: run` commands (which drive the real program) and the diff guard, logged with a hash of the exact files it checked.
 
 - **Stop hook**: `stop-gate.sh` in the plugin's `hooks/` folder (or `.cursor/hooks/` after a copy install). A backstop: while a slice is implementing, it runs the gate when the writer stops and sends any failure back, up to 5 red runs. The commit gate holds even if the hook does not fire.
 
@@ -74,7 +74,7 @@ After every PR, `/wf-retro` ranks what keeps failing in this repository and prop
 | Signals                                                                               | Track            | Path                                                                                                                         |
 |---------------------------------------------------------------------------------------|------------------|------------------------------------------------------------------------------------------------------------------------------|
 | New behaviour, choices to make, several files or modules, req IDs to trace            | **Feature**      | spec → questions → research → brainstorm loop → planning loop → per-slice loop → PR loop                                     |
-| Existing behaviour is wrong, you can describe expected vs actual, a repro is possible | **Bug**          | bug report → reproduce → failing regression test (locked) → root cause → you approve root cause + fix → one-slice build → PR |
+| Existing behaviour is wrong, you can describe expected vs actual, a repro is possible | **Bug**          | bug report → reproduce → failing regression test → root cause → you approve root cause + fix → one-slice build → PR |
 | About an hour, 1–3 files, no new behaviour worth designing                            | **Small change** | spec → one-slice outline (you approve) → build → PR                                                                          |
 
 **Examples from device software**
@@ -129,11 +129,11 @@ Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when 
 
 5.  **Build: `/wf-build`** (all slices, one at a time)
 
-    - Your chat writes each slice on the work item branch (`wf/<work-item>`), in outline order. For each slice: `wf.sh slice-start`; write the failing tests; `wf.sh lock` (refuses tests that already pass); implement until `wf.sh gate` is GREEN (the stop hook re-runs the gate when the chat stops); `wf.sh evidence` and one **verifier** subagent; `wf.sh verdict`; on PASS `wf.sh commit`, which refuses unless the gate is green on the exact tree. FIX: the chat fixes and the same verifier is resumed. MINOR findings are parked with `wf.sh note`. With two or more slices a branch verifier runs at the end.
+    - Your chat writes each slice on the work item branch (`wf/<work-item>`), in outline order. For each slice: `wf.sh slice-start`; write the failing tests; implement until `wf.sh gate` is GREEN (the stop hook re-runs the gate when the chat stops); `wf.sh evidence` and one **verifier** subagent; `wf.sh verdict`; on PASS `wf.sh commit`, which refuses unless the gate is green on the exact tree. FIX: the chat fixes and the same verifier is resumed. MINOR findings are parked with `wf.sh note`. With two or more slices a branch verifier runs at the end.
 
     - You: nothing, unless a slice stops with a brief. At the end you read `build-report.md`.
 
-    - Files: `locked-tests.txt`; `slices/<id>.env`, `runs/gate-<id>.log` and `slice-<id>-report.md` per slice; `traceability.md`; `build-report.md`; one commit per slice with `Req-IDs:`, `Verified-by:` and `Gate:` trailers.
+    - Files: `slices/<id>.env`, `runs/gate-<id>.log` and `slice-<id>-report.md` per slice; `traceability.md`; `build-report.md`; one commit per slice with `Req-IDs:`, `Verified-by:` and `Gate:` trailers.
 
     - Parallel work: run different work items at once with Grok Build's own worktree agents (one chat each). Inside one work item, keep one writer: parallel subagents cost several times the tokens and make conflicting choices. `BUILD_MODE=subagent` moves the writing into one `slice-builder` subagent if your chat gets too long; in Claude Code the chat writes and the Stop hook gates it.
 
@@ -193,13 +193,13 @@ At any point a limit or plan issue can stop the loop: see sections 8 and 9.
 
 ## 5. Bug walkthrough
 
-A bug goes from report to PR through a locked regression test and a root cause you approve; there is no design or outline stage unless the root cause demands one.
+A bug goes from report to PR through a failing regression test and a root cause you approve; there is no design or outline stage unless the root cause demands one.
 
 1.  **`/wf-start` (bug)**: you and the agent write `bug-report.md` in place of `spec.md`: what happens, what should happen, how to trigger it, req IDs affected. The agent drafts `questions.md`.
 
 2.  **Reproduce** (`/wf-debug`): the agent reproduces the failure and records how.
 
-3.  **Lock a failing regression test**: the agent writes a test that shows the bug and runs `wf.sh lock S1 <test>`, which confirms it **fails**, commits test(S1): lock failing tests and records it.
+3.  **Write a failing regression test**: the agent writes a test that shows the bug, watches it **fail**, and commits it on the work item branch as test(S1): reproduce \<bug\>.
 
 4.  **Root cause with evidence**: logs, traces, file:line references and the chain from cause to symptom. No guesses.
 
@@ -209,7 +209,7 @@ A bug goes from report to PR through a locked regression test and a root cause y
 
 7.  **PR loop** (`/wf-pr`): final CI, PR description, your code read.
 
-**Example**: a sync message is dropped after reconnect. The locked test reconnects a session and asserts the queued message arrives; it fails today. The root cause might be a send queue cleared on reconnect, shown by a trace and the line that clears it.
+**Example**: a sync message is dropped after reconnect. The regression test reconnects a session and asserts the queued message arrives; it fails today. The root cause might be a send queue cleared on reconnect, shown by a trace and the line that clears it.
 
 **Bounce to brainstorm when** the root cause is a design flaw: for example, two components own the same state, or the protocol cannot express the case. Run `/wf-escalate`, log it, and continue on the Feature path from `/wf-brainstorm`.
 
@@ -219,7 +219,7 @@ A bug goes from report to PR through a locked regression test and a root cause y
 
 - The regression test must fail before the fix, and pass after it.
 
-- The regression test is locked: never edited or loosened to make it pass.
+- The regression test is never loosened to make it pass.
 
 ## 6. Small change walkthrough
 
@@ -231,7 +231,7 @@ A small change skips research, brainstorm and design, but keeps an approved outl
 
 2.  `/wf-plan`: the agent writes a one-slice `outline.md`; **you approve** it.
 
-3.  `/wf-build`: lock tests, implement until the gate is green, one verifier, commit.
+3.  `/wf-build`: tests first, implement until the gate is green, one verifier, commit.
 
 4.  `/wf-pr`: final CI, PR description, your code read.
 
@@ -265,9 +265,9 @@ There are four human gates; each has a short checklist. The agent-run loops betw
 
 **Slice check** (end of each slice in `/wf-build`; `wf.sh` and the verifier check this, you only see it on a brief)
 
-- [ ] Gate green on the exact tree being committed (build, tests, lint, locked tests, diff guard)
+- [ ] Gate green on the exact tree being committed (build, tests, lint, run checks, diff guard)
 
-- [ ] Locked tests failed before (lock log), pass now
+- [ ] Slice tests written first, pass now
 
 - [ ] Every `verify: test` criterion has a test that would fail if the behaviour broke
 
@@ -300,13 +300,13 @@ Every agent loop has a hard limit; hitting it means a brief to you, not trying h
 
 The numbers live in `.workflow/config.env`. They are low on purpose: a problem the agents cannot fix quickly reaches you early, with a brief that says what was tried. Grok Build's loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.
 
-**Never keep going past a limit. Never edit or loosen a locked test.** A limit hit is information: the plan, the design or the spec is wrong somewhere, and more attempts will hide that.
+**Never keep going past a limit. Never loosen a test to get green.** A limit hit is information: the plan, the design or the spec is wrong somewhere, and more attempts will hide that.
 
 ## 9. Escalation
 
 Escalation is the planned exit from a loop that is not converging: keep the work, record what you learned, and let you choose the route.
 
-**The brief.** When a slice cannot finish (a cap, a STOP verdict, a locked test that looks wrong, a slice too large, or any doubt about what you want), the chat runs `wf.sh brief`. It keeps every change, committed or not, on a `wf-backup/<work-item>/<slice>-<n>` branch without touching your files, sets `PHASE=escalated` and writes the brief into `decisions.md`, and the chat shows it and stops.
+**The brief.** When a slice cannot finish (a cap, a STOP verdict, a slice too large, or any doubt about what you want), the chat runs `wf.sh brief`. It keeps every change, committed or not, on a `wf-backup/<work-item>/<slice>-<n>` branch without touching your files, sets `PHASE=escalated` and writes the brief into `decisions.md`, and the chat shows it and stops.
 
 A brief is written for someone coming back cold from other work, so it stands alone and always reads in the same order: **what we're doing** (one line), **what we've done** (each slice, what is in place, every attempt and why it did not work), **what we're stuck on** (with the evidence quoted), **why we're stuck** (opinion, marked as such) and **what we need from you** (the decision as one statement, 3 options, one recommended). `wf.sh` fills the context, progress, counts and evidence; the agent fills the rest, and `wf.sh unfilled brief` catches any field left empty. Reply with a number or in your own words.
 
@@ -339,7 +339,7 @@ If you cannot tell, rethink: a cheap design check beats a second failed plan.
 **What we've done.**
 - S1: done (4f2a91c) - profile is read from the device on connect
 - S2: done (b81c07e) - local edits are saved to the profile store
-- S3: this slice, stopped here. Sync merges remote and local profiles; the locked tests for AC1 and AC2 pass.
+- S3: this slice, stopped here. Sync merges remote and local profiles; the tests for AC1 and AC2 pass.
 - Attempts on S3 (from the event log): 1 red gate run(s) and 2 green (cap 2); verifier 2 FIX / 0 PASS / 0 STOP (cap 1 fix round(s)); 0 earlier brief(s).
 - Tried: a lock around the profile write (the verifier showed sync still reads half-written state); writing to a temp copy and swapping (fixed the race, but a config apply during the swap is lost).
 
@@ -371,7 +371,7 @@ Deterministic checks are the gate; one fresh reader judges what they cannot see;
 
 ### Why one verifier and not many
 
-LLM reviewers are not a strong gate on their own: in published studies they accept a large share of wrong patches, and reviewers from the same model family miss the same things. Adding more of them adds tokens faster than it adds catches. So the kit moves everything checkable into the gate (tests, lint, locked tests, diff guard), keeps one fresh reader for what is left, and repeat findings become lint rules (`/wf-rule`). For high-risk work, give the verifier a different model family from your chat.
+LLM reviewers are not a strong gate on their own: in published studies they accept a large share of wrong patches, and reviewers from the same model family miss the same things. Adding more of them adds tokens faster than it adds catches. So the kit moves everything checkable into the gate (tests, lint, run checks, diff guard), keeps one fresh reader for what is left, and repeat findings become lint rules (`/wf-rule`). For high-risk work, give the verifier a different model family from your chat.
 
 The tier of a slice (changed lines and files, `.workflow/kit/scaling.md`) decides only how closely the verifier reads; a tier L slice is too big and is briefed for a split. Research still scales from one researcher to four in parallel.
 
@@ -386,7 +386,7 @@ Your CI pipeline already defines what passing means in this repo, so the workflo
 
 ### What the verifier checks
 
-1.  **Each acceptance criterion**: its locked test would fail if the behaviour broke (it names the line), and the code delivers it.
+1.  **Each acceptance criterion**: its test would fail if the behaviour broke (it names the line), and the code delivers it.
 
 2.  **Design**: the change follows the design's patterns and interfaces; nothing outside the slice's goal.
 
@@ -406,7 +406,7 @@ This is a made-up example to show the format. Note the parts: severity, lens, th
 
 The workflow learns from its own failures, so the same mistake does not keep coming back. It only proposes; nothing changes in the repo without your yes. The full process, with the research behind it: [retro-audit.md](https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md).
 
-1.  **Record.** `wf.sh` writes every red gate, locked-test edit, cap, verifier FIX or STOP and brief to `.workflow/failure-history.tsv`, each with a stable key (`lint:E501`, `test:tests/test_x.py::test_y`). `/wf-pr` adds each failing final-CI check and each thing you send back at the code read (`wf.sh record`). Agents add what they noticed while it is still in context (`wf.sh observe`): each slice its own redos, `/wf-pr` the trends across the work item. Observations count as weaker evidence.
+1.  **Record.** `wf.sh` writes every red gate, cap, verifier FIX or STOP and brief to `.workflow/failure-history.tsv`, each with a stable key (`lint:E501`, `test:tests/test_x.py::test_y`). `/wf-pr` adds each failing final-CI check and each thing you send back at the code read (`wf.sh record`). Agents add what they noticed while it is still in context (`wf.sh observe`): each slice its own redos, `/wf-pr` the trends across the work item. Observations count as weaker evidence.
 
 2.  **Rank and propose.** `/wf-retro` runs at the end of every `/wf-pr` (and by hand any time). It ranks what keeps failing across work items, reads the code behind the big repeat offenders, and proposes at most 3 fixes (7 by hand) at the strongest layer: a `/wf-rule` rule, a fast check moved into `LINT_CMD`, a work item for a brittle test, or a line in `.workflow/lessons.md` as the last resort. Each proposal says how you will know it worked: its keys stop appearing.
 
@@ -425,7 +425,7 @@ The workflow produces evidence that fits a regulated process, but it does not ma
 | Practice                 | What the kit gives you                                                                                           |
 |--------------------------|------------------------------------------------------------------------------------------------------------------|
 | **Traceability**         | Req IDs on every slice in `outline.md`, on the tests written for it, and in the PR description's "req IDs covered" |
-| **Executable spec**      | Locked tests: written from acceptance criteria, shown to fail first, committed by `wf.sh lock`, never loosened       |
+| **Executable spec**      | Slice tests: written from acceptance criteria, shown to fail first, never loosened to get green       |
 | **Audit trail**          | `decisions.md`: dated entries of trigger, what was learned, decision and affected req IDs; summarised in the PR    |
 | **Human design control** | Design approval (or root-cause approval for bugs) is a mandatory human gate                                      |
 | **Human code review**    | Your PR code read is mandatory; the agent never merges                                                           |
@@ -471,7 +471,6 @@ The kit is one plugin for Grok Build and Claude Code. Install it once, then let 
 
 - [ ] During `/wf-build`, the stop hook runs the gate when the chat stops with a red tree (`runs/gate-<slice>.log` updates and the failure comes back as a follow-up)
 
-- [ ] Locked tests commit appears as test(\<slice\>): lock failing tests
 
 - [ ] Decide with your team whether .workflow/ work folders are committed or archived elsewhere
 
@@ -497,7 +496,7 @@ Most problems come from setup, a skipped gate, or a context that has grown too l
 
 **The stop hook doesn't fire.** Check the plugin is installed and enabled (or, after a copy install, that `.cursor/hooks.json` points both `stop` and `subagentStop` at `.cursor/hooks/stop-gate.sh`); the hook gates your chat's `stop` with `BUILD_MODE=chat` and only the slice-builder's `subagentStop` with `BUILD_MODE=subagent`, so check `BUILD_MODE` in `.workflow/config.env`; it is a backstop, and `wf.sh commit` still refuses a slice that is not green; if a plugin install's hook never fires, use the copy install for now; check the script is executable (`chmod +x`); check the workspace is trusted and Grok Build is 2.4 or later; on Windows, check Git Bash or WSL is installed. Run BUILD_CMD and TEST_CMD by hand to confirm they work.
 
-**The agent edited a locked test.** The gate fails and prints the commands to keep the edit in a stash and restore the test. If the test really is wrong, that is a plan issue: `wf.sh brief <slice> "locked test wrong"`, then replan.
+**The agent changed a test.** Allowed when the test itself was wrong; the slice summary says why. The verifier checks that the criterion still holds, and you see the change at the code read. A test loosened just to get green is an IMPORTANT finding, so the slice goes back for a fix.
 
 **Review keeps looping.** The limits stop it (3 rounds per slice, 2 at PR). If you reach them often, the slices are too big or the acceptance criteria are vague: replan with smaller slices and sharper criteria.
 
@@ -518,7 +517,7 @@ One page: commands per track, who acts at each gate, and the limits.
 | Track               | Commands in order                                                                                       | Your gates                                |
 |---------------------|---------------------------------------------------------------------------------------------------------|-------------------------------------------|
 | **Feature**         | `/wf-start` → `/wf-research` → `/wf-brainstorm` → `/wf-plan` → `/wf-build` (per slice) → `/wf-pr`                   | Spec, design, outline, code read (+ escalations) |
-| **Bug**             | `/wf-start` (bug) → `/wf-debug` (reproduce, lock failing test, root cause) → `/wf-build` (one slice) → `/wf-pr` | Root cause + fix, code read (+ escalations) |
+| **Bug**             | `/wf-start` (bug) → `/wf-debug` (reproduce with a failing test, root cause) → `/wf-build` (one slice) → `/wf-pr` | Root cause + fix, code read (+ escalations) |
 | **Small change**    | `/wf-start` → `/wf-plan` (one slice) → `/wf-build` → `/wf-pr`                                                   | Outline, code read (+ escalations)        |
 | **Any, when stuck** | brief → `/wf-escalate` → resume, `/wf-brainstorm` (rethink) or `/wf-plan` (replan)                          | Pick an option, or say what you want      |
 | **Kit update**      | `/wf-update` (checks for a newer kit, installs it with a backup)                                        | Confirm the install                       |
@@ -534,15 +533,15 @@ One page: commands per track, who acts at each gate, and the limits.
 
 - **Hand-offs**: every command ends by asking to continue. Same chat through planning; a new chat for `/wf-build` (and after about three slices), with a proposed title like `feature/foo · /wf-build`.
 
-- **Per slice** (one at a time, on the work item branch): `wf.sh slice-start` → failing tests → `wf.sh lock` → implement until `wf.sh gate` is GREEN → `wf.sh evidence` → one verifier → `wf.sh verdict` → `wf.sh commit`.
+- **Per slice** (one at a time, on the work item branch): `wf.sh slice-start` → failing tests → implement until `wf.sh gate` is GREEN → `wf.sh evidence` → one verifier → `wf.sh verdict` → `wf.sh commit`.
 
 - **CI checks**: fast ones (`LINT_CMD`) at every gate, the full CI once in `/wf-pr` (`CI_CMD`, e.g. `make ci`, or found in the Makefile / `.github/workflows/`).
 
 - **Checks**: one verifier per slice; one branch verifier with 2+ slices. MINOR: parked. IMPORTANT: fix (1 round). BLOCKER: brief. A tier L slice is split.
 
-- **Always**: never loosen a locked test; never go past a limit; never throw work away; the agent never merges.
+- **Always**: never loosen a test to get green; never go past a limit; never throw work away; the agent never merges.
 
-- **Files**: `.workflow/<YYYY-MM-DD>-<slug>/` — `spec.md` or `bug-report.md`, `questions.md`, `research.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `summary.md`, `locked-tests.txt`. Pointer: `.workflow/active.env`.
+- **Files**: `.workflow/<YYYY-MM-DD>-<slug>/` — `spec.md` or `bug-report.md`, `questions.md`, `research.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `summary.md`. Pointer: `.workflow/active.env`.
 
 ## 17. Credits
 

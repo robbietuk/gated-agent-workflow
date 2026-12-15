@@ -2,7 +2,7 @@
 
 This kit adapts material from the following project. Adapted files were rewritten for Grok Build, formerly Cursor (skills in
 `.cursor/skills`, subagents in `.cursor/agents`), for this kit's artifacts in `.workflow/<id>/`, its gates
-and iteration limits, vertical slices with requirement IDs, locked tests and the escalate path. Superpowers'
+and iteration limits, vertical slices with requirement IDs, test-first slices and the escalate path. Superpowers'
 own scripts, visual companion server, worktree skill dependencies and `docs/superpowers` paths were removed.
 
 ## obra/superpowers v7.0.2

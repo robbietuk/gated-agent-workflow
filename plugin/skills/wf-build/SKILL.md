@@ -5,7 +5,7 @@ description: Build stage of the gated agent workflow - builds the approved outli
 
 # wf-build: one writer, one checker, one script
 
-You write the code. `wf.sh` decides everything that has a right answer: it locks tests, runs the gate,
+You write the code. `wf.sh` decides everything that has a right answer: it runs the gate,
 refuses a commit that is not green on the exact tree, and keeps the counts. One `verifier` subagent, which
 never saw the code being written, is the independent check before each commit.
 
@@ -25,12 +25,12 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
 ## Each slice (repeat in outline order)
 1. `<WF> slice-start <S>`. Read what it prints: the slice block and where the design constraints are.
    Read only those sections of the design, not the whole document.
-2. Write the failing tests from `Tests to write` (one per `verify: test` criterion; `references/tdd.md` if
-   unsure), then `<WF> lock <S> <test files> [-- <stub files>]`. It refuses tests that already pass.
+2. Write the tests from `Tests to write` (one per `verify: test` criterion), test first: watch each one
+   fail before the code exists (`references/tdd.md` if unsure).
 3. Implement the minimum that makes them pass. Run `<WF> gate <S>` until it says GREEN (it also runs the
-   slice's `verify: run` commands against the real program). On RED, fix the
-   code, never the tests, and never silence a check. On `CAP` or `LOCKED-TEST-CHANGED` that you cannot
-   undo, go to **Stop and brief**.
+   slice's `verify: run` commands against the real program). On RED, fix the code and never silence a
+   check. Change a test only when the test itself is wrong, and say why in the slice summary (the
+   verifier checks it). On `CAP`, go to **Stop and brief**.
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
    prompt, the `slice-start` output and the path of `wf.sh`, in the foreground (Grok Build fires
    `subagentStop` reliably only for foreground subagents); keep its agent ID and resume it for fixes.
@@ -81,7 +81,7 @@ branch), the progress of every slice, the counts of attempts and the evidence (t
 finding, the last gate run's failing lines). You fill its `<...>` fields:
 - **What we've done**: what is in place in this slice, and each attempt and why it did not work
   (`BUILD_MODE=subagent`: start from the slice-builder's `Tried:` and `Evidence:` lines). If you brief
-  without trying (a plan problem, a STOP, a wrong locked test, unclear intent), say so and why.
+  without trying (a plan problem, a STOP, unclear intent), say so and why.
 - **What we're stuck on** and **why**: plain words, no unexplained ids; your reading marked as opinion.
 - **What we need from you**: the decision as one statement, then exactly 3 options, one recommended, each
   with what happens next. The user may also answer in their own words.
@@ -89,8 +89,8 @@ Then `<WF> unfilled brief` (it lists any field left), show the brief as it is, a
 to `/wf-escalate`. Brief rather than guess whenever the user's intent is unclear.
 
 ## Never
-- Write production code before the slice's tests are locked and failing.
-- Edit a locked test, `git commit` a slice yourself, or use `--no-verify`. Slices are committed only by
+- Write production code before the slice's tests exist and fail.
+- Loosen a test to get green, `git commit` a slice yourself, or use `--no-verify`. Slices are committed only by
   `<WF> commit`.
 - Fix a plan problem by improvising a new plan, or throw work away.
 - Push, merge, rebase or touch the base branch.

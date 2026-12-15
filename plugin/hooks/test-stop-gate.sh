@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-stop-gate.sh - self-test for stop-gate.sh (the thin hook around `wf.sh gate`).
 #
-# Builds a throwaway repo, sets a slice up with wf.sh (slice-start, lock), and feeds the hook the stdin
+# Builds a throwaway repo, sets a slice up with wf.sh (slice-start), and feeds the hook the stdin
 # JSON that Grok Build and Claude Code send. Checks when it stays silent, when it gates, and that every
 # message is valid JSON in that host's format (python3 json.loads).
 #
@@ -29,7 +29,7 @@ PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "PASS  $1"; }
 bad() { FAIL=$((FAIL + 1)); echo "FAIL  $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/      /' | head -n 15; }
 
-# ---- fixture: one approved slice with a locked failing test ---------------------------------------------
+# ---- fixture: one approved slice with a failing test -----------------------------------------------------
 git init -q . && git config user.email t@example.invalid && git config user.name t && git config commit.gpgsign false
 mkdir -p src tests sub/dir .workflow/2026-01-01-demo
 D=.workflow/2026-01-01-demo
@@ -98,9 +98,7 @@ claude_msg() { # $1 name, $2 output, $3 key (reason|stopReason), $4 text
 # ---- silent cases ---------------------------------------------------------------------------------------
 silent "no slice started: silent" "$(cursor_stop)"
 $WF slice-start S1 >/dev/null || bad "fixture: slice-start"
-silent "slice started but tests not locked: silent" "$(cursor_stop)"
 printf '#!/usr/bin/env bash\n[ "$(cat src/state)" = pass ]\n' > tests/state_test.sh
-$WF lock S1 tests/state_test.sh >/dev/null || bad "fixture: lock"
 sed -i.bak 's/^PHASE=build/PHASE=plan/' .workflow/active.env && rm -f .workflow/active.env.bak
 silent "PHASE=plan: silent" "$(cursor_stop)"
 sed -i.bak 's/^PHASE=plan/PHASE=build/' .workflow/active.env && rm -f .workflow/active.env.bak
@@ -112,11 +110,6 @@ out="$(cursor_stop)"
 cursor_msg "chat mode: red tests send the chat back (valid JSON)" "$out" "The gate is red for S1"
 cursor_msg "the message carries the test output tail" "$out" "TEST_TAIL_MARKER"
 grep -q '^RED_RUNS=1' $D/slices/S1.env && ok "the red run is counted by wf.sh" || bad "red run counted"
-
-# ---- locked test edited ---------------------------------------------------------------------------------
-cp tests/state_test.sh "$TMP_BASE/keep" && echo 'exit 0' > tests/state_test.sh
-cursor_msg "an edited locked test is refused" "$(cursor_stop)" "LOCKED-TEST-CHANGED S1"
-cp "$TMP_BASE/keep" tests/state_test.sh
 
 # ---- green ----------------------------------------------------------------------------------------------
 echo pass > src/state

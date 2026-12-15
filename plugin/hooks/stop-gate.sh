@@ -8,7 +8,7 @@
 # mid-slice.
 #
 # Gates only when .workflow/active.env has PHASE=build and the current slice (SLICE) has
-# STATUS=implementing in $WORK_DIR/slices/<SLICE>.env (set by `wf.sh lock`, cleared by commit or brief).
+# STATUS=implementing in $WORK_DIR/slices/<SLICE>.env (set by `wf.sh slice-start`, cleared by commit or brief).
 # Which stop is gated, by BUILD_MODE in .workflow/config.env:
 #   chat (default; older values nested/inline count as chat): the main agent's stop (Grok Build "stop",
 #     Claude Code "Stop"). Subagent stops (the verifier, researchers) are never gated.
@@ -18,7 +18,7 @@
 #   Build engine (CLI/TUI; "hookEventName" in the input, Claude-compatible "decision":"block" output; it
 #   also loads .cursor/hooks.json and .claude/settings.json, and ends a turn after 8 continuations), and
 #   Claude Code.
-# Exit codes of `wf.sh gate`: 0 green (silent), 1 red, 3 locked test changed, 4 red-run cap reached,
+# Exit codes of `wf.sh gate`: 0 green (silent), 1 red, 4 red-run cap reached,
 #   2 cannot run. Past the cap the hook stays silent, so the agent can stop and run `wf.sh brief`.
 #
 # Input  (stdin): JSON from Grok Build, e.g. {"status":"completed","loop_count":0,"workspace_roots":[...]}
@@ -170,7 +170,7 @@ else
 fi
 case "$RC" in
   0) exit 0 ;;
-  1|3) emit "The gate is red for ${SLICE} (wf.sh gate). ${NEXT_STEP}
+  1) emit "The gate is red for ${SLICE} (wf.sh gate). ${NEXT_STEP}
 ${OUT}" ;;
   4) emit "${OUT}
 Stop changing code now. Run wf.sh brief ${SLICE} with the reason above, fill in the brief and show it to the user." ;;

@@ -26,7 +26,7 @@ fixes. Built for regulated (medical-device) software, where traceability and hum
 **What it is.** A set of skills, three subagents, a script and a stop hook for Grok Build (and
 Claude Code) that turn feature and bug work into a gated flow. You stay in the loop while the work is
 planned (spec, brainstorm, outline). Then the build runs on its own: your chat writes each slice
-test-first, `wf.sh` gates it (build, tests, lint, locked tests, diff guard) and refuses to commit
+test-first, `wf.sh` gates it (build, tests, lint, run checks, diff guard) and refuses to commit
 anything not green, and one fresh read-only verifier checks each slice against its acceptance criteria.
 You come back for any brief and for the final code read. Built for regulated (medical-device) work.
 
@@ -73,10 +73,8 @@ exact files and the verifier said PASS.
 ```mermaid
 flowchart TD
   s["wf.sh slice-start S"] --> t["Write the failing tests"]
-  t --> lock{"wf.sh lock<br/>do the tests fail?"}
-  lock -- "no, they already pass" --> t
-  lock -- "yes: committed and locked" --> impl["Implement"]
-  impl --> gate{"wf.sh gate<br/>build, tests, lint,<br/>verify: run, locked tests,<br/>diff guard"}
+  t --> impl["Implement"]
+  impl --> gate{"wf.sh gate<br/>build, tests, lint,<br/>verify: run, diff guard"}
   gate -- "RED (the stop hook also re-runs it;<br/>wf.sh records what failed)" --> impl
   gate -- "2 red runs" --> brief["wf.sh brief<br/>work kept on wf-backup/...<br/>you choose an option"]
   gate -- GREEN --> ver{"One verifier subagent<br/>(fresh, read-only)"}
@@ -116,12 +114,12 @@ refresh `.workflow/kit/`. Details: [Updating](#updating).
 | `/wf-research` (feature, optional) | `research.md`: facts about the code with `file:line`, from a researcher that sees only the questions | No |
 | `/wf-brainstorm` | `design.md` (about 200 lines), after one question at a time and 2-3 approaches | Yes: the design |
 | `/wf-plan` | `outline.md`: thin vertical slices, each with req IDs, acceptance criteria (`verify: test`, `run` or `manual`) and tests to write | Yes: the outline |
-| `/wf-build` (start a new chat) | One commit per slice, each locked test-first, gated by `wf.sh` and passed by the verifier; `build-report.md` | Only if a slice stops with a brief |
+| `/wf-build` (start a new chat) | One commit per slice, each built test-first, gated by `wf.sh` and passed by the verifier; `build-report.md` | Only if a slice stops with a brief |
 | `/wf-pr` | Final CI once, `pr-description.md`: a 40-line briefing (why, scope, blast radius, evidence) with the traceability table folded below | Yes: your code read. It never merges |
 | `/wf-retro` (runs at the end of `/wf-pr`) | Up to 3 proposed fixes for what keeps failing in this repo, with evidence (up to 7 when run by hand); skipped with `RETRO_AFTER_PR=false` or `SELF_AUDIT=false` | Yes: each one, yes / no / later |
 | Closing summary (last step of `/wf-pr`) | `summary.md`: what was done, how, the checks, the retro, and what you need to do next | No: read it and act on its list |
 
-Bugs: `/wf-start` -> `/wf-debug` (reproduce, lock a failing test, root cause; you approve) -> `/wf-build` ->
+Bugs: `/wf-start` -> `/wf-debug` (reproduce with a failing test, root cause; you approve) -> `/wf-build` ->
 `/wf-pr`. Small change: `/wf-start` -> `/wf-plan` (one slice) -> `/wf-build` -> `/wf-pr`. When a slice
 stops, answer its brief with an option number or in your own words; `/wf-escalate` carries it out.
 
@@ -166,8 +164,8 @@ traceability matters.
   /wf-plan          <---- vertical slices + req IDs + tests ---------> outline.md  [you approve]
                          |
   /wf-build   your chat builds the slices one at a time, in outline order, on one branch:
-               slice-start -> write failing tests -> wf.sh lock -> implement until wf.sh gate is GREEN
-               (build, tests, lint, locked tests, diff guard; the stop hook re-runs it as a backstop)
+               slice-start -> write failing tests -> implement until wf.sh gate is GREEN
+               (build, tests, lint, run checks, diff guard; the stop hook re-runs it as a backstop)
                -> ONE read-only verifier (fresh context) -> PASS: wf.sh commit | FIX: fix, re-check the
                same verifier (max 1) | STOP: wf.sh brief -> you pick an option
              2+ slices: wf.sh pr (traceability) + one branch verifier -> build-report.md
@@ -178,7 +176,7 @@ traceability matters.
   /wf-escalate  <--- you answer a brief: resume, replan (/wf-plan) or rethink (/wf-brainstorm)
                      nothing is thrown away (wf-backup/... branch) -> decisions.md
 
-  Bug track:   /wf-start -> /wf-debug (reproduce, lock regression test, root cause) [you approve] -> /wf-build -> /wf-pr
+  Bug track:   /wf-start -> /wf-debug (reproduce, failing regression test, root cause) [you approve] -> /wf-build -> /wf-pr
   Small change: /wf-start -> /wf-plan (one slice) [you approve] -> /wf-build -> /wf-pr
 ```
 
@@ -195,14 +193,14 @@ The kit is one plugin in [`plugin/`](plugin) that works in both Grok Build and C
 | `skills/wf-retro` | `/wf-retro`: the self-correcting audit. Runs at the end of every `/wf-pr` (and by hand): ranks the failures that keep coming back in this repo (lint, types, tests, UI, final CI, code-read findings), proposes at most 3 repo-level fixes, and applies only the ones you accept. `scripts/retro.sh` is the read-only ranking, `test-retro.sh` its self-test |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
 | `agents/` | Three subagents. Read-only: `verifier` (one per slice, and one for the branch) and `researcher`. Writing, optional: `slice-builder` (only with `BUILD_MODE=subagent`). In Claude Code read-only agents cannot write or edit files but can run Bash, so read-only there rests on their instructions |
-| `skills/wf-build/scripts/wf.sh` | The deterministic half of the build: slice state, locking tests, the gate (build, tests, lint, locked tests, diff guard), verdicts, refusing a commit that is not green on the exact tree, briefs, traceability, the build report and the closing summary. `test-wf.sh` is its self-test |
+| `skills/wf-build/scripts/wf.sh` | The deterministic half of the build: slice state, the gate (build, tests, lint, run checks, diff guard), verdicts, refusing a commit that is not green on the exact tree, briefs, traceability, the build report and the closing summary. `test-wf.sh` is its self-test |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
 | `hooks/stop-gate.sh` | Stop hook (Grok Build and Claude Code), a backstop: in build phase, while a slice is implementing, it runs `wf.sh gate` when the writer stops (your chat's `stop`, or `subagentStop` with `BUILD_MODE=subagent`) and sends the failure back |
 | `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Grok Build and for Claude Code (`hooks.json` also adds the guardrails at session start) |
 | `hooks/session-start.sh` | Claude Code only: adds the rule file's guardrails to each session |
 | `hooks/diff-guard.sh` | Run by `wf.sh gate` and `wf.sh pr`: fails when a change adds a suppression, a skipped or focused test, a weakened CI step or a loosened lint config |
 | `hooks/test-stop-gate.sh`, `hooks/test-diff-guard.sh` | Self-tests for the hook and the diff guard (temp git repo, all scenarios, JSON validation) |
-| `rules/agentic-workflow.mdc` | Always-on guardrails (repo setup, locked tests, limits, hand-offs, escalate, no merge/push) |
+| `rules/agentic-workflow.mdc` | Always-on guardrails (repo setup, tests, limits, hand-offs, escalate, no merge/push) |
 | `skills/wf-start/kit/` | Per-repo files that `/wf-start` sets up in `.workflow/` on first use: `config.env`, `scaling.md`, `ci-procedure.md`, `templates/` |
 
 The repo root also has `.cursor-plugin/marketplace.json` and `.claude-plugin/marketplace.json`, which let Grok Build
@@ -344,7 +342,7 @@ refuses a slice that is not green.
 
 **Windows:** the hook is a bash script. Grok Build must be able to run it with bash: install Git for Windows
 (Git Bash) or use WSL, and make sure `bash` is on the PATH Grok Build sees. The skills and subagents work
-without the hook, and `wf.sh` still enforces the locked tests and the gate at each commit.
+without the hook, and `wf.sh` still enforces the gate at each commit.
 
 **Before the first `/wf-build`,** make sure the existing test suite is green. In build phase the hook runs
 the suite after every turn; a suite that is already red would burn the run budget.
@@ -357,7 +355,7 @@ the suite after every turn; a suite that is already red would burn the run budge
 /wf-research     starts by itself once you approve questions.md; researcher sees only them -> research.md
 /wf-brainstorm   pick one of 2-3 approaches; approve design.md (~200 lines)
 /wf-plan         approve outline.md (vertical slices with req IDs and tests)
-/wf-build        slice by slice on one branch: tests locked, implemented until the gate is green,
+/wf-build        slice by slice on one branch: tests first, implemented until the gate is green,
                  checked by one fresh verifier, committed by wf.sh; branch check -> build-report.md
                  (you are asked only when a slice stops with a brief)
 /wf-pr           you do the final code read
@@ -366,7 +364,7 @@ the suite after every turn; a suite that is already red would burn the run budge
 ### Bug
 ```
 /wf-start        triage as bug; fill bug-report.md (observed, expected, steps, device/firmware, severity, IDs)
-/wf-debug        reproduce, lock a failing regression test, root cause with evidence -> you approve fix approach
+/wf-debug        reproduce with a failing regression test, root cause with evidence -> you approve fix approach
 /wf-build        one slice: implement the fix until the gate is green; one verifier; commit
 /wf-pr           final CI, PR description, your code read
 ```
@@ -376,7 +374,7 @@ If the root cause is a design flaw, `/wf-debug` sends you to `/wf-brainstorm` in
 ```
 /wf-start        triage as small; short spec.md
 /wf-plan         one-slice outline -> approve
-/wf-build        one slice: lock tests, implement until the gate is green, one verifier, commit
+/wf-build        one slice: tests first, implement until the gate is green, one verifier, commit
 /wf-pr           final CI and your code read
 ```
 A one-slice change uses exactly one subagent (the verifier) and no branch check.
@@ -389,8 +387,8 @@ nothing is handed over and re-read. `wf.sh` does everything that has a right ans
 | Step | Who | What |
 |---|---|---|
 | `wf.sh slice-start <S>` | script | Clean tree check, base commit, prints the slice block and where the design constraints are |
-| Write the failing tests, `wf.sh lock <S> <tests>` | chat, script | The script runs `TEST_CMD`, refuses tests that already pass, commits them and records the lock |
-| Implement, `wf.sh gate <S>` until GREEN | chat, script | Build, tests, `LINT_CMD`, locked-test check, diff guard; logs the exact tree hash. The stop hook re-runs the gate when the chat stops and sends any failure back |
+| Write the failing tests | chat | One per `verify: test` criterion, watched to fail before the code exists |
+| Implement, `wf.sh gate <S>` until GREEN | chat, script | Build, tests, `LINT_CMD`, `verify: run` checks, diff guard; logs the exact tree hash. The stop hook re-runs the gate when the chat stops and sends any failure back |
 | `wf.sh evidence <S>` -> `verifier` | script, subagent | One fresh, read-only check against the acceptance criteria, the design and the lenses (safety, concurrency, error handling, compatibility, traceability). It skips style and lint: the gate proved those |
 | `wf.sh verdict`, then `commit` | script | PASS: the commit goes through only if the gate is green on this exact tree and the PASS came after the last change. FIX: the chat fixes and the **same** verifier is resumed (max `MAX_VERIFY_ROUNDS`, 2). MINOR findings are parked with `wf.sh note`. STOP: a brief |
 
@@ -420,7 +418,7 @@ stage reads its inputs from `.workflow/`, so a new chat loses nothing and keeps 
 
 ### When something goes wrong
 Code problems are fixed in the loop; plan problems stop. When a slice cannot finish (the gate's red-run
-cap, the verifier's fix-round cap, a STOP verdict, a locked test that looks wrong, a slice too large, or
+cap, the verifier's fix-round cap, a STOP verdict, a slice too large, or
 any doubt about what you want), the chat runs `wf.sh brief <S> "<reason>"`. That keeps every change,
 committed or not, on a `wf-backup/<work-item>/<S>-<n>` branch without touching your tree, sets
 `PHASE=escalated` (the hook goes quiet) and writes the brief into `decisions.md`, shows it to you and stops.
@@ -466,8 +464,7 @@ Facts come from the files the workflow already keeps; change the template to cha
     design.md                     # approved design (~200 lines)
     outline.md                    # slices, acceptance criteria (verify: test|manual), status
     decisions.md                  # dated decisions and briefs
-    locked-tests.txt              # "<slice>|<test file>": must not change after the slice's lock commit
-    slices/<S>.env                # wf.sh state per slice: base, lock, status, rounds, verdict, commit
+    slices/<S>.env                # wf.sh state per slice: base, status, rounds, verdict, commit
     runs/gate-<S>.log             # last gate run, with the tree hash it proved
     notes.md                      # parked MINOR findings and checkable findings
     slice-<S>-report.md           # written by wf.sh commit
@@ -490,8 +487,7 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 | Verifier fix rounds | 1 per slice and 1 for the branch (`MAX_VERIFY_ROUNDS`) | `wf.sh verdict` exits 4: brief | `wf.sh` |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 
-Never: keep going past a limit, or edit a locked test. The gate compares every locked test with the lock
-commit of the slice that locked it, committed or not, and prints how to restore it (stash first).
+Never: keep going past a limit, or loosen a test to get green.
 
 ## How it enforces things
 
@@ -499,13 +495,14 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   green on the exact tree being committed (tree hash in the gate log), and nothing changed since the PASS.
   Each slice commit carries `Req-IDs:`, `Verified-by:` and `Gate: green on tree <hash>` trailers, and
   `wf.sh pr` warns about any slice commit without them. This does not depend on a hook firing.
-- **Observable evidence.** An acceptance criterion is verified by a locked test, by a run of the real
+- **Observable evidence.** An acceptance criterion is verified by a test, by a run of the real
   program (`verify: run \`<cmd>\``: a self-test flag, a CLI call, a headless UI script; every gate runs it
   and it must exit 0), or, only when neither can show it, by you at the code read (`verify: manual`).
   This follows Lauren Tan's "build the lever": done means the agent showed it working, not that it said so.
-- **Locked tests.** `wf.sh lock` (from `/wf-build`, or `/wf-debug` for bugs) runs the new tests, refuses
-  them if the suite passes, commits only them (`test(<slice>): lock failing tests`) and records them in
-  `locked-tests.txt`. After that every gate fails on any change to them.
+- **Tests are ordinary files.** There is no test lock (removed in 4.0.0, issue #45). Each slice's tests
+  come from its `Tests to write` lines, which also feed `traceability.md`. A test changed to get green is
+  caught by the verifier per slice, the branch verifier and your code read, and the diff guard still fails
+  on skipped or switched-off tests.
 - **Stop hook (backstop).** In build phase, while a slice is implementing, the hook runs `wf.sh gate`
   when the writer stops: your chat's `stop` (`BUILD_MODE=chat`) or the slice-builder's `subagentStop`
   (`BUILD_MODE=subagent`); Claude Code's `Stop`. Green: silent. Red: it sends the failure back as a

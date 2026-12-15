@@ -30,7 +30,7 @@ Pick one from the user's request, say which and why in one line, and let them ov
 | Track | When | Flow |
 |---|---|---|
 | **feature** | new or changed behaviour worth designing | spec -> research -> brainstorm -> plan -> build -> PR |
-| **bug** | existing behaviour is wrong | bug report -> /wf-debug (reproduce, locked regression test, root cause) -> build -> PR |
+| **bug** | existing behaviour is wrong | bug report -> /wf-debug (reproduce, failing regression test, root cause) -> build -> PR |
 | **small** | about an hour, 1-3 files, no new behaviour worth designing | spec -> one-slice outline -> build -> PR |
 
 If it is unclear (for example "it's a bug but the fix changes behaviour"), ask **one** question and wait.
