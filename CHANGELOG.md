@@ -9,6 +9,29 @@ diff between one release tag and the one before it. The format follows
 
 Nothing yet.
 
+## [3.7.0] - 2026-12-15
+
+### Added
+
+- **Attack the premise after a repeated failure** (#52, after pstack's
+  `principle-attack-the-premise`). The second time the same gate failure comes
+  back, `wf.sh gate` prints `PREMISE`: stop fixing, write down the one sentence
+  the fixes assumed, test it with a probe that would come out differently if it
+  were false, and record it with
+  `wf.sh note <S> premise "<premise> - <probe> - held|false"`. A false premise
+  means the next fix starts from what the probe showed. The first red run asks
+  for nothing new. When the same failure reaches the cap, `CAP` asks for the
+  premise before the brief.
+- `wf.sh brief` lists each recorded premise under the evidence
+  (`Premise checked:`), or leaves a `<...>` field for it when the same failure
+  came back and none was recorded, so `wf.sh unfilled brief` catches it.
+- False premises go into the failure history (source `premise`, key
+  `premise:false`). `/wf-retro` lists them in a new **PREMISES** section as rule
+  candidates; they never count as failures, offenders or rule hits.
+- `/wf-debug` step 3: after two failed hypotheses on the same symptom, attack
+  the shared premise. The `slice-builder` does the same on `PREMISE` and returns
+  a `Premise:` line when it escalates.
+
 ## [3.6.0] - 2026-12-14
 
 Cursor is now **Grok Build** (renamed 30 November 2026). The kit and its docs
@@ -700,7 +723,8 @@ First tagged release.
 - Guide, slides and a printable cheat sheet published as HTML, with sources in
   `docs/src/` and `tools/build_docs.py` to rebuild them.
 
-[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.6.0...HEAD
+[Unreleased]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.7.0...HEAD
+[3.7.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.6.0...v3.7.0
 [3.6.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.5.0...v3.6.0
 [3.5.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.4.0...v3.5.0
 [3.4.0]: https://github.com/robbietuk/gated-agent-workflow/compare/v3.3.0...v3.4.0

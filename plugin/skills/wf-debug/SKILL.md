@@ -44,6 +44,11 @@ Read `references/root-cause-tracing.md` when the error surfaces deep in a call c
 - **Compare** with similar code that works; list every difference, however small.
 - **One hypothesis at a time:** "X is the root cause because Y". Test it with the smallest change or
   probe. Wrong? Undo it and form a new one. Never stack fixes.
+- **Two failed hypotheses on the same symptom: attack the premise.** They usually share an assumption
+  (the input is what you think, the code you edit is the code that runs, the test exercises the path).
+  Write that sentence down, test it with a probe that would come out differently if it were false, and
+  record it (`wf.sh note <S> premise "<premise> - <probe> - held|false"`). The next hypothesis starts from
+  what the probe showed.
 - Say "I don't understand X" when you don't. Ask, or research more.
 
 ## 4. Evidence

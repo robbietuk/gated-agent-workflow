@@ -136,7 +136,19 @@ expect "gate stops at the red-run cap" 4 "CAP S1: red 3 runs in a row" $W gate S
 echo pass > src/state
 sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
 rm -f src/app-ok
-expect "gate runs the slice's verify: run commands" 1 "RED S1: run-check failed" $W gate S1
+out="$($W gate S1 2>&1)"
+printf '%s' "$out" | grep -qF "RED S1: run-check failed" && ! printf '%s' "$out" | grep -q PREMISE \
+  && ok "gate runs the slice's verify: run commands; a first failure asks for no premise" || bad "first red run" "$out"
+expect "the same failure twice asks for the premise before another fix" 1 'wf.sh note S1 premise "<premise> - <probe> - held|false"' $W gate S1
+expect "note premise refuses a result other than held or false" 2 "held or false" $W note S1 premise "the app file is made by the build - ls src - maybe"
+expect "note premise records a false premise" 0 "PREMISE recorded for S1: false" $W note S1 premise "the build creates src/app-ok - ls src after the build - false"
+grep -q '	S1	premise	premise:false	the build creates src/app-ok' .workflow/failure-history.tsv && ok "a false premise goes into the failure history" || bad "premise history" "$(tail -n 2 .workflow/failure-history.tsv)"
+! grep -q 'the build creates' $D/notes.md 2>/dev/null && ok "a premise is not parked as a PR note" || bad "premise in notes.md"
+sed -i.bak 's/^MAX_SAME_FAILURE=0/MAX_SAME_FAILURE=3/' .workflow/config.env && rm -f .workflow/config.env.bak
+sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
+expect "the same-failure cap asks for the premise before the brief" 4 "Do this before the brief" $W gate S1
+sed -i.bak 's/^MAX_SAME_FAILURE=3/MAX_SAME_FAILURE=0/' .workflow/config.env && rm -f .workflow/config.env.bak
+sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
 touch src/app-ok
 expect "gate is green when build, tests, run checks and guard pass" 0 "GREEN S1" $W gate S1
 grep -q '^RED_RUNS=0' $D/slices/S1.env && ok "a green run resets the red count" || bad "red count reset"
@@ -162,6 +174,7 @@ git log -1 --format=%B | grep -q '^Req-IDs: SRS-1' && ok "slice commit has the R
 expect "slice-start S2 once S1 is done" 0 "SLICE S2" $W slice-start S2
 echo "half done" > src/second
 $W verdict S2 STOP "AC1 contradicts the spec" > /dev/null 2>&1
+$W note S2 premise "the spec allows two states - grep the spec for states - held" > /dev/null 2>&1
 expect "brief keeps the work on a backup branch" 0 "Work kept on wf-backup/2026-01-01-demo/S2-1" $W brief S2 "plan issue"
 git show wf-backup/2026-01-01-demo/S2-1:src/second 2>/dev/null | grep -q 'half done' && ok "the backup branch holds the uncommitted work" || bad "backup branch content"
 [ -f src/second ] && ok "brief leaves the working tree as it was" || bad "brief changed the working tree"
@@ -170,7 +183,7 @@ grep -q 'Brief: S2 - plan issue' $D/decisions.md && ok "brief starts the decisio
 B="$(sed -n '/Brief: S2 - plan issue/,$p' $D/decisions.md)"
 for want in "**What we're doing.** Work item 2026-01-01-demo (feature), slice S2 (2 of 2): second change." \
             "- S1: done (" "make it pass" "- S2: this slice, stopped here." "0 red gate run(s)" "1 STOP" \
-            "Verifier's last finding: AC1 contradicts the spec" "**What we're stuck on.**" "**Why we're stuck.**" \
+            "Verifier's last finding: AC1 contradicts the spec" "Premise checked: the spec allows two states - grep the spec for states - held" "**What we're stuck on.**" "**Why we're stuck.**" \
             "3. <option 3>" "Or reply with your own instruction." "Safe: the work is kept on \`wf-backup/2026-01-01-demo/S2-1\`"; do
   printf '%s' "$B" | grep -qF -- "$want" && ok "brief has: $want" || bad "brief has: $want" "$B"
 done

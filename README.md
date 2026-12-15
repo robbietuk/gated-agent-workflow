@@ -490,6 +490,11 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 | Verifier fix rounds | 1 per slice and 1 for the branch (`MAX_VERIFY_ROUNDS`) | `wf.sh verdict` exits 4: brief | `wf.sh` |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
 
+The second time the same gate failure comes back, `wf.sh gate` also prints `PREMISE`: stop fixing, write
+down the one sentence the fixes assumed, test it with a probe, and record it with
+`wf.sh note <S> premise "<premise> - <probe> - held|false"`. The brief shows it, and `/wf-retro` lists false
+premises as rule candidates.
+
 Never: keep going past a limit, or edit a locked test. The gate compares every locked test with the lock
 commit of the slice that locked it, committed or not, and prints how to restore it (stash first).
 

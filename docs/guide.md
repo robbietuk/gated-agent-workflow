@@ -298,6 +298,12 @@ Every agent loop has a hard limit; hitting it means a brief to you, not trying h
 | Verifier fix rounds   | 1 per slice, 1 for the branch | Brief                                | `wf.sh` (`MAX_VERIFY_ROUNDS`) |
 | Brainstorm, planning  | None (you are in it) | More than 3 planning rounds: revisit the spec | You               |
 
+Before a repeated failure turns into another fix, the agent attacks the premise. The second time the same
+failure comes back, `wf.sh gate` prints `PREMISE`: the agent writes down the one sentence its fixes
+assumed, tests it with a probe that would come out differently if it were false, and records it with
+`wf.sh note <S> premise "<premise> - <probe> - held|false"`. A brief then shows what was assumed and what
+was checked, and `/wf-retro` lists false premises as rule candidates.
+
 The numbers live in `.workflow/config.env`. They are low on purpose: a problem the agents cannot fix quickly reaches you early, with a brief that says what was tried. Grok Build's loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.
 
 **Never keep going past a limit. Never edit or loosen a locked test.** A limit hit is information: the plan, the design or the spec is wrong somewhere, and more attempts will hide that.

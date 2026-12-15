@@ -54,6 +54,9 @@ recent history only). It is read-only. It prints:
   and the PR agent's trends across the work item. Listed when seen in `RETRO_MIN_ITEMS` work items, with
   how many work items also had a measured failure under the same key. Observations are weaker evidence
   than measured failures: they never make an offender on their own (step 2).
+- **PREMISES**: assumptions that a probe proved false after the same gate failure came back
+  (`wf.sh note <S> premise`). Each is a mistaken belief agents acted on twice: a good rule or doc
+  candidate when the same belief shows up in more than one work item.
 - **THIS WORK ITEM**, **DECIDED** (earlier answers that are still quiet, with how many work items have run
   since: an accepted fix quiet across several work items is working) and **LEDGER** (checkable review
   findings at `RULE_THRESHOLD` with no rule yet).

@@ -15,7 +15,10 @@ verifier's findings: go straight to them.
 2. `bash <wf.sh> lock <S> <test files> [-- <stub files>]`. It refuses tests that already pass.
 3. Implement the minimum code that makes them pass. When you end your run the hook runs the gate (build,
    tests, `LINT_CMD`, locked tests, diff guard) and sends you any failure: fix the code, never the tests,
-   and never silence a check. You can run `bash <wf.sh> gate <S>` yourself at any time.
+   and never silence a check. You can run `bash <wf.sh> gate <S>` yourself at any time. If the gate says
+   `PREMISE` (the same failure twice), stop fixing: write down the one sentence your fixes assumed, test
+   it with a probe that would come out differently if it were false, record it with
+   `bash <wf.sh> note <S> premise "<premise> - <probe> - held|false"`, and fix from what the probe showed.
 4. Before you end with GREEN (skip this when `.workflow/config.env` has `SELF_AUDIT=false`), report what cost you a redo or real friction in this slice (a first approach
    thrown away, a test that needed several tries, a tool that would not start, a plan or design gap you had
    to guess around): `bash <wf.sh> observe <S> <area> <short-kebab-key> "<what happened, what it cost>"`,
@@ -27,6 +30,7 @@ RESULT: GREEN | ESCALATE
 Summary: <one line on what the slice now does, or for ESCALATE what is in place so far>
 Reason: <ESCALATE only: "locked test wrong", "plan issue", or the cap message>
 Tried: <ESCALATE only: each attempt and why it did not work, or "nothing: <why it needs the user>">
+Premise: <ESCALATE after a repeated failure only: the premise you tested, the probe, held or false>
 Evidence: <ESCALATE only: the 2 to 5 lines that show the problem (failing test and assertion, error)>
 ```
 The chat writes the user's brief from these lines, and the user may read it cold: be specific.
