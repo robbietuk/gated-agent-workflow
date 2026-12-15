@@ -129,7 +129,9 @@ git checkout -q -- tests/state_test.sh
 echo pass > src/state
 touch src/app-ok
 echo 'x = 1  # noqa' > src/extra.py
-expect "gate runs the diff guard" 1 "RED S1: diff guard" $W gate S1
+out="$($W gate S1 2>&1)"
+printf '%s' "$out" | grep -qF "RED S1: diff guard" && ! printf '%s' "$out" | grep -q PREMISE \
+  && ok "gate runs the diff guard (no premise step: the cause is the line it names)" || bad "diff guard red" "$out"
 rm -f src/extra.py
 echo fail > src/state
 expect "gate stops at the red-run cap" 4 "CAP S1: red 3 runs in a row" $W gate S1
@@ -137,9 +139,9 @@ echo pass > src/state
 sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
 rm -f src/app-ok
 out="$($W gate S1 2>&1)"
-printf '%s' "$out" | grep -qF "RED S1: run-check failed" && ! printf '%s' "$out" | grep -q PREMISE \
-  && ok "gate runs the slice's verify: run commands; a first failure asks for no premise" || bad "first red run" "$out"
-expect "the same failure twice asks for the premise before another fix" 1 'wf.sh note S1 premise "<premise> - <probe> - held|false"' $W gate S1
+printf '%s' "$out" | grep -qF "RED S1: run-check failed" && printf '%s' "$out" | grep -qF 'wf.sh note S1 premise "<premise> - <probe> - held|false"' \
+  && ok "gate runs the slice's verify: run commands; the first red run asks for the premise" || bad "first red run" "$out"
+expect "the same failure twice says the last fix rested on a wrong assumption" 1 "the same failure 2 runs in a row" $W gate S1
 expect "note premise refuses a result other than held or false" 2 "held or false" $W note S1 premise "the app file is made by the build - ls src - maybe"
 expect "note premise records a false premise" 0 "PREMISE recorded for S1: false" $W note S1 premise "the build creates src/app-ok - ls src after the build - false"
 grep -q '	S1	premise	premise:false	the build creates src/app-ok' .workflow/failure-history.tsv && ok "a false premise goes into the failure history" || bad "premise history" "$(tail -n 2 .workflow/failure-history.tsv)"

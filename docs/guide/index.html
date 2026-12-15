@@ -674,11 +674,12 @@ not trying harder.</p>
 </tr>
 </tbody>
 </table>
-<p>Before a repeated failure turns into another fix, the agent attacks
-the premise. The second time the same failure comes back,
-<code>wf.sh gate</code> prints <code>PREMISE</code>: the agent writes
-down the one sentence its fixes assumed, tests it with a probe that
-would come out differently if it were false, and records it with
+<p>Before a failure turns into a fix, the agent attacks the premise. On
+every red gate run (except the diff guard, whose cause is the line it
+names) <code>wf.sh gate</code> prints <code>PREMISE</code>: the agent
+writes down the one sentence the failing code assumed, tests it with a
+probe that would come out differently if it were false, and records it
+with
 <code>wf.sh note &lt;S&gt; premise "&lt;premise&gt; - &lt;probe&gt; - held|false"</code>.
 A brief then shows what was assumed and what was checked, and
 <code>/wf-retro</code> lists false premises as rule candidates.</p>
