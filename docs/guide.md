@@ -49,7 +49,7 @@ After every PR, `/wf-retro` ranks what keeps failing in this repository and prop
 
 - **Slice**: one thin, end-to-end piece of work with an id, req IDs, acceptance criteria, tests to write, files likely touched and a risk flag.
 
-- **Slice tests**: tests written from a slice's acceptance criteria (its `Tests to write` lines), written first and watched to fail before the code exists. They are ordinary files: there is no test lock (removed in 4.0.0). A test changed only to get green is a finding for the verifier and for your code read.
+- **Slice tests**: tests written from a slice's acceptance criteria (its `Tests to write` lines), written first and watched to fail before the code exists. They are ordinary files: there is no test lock (removed in 4.0.0). A test changed only to get green is a finding for the verifier and for your code read: `wf.sh pr` lists every test edit (an existing test changed on the branch, or a test changed after the commit that added it) with its diff in `traceability.md`.
 
 - **`wf.sh`**: the kit's script (in the `wf-build` skill's `scripts/` folder). It does everything that has a right answer: slice state, the gate, recording verdicts, refusing a commit that is not green on the exact tree, briefs, traceability and the build report. The agent decides what code to write; the script decides whether it counts.
 

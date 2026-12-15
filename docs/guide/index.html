@@ -268,7 +268,10 @@ touched and a risk flag.</p></li>
 acceptance criteria (its <code>Tests to write</code> lines), written
 first and watched to fail before the code exists. They are ordinary
 files: there is no test lock (removed in 4.0.0). A test changed only to
-get green is a finding for the verifier and for your code read.</p></li>
+get green is a finding for the verifier and for your code read:
+<code>wf.sh pr</code> lists every test edit (an existing test changed on
+the branch, or a test changed after the commit that added it) with its
+diff in <code>traceability.md</code>.</p></li>
 <li><p><strong><code>wf.sh</code></strong>: the kit's script (in the
 <code>wf-build</code> skill's <code>scripts/</code> folder). It does
 everything that has a right answer: slice state, the gate, recording

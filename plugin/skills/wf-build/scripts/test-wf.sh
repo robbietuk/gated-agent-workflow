@@ -88,6 +88,7 @@ cat > $D/outline.md <<'EOF'
 - **Tests to write:**
 - **Status:** todo
 EOF
+printf '#!/usr/bin/env bash\n[ 1 -eq 1 ]\n' > tests/old_test.sh   # an existing test, from before the work item
 git checkout -q -b main && git add -A && git commit -qm init
 
 # ---- check-outline -------------------------------------------------------------------------------------
@@ -182,6 +183,19 @@ git checkout -q -b feature/demo 2>/dev/null
 expect "pr writes the traceability matrix" 0 "TRACEABILITY=" $W pr
 grep -q '| SRS-1 | S1 | tests/state_test.sh |' $D/traceability.md && ok "traceability maps req -> slice -> test" || bad "traceability" "$(cat $D/traceability.md)"
 grep -q 'rename x to state_value' $D/traceability.md && ok "pr lists parked notes" || bad "parked notes"
+grep -q '^TEST-EDITS: none' <<<"$($W pr)" && grep -A2 '^## Test edits' $D/traceability.md | grep -qx 'None.' \
+  && ok "pr: no test edits when each test is only written once" || bad "pr test edits (none)" "$(sed -n '/## Test edits/,$p' $D/traceability.md)"
+printf '#!/usr/bin/env bash\n[ 2 -gt 1 ]\n' > tests/new_test.sh && git add tests && git commit -qm "feat(S9): add a branch test"
+expect "pr: a test only written once is not an edit" 0 "TEST-EDITS: none" $W pr
+printf '# relaxed\n' >> tests/new_test.sh; printf '#!/usr/bin/env bash\ntrue\n' > tests/old_test.sh
+git add tests && git commit -qm "fix(review): relax the tests"
+expect "pr counts test files changed after they were written" 0 "TEST-EDITS: 2 test file(s)" $W pr
+TE="$(sed -n '/^## Test edits/,$p' $D/traceability.md)"
+for want in '- `tests/new_test.sh`: added in' 'feat(S9): add a branch test, then changed by:' '  - ' 'fix(review): relax the tests' '+# relaxed' \
+            '- `tests/old_test.sh`: an existing test, changed by:' '-[ 1 -eq 1 ]'; do
+  printf '%s' "$TE" | grep -qF -- "$want" && ok "test edits show: $want" || bad "test edits show: $want" "$TE"
+done
+git revert -q --no-edit HEAD HEAD~1 && $W pr >/dev/null
 P=$D/pr-description.md
 cp "$PRT" $P
 expect "pr-check lists the template's open fields" 1 "UNFILLED" $W pr-check

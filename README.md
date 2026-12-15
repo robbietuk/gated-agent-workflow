@@ -502,7 +502,9 @@ Never: keep going past a limit, or loosen a test to get green.
 - **Tests are ordinary files.** There is no test lock (removed in 4.0.0, issue #45). Each slice's tests
   come from its `Tests to write` lines, which also feed `traceability.md`. A test changed to get green is
   caught by the verifier per slice, the branch verifier and your code read, and the diff guard still fails
-  on skipped or switched-off tests.
+  on skipped or switched-off tests. `wf.sh pr` lists every **test edit** in `traceability.md` (an existing
+  test changed on the branch, or a test changed after the commit that added it), with its diff, so you
+  see each one at the code read.
 - **Stop hook (backstop).** In build phase, while a slice is implementing, the hook runs `wf.sh gate`
   when the writer stops: your chat's `stop` (`BUILD_MODE=chat`) or the slice-builder's `subagentStop`
   (`BUILD_MODE=subagent`); Claude Code's `Stop`. Green: silent. Red: it sends the failure back as a

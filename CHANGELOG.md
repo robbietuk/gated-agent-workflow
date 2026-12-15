@@ -22,6 +22,15 @@ verifier and your code read at the PR stage, not by a lock on the test files.
   `locked-tests.txt`, `LOCK_SHA` and the `gate-locked` failure-history key.
 - The "locked test wrong" brief reason and its route through `/wf-escalate`.
 
+### Added
+
+- **Test edits** in `traceability.md`: `wf.sh pr` lists every test file that
+  existed before the branch and changed on it, and every test changed after
+  the commit that added it, with the commits and the diff, and prints
+  `TEST-EDITS: <n>`. It blocks nothing; the PR description and your code read
+  show each one. A test file is a planned test path or one that looks like a
+  test (`tests/`, `test_*`, `*_test.*`, `*.test.*`, `*.spec.*`, `*Test.*`).
+
 ### Changed
 
 - `wf.sh slice-start` marks the slice `implementing` straight away, so the stop

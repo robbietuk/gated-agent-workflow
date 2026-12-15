@@ -45,8 +45,8 @@ purpose; follow-ups and parked notes from `notes.md`), **Tradeoffs** (only rejec
 ask about, from `decisions.md`), **Blast Radius** (what outside the diff this can affect, and the one fact
 it is safe because of, labelled measured, inferred or guess), **Verification** (the gate log and CI results
 with commit and date, verifier verdicts and fix rounds from `build-report.md`, manual or bench checks; one
-line each). Link logs and long lists; do not paste them. Below the briefing, copy the traceability table
-and manual checks from `traceability.md` unchanged into the folded **Traceability and evidence** block,
+line each). Link logs and long lists; do not paste them. Below the briefing, copy the traceability table,
+manual checks and **Test edits** from `traceability.md` unchanged into the folded **Traceability and evidence** block,
 so every req/hazard ID stays in the PR. Every claim is backed by a run or a file; no estimates. Run
 `<WF> pr-check` and fix what it lists (again after step 5).
 
@@ -60,7 +60,8 @@ run `/wf-rule`".
 
 ## 6. The user's code read
 Hand over: the PR description path, `git log --oneline MERGE_BASE..HEAD`, `git diff --stat MERGE_BASE`, the
-fresh evidence, the manual checks, and where to start reading. Label each claim **measured** (a run in
+fresh evidence, the manual checks, every **Test edit** from `traceability.md` (tests are not locked: say for
+each whether the test was wrong or got weaker, and why), and where to start reading. Label each claim **measured** (a run in
 this turn), **inferred** (read from the code) or **guess**; anything not measured is listed as such.
 **Agent decisions to sign off:** list, as a checklist, every plan change an agent made without the user
 (dated `decisions.md` entries since the outline was approved, including `/wf-escalate` replans). An

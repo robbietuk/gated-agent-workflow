@@ -21,7 +21,7 @@
 #   brief <S|PR> <reason>          keep the work on a backup branch, write the brief skeleton into
 #                                  decisions.md with the context, progress, attempts and evidence filled in
 #   unfilled [brief|summary|<file>]  list '<...>' fields still to fill (exit 1 if any): run before showing
-#   pr                             traceability matrix, manual checks, whole-branch diff guard
+#   pr                             traceability matrix, manual checks, test edits, whole-branch diff guard
 #   pr-check [<file>]              check pr-description.md is a short briefing: template headings in order,
 #                                  at most 40 lines above the traceability block, no '<...>' left, every
 #                                  req/hazard ID from traceability.md named (exit 1 = problems listed)
@@ -714,15 +714,45 @@ cmd_brief() {
   echo "      wf.sh unfilled brief, show it to the user as it is, and stop. They answer with a number or their own words."
 }
 
+# Test edits on the branch, for the code read (tests are not locked: this makes a loosened one visible).
+# A test file is a path from any slice's "Tests to write", or one that looks like a test by its path.
+TEST_PATH_RE='(^|/)(tests?|specs?|__tests__|testing)/|(^|/)test_[^/]*$|_tests?\.[A-Za-z0-9]+$|\.(test|spec)\.[A-Za-z0-9]+$|Tests?\.[A-Za-z0-9]+$'
+is_test_path() { # $1 path, $2 planned test paths (one per line)
+  printf '%s\n' "$2" | grep -qxF -- "$1" && return 0
+  printf '%s\n' "$1" | grep -qE -- "$TEST_PATH_RE"
+}
+test_edits() { # $1 merge base: markdown for each test file that existed before the branch and changed, or
+  # was added on the branch and changed by a later commit. Prints nothing when there are none.
+  local mb="$1" planned p st add later x
+  planned="$(for x in $(slice_ids); do test_names "$(slice_block "$x")"; done | sed 's/::.*$//' | sort -u)"
+  git diff --name-status --no-renames "$mb" HEAD -- . ':(exclude).workflow' 2>/dev/null | while IFS="$(printf '\t')" read -r st p; do
+    [ -n "$p" ] && is_test_path "$p" "$planned" || continue
+    if [ "$st" = A ]; then
+      add="$(git log --diff-filter=A --format=%H "$mb..HEAD" -- "$p" 2>/dev/null | tail -n 1)"
+      [ -n "$add" ] || continue
+      later="$(git log --format='%h %s' "$add..HEAD" -- "$p" 2>/dev/null)"
+      [ -n "$later" ] || continue
+      echo "- \`$p\`: added in $(git log -1 --format='%h %s' "$add"), then changed by:"
+      printf '%s\n' "$later" | sed 's/^/  - /'
+      echo '```diff'; git diff -U1 "$add" HEAD -- "$p" | sed -n '5,64p'; echo '```'
+    else
+      if [ "$st" = D ]; then echo "- \`$p\`: an existing test, **deleted** by:"; else echo "- \`$p\`: an existing test, changed by:"; fi
+      git log --format='%h %s' "$mb..HEAD" -- "$p" 2>/dev/null | sed 's/^/  - /'
+      echo '```diff'; git diff -U1 "$mb" HEAD -- "$p" | sed -n '5,64p'; echo '```'
+    fi
+  done
+}
+
 cmd_pr() {
   need_work
-  local base mb s blk ids id t out="$WORK_DIR/traceability.md" g open=0
+  local base mb s blk ids id t out="$WORK_DIR/traceability.md" g open=0 edits n
   base="${BASE_BRANCH:-}"
   [ -n "$base" ] || base="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null)"
   [ -n "$base" ] || die "BASE_BRANCH is empty and the branch has no upstream: set BASE_BRANCH in .workflow/config.env"
   mb="$(git merge-base "$base" HEAD 2>/dev/null)" || die "no merge base with $base"
   for s in $(slice_ids); do [ "$(sget "$s" STATUS)" = done ] || { echo "OPEN: $s is $(sget "$s" STATUS)"; open=1; }; done
   [ "$open" -eq 0 ] || fail "every slice must be done before the PR stage"
+  edits="$(test_edits "$mb")"
   {
     echo "# Traceability: $(basename "$WORK_DIR")"
     echo
@@ -745,9 +775,16 @@ cmd_pr() {
     echo
     echo "## Allowed exceptions to the diff guard (check each against decisions.md at the code read)"
     grep -v '^[[:space:]]*\(#\|$\)' "$WORK_DIR/allowed-suppressions.txt" 2>/dev/null | sed 's/^/- /' | grep . || echo "None."
+    echo
+    echo "## Test edits (check each at the code read: was the test wrong, or was it loosened?)"
+    echo "<!-- Existing tests changed on this branch, and tests changed after the commit that added them. -->"
+    if [ -n "$edits" ]; then printf '%s\n' "$edits"; else echo "None."; fi
   } > "$out"
   echo "MERGE_BASE=$mb ($base)"
   echo "TRACEABILITY=$out"
+  n="$(printf '%s\n' "$edits" | grep -c '^- `' || true)"
+  if [ "${n:-0}" -gt 0 ]; then echo "TEST-EDITS: $n test file(s) changed after they were written; listed in $out for the code read"
+  else echo "TEST-EDITS: none"; fi
   # Every slice commit carries the gate trailer (it went through wf.sh commit).
   for s in $(slice_ids); do
     git log -1 --format=%B "$(sget "$s" COMMIT_SHA)" 2>/dev/null | grep -q '^Gate: green on tree ' \
