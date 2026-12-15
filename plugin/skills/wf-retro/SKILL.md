@@ -54,7 +54,7 @@ recent history only). It is read-only. It prints:
   and the PR agent's trends across the work item. Listed when seen in `RETRO_MIN_ITEMS` work items, with
   how many work items also had a measured failure under the same key. Observations are weaker evidence
   than measured failures: they never make an offender on their own (step 2).
-- **PREMISES**: assumptions that a probe proved false after a red gate (`wf.sh note <S> premise`).
+- **PREMISES**: assumptions that a probe proved false after a failed fix (`wf.sh note <S> premise`).
   Each is a mistaken belief an agent built code on: a good rule or doc
   candidate when the same belief shows up in more than one work item.
 - **THIS WORK ITEM**, **DECIDED** (earlier answers that are still quiet, with how many work items have run

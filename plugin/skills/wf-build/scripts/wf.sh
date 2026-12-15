@@ -19,8 +19,8 @@
 #   verdict <S> PASS|FIX|STOP [why]  record the verifier's verdict; FIX counts a round (cap: MAX_VERIFY_ROUNDS)
 #   note <S> <text>                park a minor finding for the PR description
 #   note <S> premise "<premise> - <probe> - held|false"
-#                                  after a red gate: the assumption the code rested on and the probe that
-#                                  tested it (goes into the brief; false ones into the history)
+#                                  after a failed fix (2nd red run on): the assumption it rested on and the
+#                                  probe that tested it (goes into the brief; false ones into the history)
 #   commit <S> <summary>           commit the slice, only if PASS and the gate is green on this tree
 #   brief <S|PR> <reason>          keep the work on a backup branch, write the brief skeleton into
 #                                  decisions.md with the context, progress, attempts and evidence filled in
@@ -81,8 +81,8 @@ SELF_AUDIT=""; BUILD_CMD=""; TEST_CMD=""; LINT_CMD=""; DIFF_GUARD=""; DIFF_GUARD
 MAX_STOP_RUNS=""; MAX_SAME_FAILURE=""; MAX_VERIFY_ROUNDS=""; REUSE_GREEN_RUNS=""; BASE_BRANCH=""
 # shellcheck disable=SC1091
 [ -f .workflow/config.env ] && . .workflow/config.env
-case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=2 ;; esac
-case "${MAX_SAME_FAILURE:-}" in ''|*[!0-9]*) MAX_SAME_FAILURE=2 ;; esac
+case "${MAX_STOP_RUNS:-}" in ''|*[!0-9]*) MAX_STOP_RUNS=3 ;; esac
+case "${MAX_SAME_FAILURE:-}" in ''|*[!0-9]*) MAX_SAME_FAILURE=3 ;; esac
 case "${MAX_VERIFY_ROUNDS:-}" in ''|*[!0-9]*) MAX_VERIFY_ROUNDS=1 ;; esac
 [ "$MAX_STOP_RUNS" -ge 1 ] || MAX_STOP_RUNS=1
 
@@ -521,7 +521,7 @@ EOF_RUNS
     HIST_SNAP="" history_add cap "$s" "process:cap-$step" "gate capped after $reds red runs"
     if [ "$reds" -ge "$MAX_STOP_RUNS" ]; then echo "CAP $s: red $reds runs in a row (MAX_STOP_RUNS=$MAX_STOP_RUNS)."
     else echo "CAP $s: the same $step failure $same runs in a row (MAX_SAME_FAILURE=$MAX_SAME_FAILURE): retrying is not converging."; fi
-    [ "$step" = diff-guard ] || premise_step "$s" "$same" cap
+    [ "$step" = diff-guard ] || [ "$reds" -lt 2 ] || premise_step "$s" "$same" cap
     echo "Stop changing code and keep the work as it is. Run: wf.sh brief $s \"<what you tried and why it does not converge>\""
     echo "Failed step: $step. Log: $log. Last lines:"; tail -n 30 "$log"
     exit 4
@@ -531,18 +531,19 @@ EOF_RUNS
   else
     echo "RED $s: $step failed (run $reds of $MAX_STOP_RUNS). Fix the code, not the tests; never silence a check."
   fi
-  [ "$step" = diff-guard ] || premise_step "$s" "$same" fix
+  [ "$step" = diff-guard ] || [ "$reds" -lt 2 ] || premise_step "$s" "$same" fix
   echo "Log: $log. Last lines:"; tail -n 40 "$log"
   exit 1
 }
 
-# A red gate means the code rested on something that is not true, and a fix built on the same assumption
-# fails too. Name it and test it before the fix (pstack's principle-attack-the-premise). Not for the diff
-# guard: there the cause is the line it names.
+# A fix that did not make the gate green rested on something that is not true, and the next fix built on
+# the same assumption fails too. From the second red run on, name it and test it before fixing again
+# (pstack's principle-attack-the-premise). The first red run is a plain fix: most have an obvious cause.
+# Not for the diff guard: there the cause is the line it names.
 premise_step() { # $1 slice, $2 runs of the same failure, $3 fix|cap
   if [ "$2" -ge 2 ]; then echo "PREMISE $1: the same failure $2 runs in a row, so the last fix rested on a wrong assumption. Before another fix:"
-  else echo "PREMISE $1: the code assumed something that is not true. Before you fix it, attack the premise:"; fi
-  echo "  1. Write down the premise: the one sentence the code (or your last fix) assumed was true."
+  else echo "PREMISE $1: your last fix did not make the gate green, so it rested on something that is not true. Before another fix:"; fi
+  echo "  1. Write down the premise: the one sentence your last fix assumed was true."
   echo "  2. Test it directly with a probe that would come out differently if it were false (a print, an assert,"
   echo "     a one-line run). A probe is a check, not a fix: take it out afterwards."
   echo "  3. Record it: wf.sh note $1 premise \"<premise> - <probe> - held|false\""
@@ -719,8 +720,9 @@ brief_evidence() { # $1 slice
   p="$(awk -F'\t' -v s="$s" '$2 == s && $3 == "premise" { print "- Premise checked: " $4 }' "$WORK_DIR/build-log.tsv" 2>/dev/null)"
   if [ -n "$p" ]; then printf '%s\n' "$p"
   else
+    pn="$(sget "$s" RED_RUNS)"; case "$pn" in ''|*[!0-9]*) pn=0 ;; esac
     case "$(cut -d: -f1 "$WORK_DIR/runs/.same-$s" 2>/dev/null)" in ''|diff-guard) ;;
-      *) echo "- Premise checked: <the one sentence the failing code assumed - the probe that tested it - held or false>" ;; esac
+      *) [ "$pn" -ge 2 ] && echo "- Premise checked: <the one sentence the failed fix assumed - the probe that tested it - held or false>" ;; esac
   fi
   if [ -f "$log" ] && [ "$(grep '^# exit ' "$log" | tail -n 1)" != "# exit 0" ]; then
     lines="$(tr -d '\r' < "$log" | grep -v -e '^# ' -e '^\$ ' | grep -iE 'fail|error|assert|panic|exception|changed|^(suppression|skipped-test|weakened-ci|loosened-lint|project-rule) |^ *(✕|×) ' | tail -n 8)"

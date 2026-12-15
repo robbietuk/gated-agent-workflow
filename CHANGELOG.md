@@ -13,26 +13,31 @@ Nothing yet.
 
 ### Added
 
-- **Attack the premise after a failed run** (#52, after pstack's
-  `principle-attack-the-premise`). Every red gate run, the first one included,
-  prints `PREMISE`: before the fix, write down the one sentence the failing code
-  assumed, test it with a probe that would come out differently if it were
-  false, and record it with
+- **Attack the premise after a failed fix** (#52, after pstack's
+  `principle-attack-the-premise`). The first red gate run is a plain fix. From
+  the second on, `wf.sh gate` prints `PREMISE`: before another fix, write down
+  the one sentence the last fix assumed, test it with a probe that would come
+  out differently if it were false, and record it with
   `wf.sh note <S> premise "<premise> - <probe> - held|false"`. A false premise
-  means the fix starts from what the probe showed. The same failure again says
-  the last fix rested on a wrong assumption. At the cap, `CAP` asks for the
-  premise before the brief. A diff guard red does not ask (the cause is the
-  line it names). With the default caps (2 red runs) this gives one
-  premise-led fix before the brief.
+  means the next fix starts from what the probe showed. At the cap, `CAP` asks
+  for the premise before the brief. A diff guard red does not ask (the cause
+  is the line it names).
 - `wf.sh brief` lists each recorded premise under the evidence
-  (`Premise checked:`), or leaves a `<...>` field for it when the last gate run
-  failed and none was recorded, so `wf.sh unfilled brief` catches it.
+  (`Premise checked:`), or leaves a `<...>` field for it when a premise was due
+  and none was recorded, so `wf.sh unfilled brief` catches it.
 - False premises go into the failure history (source `premise`, key
   `premise:false`). `/wf-retro` lists them in a new **PREMISES** section as rule
   candidates; they never count as failures, offenders or rule hits.
 - `/wf-debug` step 3: after a failed hypothesis, attack its premise before the
   next one. The `slice-builder` does the same on `PREMISE` and returns
   a `Premise:` line when it escalates.
+
+### Changed
+
+- **Red-run cap 2 -> 3** (`MAX_STOP_RUNS`, and `MAX_SAME_FAILURE` 2 -> 3), so a
+  slice gets a plain fix, then a premise-led fix, before the brief. Existing
+  repos keep the values in their `.workflow/config.env`; change them there to
+  adopt the new ones.
 
 ## [3.7.0] - not yet tagged
 

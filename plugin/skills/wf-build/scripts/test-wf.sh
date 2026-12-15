@@ -135,20 +135,24 @@ printf '%s' "$out" | grep -qF "RED S1: diff guard" && ! printf '%s' "$out" | gre
   && ok "gate runs the diff guard (no premise step: the cause is the line it names)" || bad "diff guard red" "$out"
 rm -f src/extra.py
 echo fail > src/state
-expect "gate stops at the red-run cap" 4 "CAP S1: red 3 runs in a row" $W gate S1
+out="$($W gate S1 2>&1)"; rc=$?
+[ "$rc" = 4 ] && printf '%s' "$out" | grep -qF "CAP S1: red 3 runs in a row" && printf '%s' "$out" | grep -qF "your last fix did not make the gate green" \
+  && printf '%s' "$out" | grep -qF "Do this before the brief" && ok "gate stops at the red-run cap and asks for the premise before the brief" || bad "red-run cap (exit $rc)" "$out"
 echo pass > src/state
 sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
 rm -f src/app-ok
 out="$($W gate S1 2>&1)"
-printf '%s' "$out" | grep -qF "RED S1: run-check failed" && printf '%s' "$out" | grep -qF 'wf.sh note S1 premise "<premise> - <probe> - held|false"' \
-  && ok "gate runs the slice's verify: run commands; the first red run asks for the premise" || bad "first red run" "$out"
-expect "the same failure twice says the last fix rested on a wrong assumption" 1 "the same failure 2 runs in a row" $W gate S1
+printf '%s' "$out" | grep -qF "RED S1: run-check failed" && ! printf '%s' "$out" | grep -q PREMISE \
+  && ok "gate runs the slice's verify: run commands; the first red run is a plain fix (no premise step)" || bad "first red run" "$out"
+out="$($W gate S1 2>&1)"
+printf '%s' "$out" | grep -qF "the same failure 2 runs in a row" && printf '%s' "$out" | grep -qF 'wf.sh note S1 premise "<premise> - <probe> - held|false"' \
+  && ok "the second red run asks for the premise before another fix" || bad "second red run" "$out"
 expect "note premise refuses a result other than held or false" 2 "held or false" $W note S1 premise "the app file is made by the build - ls src - maybe"
 expect "note premise records a false premise" 0 "PREMISE recorded for S1: false" $W note S1 premise "the build creates src/app-ok - ls src after the build - false"
 grep -q '	S1	premise	premise:false	the build creates src/app-ok' .workflow/failure-history.tsv && ok "a false premise goes into the failure history" || bad "premise history" "$(tail -n 2 .workflow/failure-history.tsv)"
 ! grep -q 'the build creates' $D/notes.md 2>/dev/null && ok "a premise is not parked as a PR note" || bad "premise in notes.md"
 sed -i.bak 's/^MAX_SAME_FAILURE=0/MAX_SAME_FAILURE=3/' .workflow/config.env && rm -f .workflow/config.env.bak
-sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
+sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=1/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
 expect "the same-failure cap asks for the premise before the brief" 4 "Do this before the brief" $W gate S1
 sed -i.bak 's/^MAX_SAME_FAILURE=3/MAX_SAME_FAILURE=0/' .workflow/config.env && rm -f .workflow/config.env.bak
 sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak

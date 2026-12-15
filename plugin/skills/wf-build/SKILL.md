@@ -29,8 +29,8 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    unsure), then `<WF> lock <S> <test files> [-- <stub files>]`. It refuses tests that already pass.
 3. Implement the minimum that makes them pass. Run `<WF> gate <S>` until it says GREEN (it also runs the
    slice's `verify: run` commands against the real program). On RED, fix the
-   code, never the tests, and never silence a check. On `PREMISE` (every red run but the diff guard),
-   before you fix: write down the one sentence the failing code assumed, test it with a probe that would come out differently
+   code, never the tests, and never silence a check. On `PREMISE` (from the second red run: your fix
+   did not work), before another fix: write down the one sentence that fix assumed, test it with a probe that would come out differently
    if it were false, and record it with `<WF> note <S> premise "<premise> - <probe> - held|false"`. A false
    premise means the fix starts from what the probe showed. On `CAP` or `LOCKED-TEST-CHANGED` that you
    cannot undo, go to **Stop and brief**.
