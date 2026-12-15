@@ -9,7 +9,7 @@ You write the code. `wf.sh` decides everything that has a right answer: it locks
 refuses a commit that is not green on the exact tree, and keeps the counts. One `verifier` subagent, which
 never saw the code being written, is the independent check before each commit.
 
-`<WF>` below is `bash <this skill's folder>/scripts/wf.sh` (plugin install: the folder Cursor loaded this
+`<WF>` below is `bash <this skill's folder>/scripts/wf.sh` (plugin install: the folder Grok Build loaded this
 skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from the repo.
 
 ## Start
@@ -32,7 +32,7 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    code, never the tests, and never silence a check. On `CAP` or `LOCKED-TEST-CHANGED` that you cannot
    undo, go to **Stop and brief**.
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
-   prompt, the `slice-start` output and the path of `wf.sh`, in the foreground (Cursor fires
+   prompt, the `slice-start` output and the path of `wf.sh`, in the foreground (Grok Build fires
    `subagentStop` reliably only for foreground subagents); keep its agent ID and resume it for fixes.
 4. `<WF> evidence <S>` and launch one **`verifier`** subagent with that packet verbatim and `SCOPE=slice`.
    Run it in the foreground and wait for its verdict (Grok Build launches subagents in the background
@@ -42,7 +42,7 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    - Any finding tagged `[checkable: ...]`, fixed or not: `<WF> note <S> "checkable: <tool - rule>: <finding>"`
      (`/wf-pr` adds these to the findings ledger).
    - **FIX**: fix the IMPORTANT findings yourself (you still have the context), `<WF> gate <S>` to GREEN,
-     then **resume the same verifier** with only those findings and the fix diff (Cursor: resume it by
+     then **resume the same verifier** with only those findings and the fix diff (Grok Build: resume it by
      agent ID; Grok Build: spawn with `resume_from: <its ID>`; Claude Code: send it a message). It keeps
      what it already read, so the re-check is cheap. `CAP` means brief.
    - **A finding you think is wrong**: never drop it silently. Resume the verifier once with your

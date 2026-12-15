@@ -4,7 +4,7 @@
 
 ## 1. What this is
 
-This guide explains how to run software features and bug fixes through a staged, agent-assisted workflow in Cursor. A kit of skills, subagents, a hook and templates lives in your repo; you drive it with /wf-\* commands. Every work item leaves a trail of short Markdown files in `.workflow/<YYYY-MM-DD>-<slug>/`. The aim is to let the agent do the building while you keep control of what gets built and what gets merged.
+This guide explains how to run software features and bug fixes through a staged, agent-assisted workflow in Grok Build (formerly Cursor). A kit of skills, subagents, a hook and templates lives in your repo; you drive it with /wf-\* commands. Every work item leaves a trail of short Markdown files in `.workflow/<YYYY-MM-DD>-<slug>/`. The aim is to let the agent do the building while you keep control of what gets built and what gets merged.
 
 **Principle: manual where you think, agentic where it builds.**
 
@@ -16,11 +16,11 @@ This guide explains how to run software features and bug fixes through a staged,
 
 ## 2. The workflow at a glance
 
-A feature runs through seven stages; you hold the gates, the agent does the work between them.
+A feature runs through seven stages and a retro; you hold the gates, the agent does the work between them.
 
-![Feature track: 7 stages, 2 escalation routes](media/image1.png)
+![Feature track: 7 stages and a retro, with escalation routes](media/image1.png)
 
-Feature track · 7 stages, 2 escalation routes
+Feature track · 7 stages and a retro, with escalation routes (source: `docs/src/media/flow.html`)
 
 Work flows left to right, then down into the build; a hit limit, plan issue or BLOCKER goes to Escalate, which routes back to brainstorm (rethink) or plan (replan).
 
@@ -35,7 +35,7 @@ Work flows left to right, then down into the build; a hit limit, plan issue or B
 | 7   | Escalate        | `/wf-escalate`   | You                          | A brief: a cap, a plan issue or a STOP | Dated entry in `decisions.md`, work kept on a backup branch     | You pick resume, rethink or replan                        |
 | 8   | Retro           | `/wf-retro`      | Agent, then you              | `.workflow/failure-history.tsv` (every red gate, CI failure, code-read finding, agent observation) | Numbered proposals, `retro-log.md`, accepted changes on a `wf/retro/<date>` branch | **You answer yes / no / later per item** |
 
-After every PR, `/wf-retro` ranks what keeps failing in this repository and proposes at most 3 fixes, a check first and a written lesson last. Nothing changes without your yes. `SELF_AUDIT=false` turns the whole audit off. The full process: [retro-audit.md](retro-audit.md).
+After every PR, `/wf-retro` ranks what keeps failing in this repository and proposes at most 3 fixes, a check first and a written lesson last. Nothing changes without your yes. `SELF_AUDIT=false` turns the whole audit off. Section 11 has the outline; the full process is in [retro-audit.md](https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md).
 
 ### Definitions
 
@@ -93,7 +93,7 @@ A feature goes from `/wf-start` to a merged PR in seven steps, with four points 
 
 Every command ends by asking “Continue with the next command now?”. Say yes and it carries on in the same chat; say no and run the next command later, or in a fresh chat. It never moves on without a yes, with one exception: in `/wf-start` (feature or bug), approving `questions.md` is the yes, so it goes straight on to `/wf-research` (or `/wf-debug`). It also recommends where: keep going in the same chat through spec, research, brainstorm and plan, then a new chat for `/wf-build` (and again after about three slices), and for `/wf-pr` if the chat is long. Every stage reads its inputs from `.workflow/`, so a new chat loses nothing and keeps the agent's context small.
 
-Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when you are on a feature branch (`feature/<slug> · /wf-build`), otherwise the work-item folder (`<YYYY-MM-DD>-<slug> · /wf-build`). When a hand-off recommends a new chat, it proposes that title. Cursor renames the chat itself where its rename tool is available; otherwise, and in Claude Code (`/rename <title>`), the skill prints the title for you to set.
+Each stage names the chat it runs in, `<topic> · /wf-<stage>`: the branch when you are on a feature branch (`feature/<slug> · /wf-build`), otherwise the work-item folder (`<YYYY-MM-DD>-<slug> · /wf-build`). When a hand-off recommends a new chat, it proposes that title. Grok Build renames the chat itself where its rename tool is available; otherwise, and in Claude Code (`/rename <title>`), the skill prints the title for you to set.
 
 1.  **Start: `/wf-start`**
 
@@ -298,7 +298,7 @@ Every agent loop has a hard limit; hitting it means a brief to you, not trying h
 | Verifier fix rounds   | 1 per slice, 1 for the branch | Brief                                | `wf.sh` (`MAX_VERIFY_ROUNDS`) |
 | Brainstorm, planning  | None (you are in it) | More than 3 planning rounds: revisit the spec | You               |
 
-The numbers live in `.workflow/config.env`. They are low on purpose: a problem the agents cannot fix quickly reaches you early, with a brief that says what was tried. Cursor's loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.
+The numbers live in `.workflow/config.env`. They are low on purpose: a problem the agents cannot fix quickly reaches you early, with a brief that says what was tried. Grok Build's loop_limit (20) is only a backstop, so keep MAX_STOP_RUNS below 20.
 
 **Never keep going past a limit. Never edit or loosen a locked test.** A limit hit is information: the plan, the design or the spec is wrong somewhere, and more attempts will hide that.
 
@@ -366,7 +366,7 @@ Deterministic checks are the gate; one fresh reader judges what they cannot see;
 | Compares against          | The slice in `outline.md` and `design.md` | `design.md` and every slice                    |
 | Looks for                 | Criteria met with tests that would fail, design followed, lenses | Slices that clash, contracts changed in one slice and used the old way in another |
 | Skips                     | Style, lint, types: the gate proved those | Same                                           |
-| On a code issue           | FIX: the chat fixes, the same verifier re-checks (max 2) | Same                              |
+| On a code issue           | FIX: the chat fixes, the same verifier re-checks (max 1) | Same                              |
 | On a plan issue / BLOCKER | STOP: a brief to you                      | Same                                           |
 
 ### Why one verifier and not many
@@ -402,7 +402,23 @@ Your CI pipeline already defines what passing means in this repo, so the workflo
 
 This is a made-up example to show the format. Note the parts: severity, lens, the code locations and slices, why the slice checks missed it, a concrete failure scenario, and the req ID. A BLOCKER like this stops with a brief, usually answered with a rethink.
 
-## 11. Medical-device notes
+## 11. Self-correcting audit
+
+The workflow learns from its own failures, so the same mistake does not keep coming back. It only proposes; nothing changes in the repo without your yes. The full process, with the research behind it: [retro-audit.md](https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md).
+
+1.  **Record.** `wf.sh` writes every red gate, locked-test edit, cap, verifier FIX or STOP and brief to `.workflow/failure-history.tsv`, each with a stable key (`lint:E501`, `test:tests/test_x.py::test_y`). `/wf-pr` adds each failing final-CI check and each thing you send back at the code read (`wf.sh record`). Agents add what they noticed while it is still in context (`wf.sh observe`): each slice its own redos, `/wf-pr` the trends across the work item. Observations count as weaker evidence.
+
+2.  **Rank and propose.** `/wf-retro` runs at the end of every `/wf-pr` (and by hand any time). It ranks what keeps failing across work items, reads the code behind the big repeat offenders, and proposes at most 3 fixes (7 by hand) at the strongest layer: a `/wf-rule` rule, a fast check moved into `LINT_CMD`, a work item for a brittle test, or a line in `.workflow/lessons.md` as the last resort. Each proposal says how you will know it worked: its keys stop appearing.
+
+3.  **You decide.** Answer yes, no or later per proposal, and add your own observations. Accepted changes go on a `wf/retro/<date>` branch; no check is ever loosened. A rejected idea stays quiet until it spreads again, and an accepted fix that fails again is flagged REGRESSED.
+
+4.  **Rules are proven and trialled.** `/wf-rule` turns a repeat finding into a lint rule, banned API or import boundary with a fix-it message. Before it is kept, `retro.sh --replay` runs it against the real failing code it targets (it must flag it) and recent merged code (it must pass). It then runs as a **candidate** for `RULE_TRIAL_ITEMS` (3) work items. After the trial you choose: **promote** it to an error on all code, **keep it on trial**, **revise** it (you say what it should catch; it goes back into a fresh trial) or **drop** it. Every audit re-checks each rule (WORKING, NOT WORKING, COSTLY, QUIET), and removing one needs your yes to that rule alone.
+
+5.  **The gate checks itself.** Every `GATE_AUDIT_EVERY` (10) work items, `/wf-retro` has the read-only verifier independently check that the gate still catches what it should, and writes the result to `.workflow/gate-audit.md`.
+
+Related commands: `/wf-audit` lists which formatters, linters, type checkers and analyzers each language in the repo has and proposes `LINT_CMD` and `CI_CMD`; `/wf-rule` adds a rule by hand. `SELF_AUDIT=false` in `.workflow/config.env` turns the whole audit off (no history, no retro); the gates, lessons and rules keep working.
+
+## 12. Medical-device notes
 
 The workflow produces evidence that fits a regulated process, but it does not make anything compliant by itself.
 
@@ -417,12 +433,12 @@ The workflow produces evidence that fits a regulated process, but it does not ma
 
 **Map it to your own process.** Work with your QA team to map each stage and artifact onto your SDLC procedures (for example, IEC 62304 activities for software development planning, requirements, design, verification and problem resolution). Decide together which .workflow/ files are records, where they are archived, and who signs what. Treat agent output as a draft that a qualified engineer reviews, as you would any other tool output.
 
-## 12. Setup
+## 13. Setup
 
-The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf-start` set up each repo.
+The kit is one plugin for Grok Build and Claude Code. Install it once, then let `/wf-start` set up each repo.
 
 1.  **Install the plugin**, one of four ways:
-    - **Team marketplace** (best for a team): in the Cursor dashboard, **Plugins & MCPs → Add Marketplace → Import from Repo**, paste `https://github.com/robbietuk/gated-agent-workflow`, then in Cursor open **Customize** and install **gated-agent-workflow**.
+    - **Team marketplace** (best for a team): in the Grok Build dashboard, **Plugins & MCPs → Team marketplaces → New marketplace → Import from a repository**, paste `https://github.com/robbietuk/gated-agent-workflow`, then in Grok Build open **Customize** and install **gated-agent-workflow**.
     - **Local plugin** (just you): copy (not symlink) the repo's `plugin/` folder to `~/.cursor/plugins/local/gated-agent-workflow` and reload the window. Your organisation may need to allow local plugins.
     - **Claude Code**: `/plugin marketplace add robbietuk/gated-agent-workflow`, then `/plugin install gated-agent-workflow@gated-agent-workflow`. Skills are typed as `/gated-agent-workflow:wf-start` and so on; a session-start hook adds the guardrails and maps the names, and "new chat" means `/clear`.
     - **Copy into a repo** (no plugins): `bash tools/install-into-repo.sh /path/to/repo` puts the skills, subagents, rule and hook in the repo's `.cursor/` and sets up `.workflow/`.
@@ -431,7 +447,7 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
 
 2.  **Run `/wf-start` in the repo.** On first use it creates `.workflow/config.env` and `.workflow/kit/` (scaling tiers, CI procedure, templates) and asks for `TEST_CMD`, `BUILD_CMD` and `CI_CMD` (for example `make ci`). Leave the MAX\_\* limits at their defaults to start. After a plugin update it offers to refresh `.workflow/kit/` and never overwrites your settings; run `/wf-start` with no description to only refresh.
 
-3.  **Requirements**: Cursor 2.4 or later (2.5 or later for plugins), a trusted workspace (Cursor runs hooks only there), and `bash` and `git` on the PATH Cursor uses; on Windows that means Git Bash or WSL. An enterprise admin can restrict plugins, hooks, skills or subagents.
+3.  **Requirements**: Grok Build, or Cursor 2.4 or later from before the rename (2.5 or later for plugins), a trusted workspace (Grok Build runs hooks only there), and `bash` and `git` on the PATH Grok Build uses; on Windows that means Git Bash or WSL. An enterprise admin can restrict plugins, hooks, skills or subagents.
 
 4.  **Commit `.workflow/config.env`, `.workflow/kit/` and `.workflow/ci-checks.md`** so the whole team gets the same settings.
 
@@ -439,15 +455,15 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
 
 ### First-run checklist
 
-- [ ] The plugin shows as installed in Cursor (or, after a copy install, the files are in `.cursor/`)
+- [ ] The plugin shows as installed in Grok Build (or, after a copy install, the files are in `.cursor/`)
 
 - [ ] `/wf-start` created `.workflow/config.env` and `.workflow/kit/`
 
 - [ ] BUILD_CMD and TEST_CMD each run cleanly from the repo root in a terminal
 
-- [ ] Typing /wf- in Cursor chat lists the 12 skills (the eight stages, `/wf-audit`, `/wf-rule`, `/wf-retro` and `/wf-update`)
+- [ ] Typing /wf- in Grok Build chat lists the 12 skills (the eight stages, `/wf-audit`, `/wf-rule`, `/wf-retro` and `/wf-update`)
 
-- [ ] The three subagents (verifier, researcher, slice-builder) appear in Cursor
+- [ ] The three subagents (verifier, researcher, slice-builder) appear in Grok Build
 
 - [ ] Pick a Small change; run `/wf-start` and see `.workflow/<YYYY-MM-DD>-<slug>/` and `.workflow/active.env` appear
 
@@ -459,7 +475,7 @@ The kit is one plugin for Cursor and Claude Code. Install it once, then let `/wf
 
 - [ ] Decide with your team whether .workflow/ work folders are committed or archived elsewhere
 
-## 13. Rolling it out
+## 14. Rolling it out
 
 Start strict and relax only when the numbers say the agent has earned it.
 
@@ -475,11 +491,11 @@ Start strict and relax only when the numbers say the agent has earned it.
 | Rework after PR (changes asked at your code read or after merge) | Whether gates are catching problems early                  | Down                               |
 | Time from approved outline to PR                                 | Whether the build loop is flowing                          | Down, without the other two rising |
 
-## 14. Troubleshooting and FAQ
+## 15. Troubleshooting and FAQ
 
 Most problems come from setup, a skipped gate, or a context that has grown too long.
 
-**The stop hook doesn't fire.** Check the plugin is installed and enabled (or, after a copy install, that `.cursor/hooks.json` points both `stop` and `subagentStop` at `.cursor/hooks/stop-gate.sh`); the hook gates your chat's `stop` with `BUILD_MODE=chat` and only the slice-builder's `subagentStop` with `BUILD_MODE=subagent`, so check `BUILD_MODE` in `.workflow/config.env`; it is a backstop, and `wf.sh commit` still refuses a slice that is not green; if a plugin install's hook never fires, use the copy install for now; check the script is executable (`chmod +x`); check the workspace is trusted and Cursor is 2.4 or later; on Windows, check Git Bash or WSL is installed. Run BUILD_CMD and TEST_CMD by hand to confirm they work.
+**The stop hook doesn't fire.** Check the plugin is installed and enabled (or, after a copy install, that `.cursor/hooks.json` points both `stop` and `subagentStop` at `.cursor/hooks/stop-gate.sh`); the hook gates your chat's `stop` with `BUILD_MODE=chat` and only the slice-builder's `subagentStop` with `BUILD_MODE=subagent`, so check `BUILD_MODE` in `.workflow/config.env`; it is a backstop, and `wf.sh commit` still refuses a slice that is not green; if a plugin install's hook never fires, use the copy install for now; check the script is executable (`chmod +x`); check the workspace is trusted and Grok Build is 2.4 or later; on Windows, check Git Bash or WSL is installed. Run BUILD_CMD and TEST_CMD by hand to confirm they work.
 
 **The agent edited a locked test.** The gate fails and prints the commands to keep the edit in a stash and restore the test. If the test really is wrong, that is a plan issue: `wf.sh brief <slice> "locked test wrong"`, then replan.
 
@@ -489,13 +505,13 @@ Most problems come from setup, a skipped gate, or a context that has grown too l
 
 **The context is getting long or the agent is losing track.** Start a new chat; each command's hand-off recommends when (a new chat for `/wf-build`, and again after about three slices). State lives in `.workflow/active.env` and the work folder, so the next command picks up where you left off.
 
-**My Cursor version doesn't show skills, subagents or hooks.** The kit uses Cursor skills, subagents and a `hooks.json` stop hook (v1, stop hook with followup_message and loop_count). Update Cursor to a version that supports them; check the Cursor docs for each feature.
+**My Grok Build version doesn't show skills, subagents or hooks.** The kit uses Grok Build skills, subagents and a `hooks.json` stop hook (v1, stop hook with followup_message and loop_count). Update Grok Build to a version that supports them; check the Grok Build docs for each feature.
 
 **The researcher's output is opinionated or vague.** It should only see `questions.md`. Rewrite the questions as factual ones ("where is X handled?", "what calls Y?") and re-run `/wf-research`.
 
 **I want to change the design halfway through the build.** Run `/wf-escalate` and choose rethink. Don't edit `design.md` silently: the decision log is how reviewers and auditors see why it changed.
 
-## 15. Cheat sheet
+## 16. Cheat sheet
 
 One page: commands per track, who acts at each gate, and the limits.
 
@@ -526,12 +542,12 @@ One page: commands per track, who acts at each gate, and the limits.
 
 - **Always**: never loosen a locked test; never go past a limit; never throw work away; the agent never merges.
 
-- **Files**: `.workflow/<YYYY-MM-DD>-<slug>/` — `spec.md` or `bug-report.md`, `questions.md`, `research.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `locked-tests.txt`. Pointer: `.workflow/active.env`.
+- **Files**: `.workflow/<YYYY-MM-DD>-<slug>/` — `spec.md` or `bug-report.md`, `questions.md`, `research.md`, `design.md`, `outline.md`, `decisions.md`, `pr-description.md`, `summary.md`, `locked-tests.txt`. Pointer: `.workflow/active.env`.
 
-## 16. Credits
+## 17. Credits
 
 - Brainstorming, planning, build loop, TDD, debugging and review skills are adapted from [obra/superpowers](https://github.com/obra/superpowers) v7.0.2 (MIT, © 2025 Jesse Vincent). See `THIRD-PARTY-NOTICES.md` in the kit.
 
 - The research → plan → implement structure and the short design/outline artifacts follow HumanLayer's RPI/CRISPY lessons.
 
-- Hooks, skills and subagents follow the Cursor docs: `hooks.json` v1, the stop hook's followup_message and loop_count, skills in `skills/`, subagents in `.cursor/agents`.
+- Hooks, skills and subagents follow the Grok Build docs: `hooks.json` v1, the stop hook's followup_message and loop_count, skills in `skills/`, subagents in `.cursor/agents`.

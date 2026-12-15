@@ -36,9 +36,9 @@ slice first, since the stop hook and skills change underneath it.
 Run `bash <this skill's folder>/scripts/wf-update.sh apply` with the same `--source` or `--from` as the
 check. Then report `UPDATED` and `BACKUP` (to roll back, copy the backup folder back over `TARGET`), and
 the script's next step:
-- `cursor-local`: reload Cursor (**Developer: Reload Window**), then run `/wf-start` in each repo that uses
+- `cursor-local`: reload Grok Build (**Developer: Reload Window**), then run `/wf-start` in each repo that uses
   the kit; it notices the new version and offers to refresh that repo's `.workflow/kit/`.
-- `repo-copy`: reload Cursor. `.workflow/kit/` was refreshed already. Suggest committing the updated
+- `repo-copy`: reload Grok Build. `.workflow/kit/` was refreshed already. Suggest committing the updated
   `.cursor/` and `.workflow/kit/` files so the team gets the same version.
 
 Pass on any `note:` lines from the installer (for example an existing `.cursor/hooks.json` that was left

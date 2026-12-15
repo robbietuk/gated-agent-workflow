@@ -1,0 +1,57 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<style>body{margin:0;background:#fff} svg{display:block;font-family:Inter,Arial,sans-serif}</style></head><body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1344" height="738" viewBox="0 0 1344 738">
+<defs>
+ <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#C9C5BB"/></marker>
+ <marker id="y" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0,1 L10,5 L0,9 z" fill="#F2B01E"/></marker>
+</defs>
+<style>
+ .t{font-size:24px;font-weight:600;fill:#111}
+ .h{font-size:21px;font-weight:700;fill:#111;text-anchor:middle}
+ .s{font-size:19px;fill:#444;text-anchor:middle}
+ .gk{font-size:19px;fill:#111;text-anchor:middle}
+ .l{font-size:19px;fill:#555}
+ .plain{fill:#fff;stroke:#C9C5BB;stroke-width:2}
+ .gate{fill:#E6EEF9;stroke:#1F6FD1;stroke-width:3}
+ .esc{fill:#fff;stroke:#F2B01E;stroke-width:2}
+ .ga{stroke:#C9C5BB;stroke-width:2;fill:none;marker-end:url(#g)}
+ .ya{stroke:#F2B01E;stroke-width:2;fill:none;stroke-dasharray:7 5}
+ .yh{stroke:#F2B01E;stroke-width:2;fill:none;stroke-dasharray:7 5;marker-end:url(#y)}
+</style>
+<text x="42" y="52" class="t">You approve at each gate; the agent builds between them</text>
+<!-- escalate -->
+<rect x="742" y="106" width="460" height="92" rx="12" class="esc"/>
+<text x="972" y="145" class="h">Escalate</text>
+<text x="972" y="178" class="s">/wf-escalate: brief, work kept, resume or re-route</text>
+<path d="M811,198 V246" class="yh"/><text x="826" y="230" class="l">rethink</text>
+<path d="M1129,198 V246" class="yh"/><text x="1144" y="230" class="l">replan</text>
+<!-- row 1 -->
+<rect x="42" y="250" width="266" height="128" rx="12" class="plain"/>
+<text x="175" y="294" class="h">Start</text><text x="175" y="330" class="s">/wf-start</text><text x="175" y="358" class="gk">gate: spec</text>
+<rect x="360" y="250" width="266" height="128" rx="12" class="plain"/>
+<text x="493" y="294" class="h">Research</text><text x="493" y="330" class="s">/wf-research</text><text x="493" y="358" class="s">agent only</text>
+<rect x="678" y="250" width="266" height="128" rx="12" class="gate"/>
+<text x="811" y="294" class="h">Brainstorm loop</text><text x="811" y="330" class="s">/wf-brainstorm</text><text x="811" y="358" class="gk">gate: design</text>
+<rect x="996" y="250" width="266" height="128" rx="12" class="gate"/>
+<text x="1129" y="294" class="h">Planning loop</text><text x="1129" y="330" class="s">/wf-plan</text><text x="1129" y="358" class="gk">gate: outline</text>
+<path d="M308,314 H358" class="ga"/><path d="M626,314 H676" class="ga"/><path d="M944,314 H994" class="ga"/>
+<path d="M1129,378 V474" class="ga"/><text x="1144" y="436" class="l">approved</text>
+<!-- row 2 -->
+<rect x="996" y="476" width="266" height="128" rx="12" class="plain"/>
+<text x="1129" y="520" class="h">Per-slice loop</text><text x="1129" y="556" class="s">/wf-build</text><text x="1129" y="584" class="s">wf.sh gate + verifier</text>
+<rect x="678" y="476" width="266" height="128" rx="12" class="gate"/>
+<text x="811" y="520" class="h">PR loop</text><text x="811" y="556" class="s">/wf-pr</text><text x="811" y="584" class="gk">gate: code read</text>
+<rect x="360" y="476" width="266" height="128" rx="12" class="gate"/>
+<text x="493" y="520" class="h">Retro</text><text x="493" y="556" class="s">/wf-retro</text><text x="493" y="584" class="gk">gate: yes / no / later</text>
+<rect x="42" y="476" width="266" height="128" rx="12" class="plain"/>
+<text x="175" y="520" class="h">Merged</text><text x="175" y="556" class="s">you merge</text><text x="175" y="584" class="s">agent never merges</text>
+<path d="M996,540 H946" class="ga"/><path d="M678,540 H628" class="ga"/><path d="M360,540 H310" class="ga"/>
+<!-- escalation return -->
+<path d="M811,604 V654 H1308 V152 H1204" class="yh"/>
+<path d="M1129,604 V654" class="ya"/>
+<text x="1060" y="690" class="l" text-anchor="middle">cap hit, verifier STOP or code read sent back</text>
+<!-- legend -->
+<rect x="42" y="654" width="24" height="24" rx="5" class="gate" style="stroke-width:2.5"/>
+<text x="80" y="673" class="l">has a human gate</text>
+</svg></body></html>

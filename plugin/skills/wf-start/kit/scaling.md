@@ -70,7 +70,7 @@ research. More than about 25 questions usually means the spec is too broad: say 
 ## 6. Why it scales this way
 
 - Each subagent starts with a fresh context and reads the code itself, so each one costs tokens (Grok
-  Build / Cursor: five parallel subagents use roughly five times the tokens of one). Resume an agent that
+  Build: five parallel subagents use roughly five times the tokens of one). Resume an agent that
   already read the code (fix rounds) rather than launching a new one.
 - More LLM reviewers do not make a strong gate: reviewers from the same model family miss the same things.
   Deterministic checks (tests, lint, the diff guard) are the gate; the one verifier is a fresh second

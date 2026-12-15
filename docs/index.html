@@ -16,7 +16,11 @@
   h1 { font: 700 52px/1.05 'Space Grotesk', Arial, sans-serif; margin: 0; }
   .lede { color: #C9D2E0; font-size: 20px; margin: 14px 0 0; max-width: 720px; }
   main { padding: 40px 28px 72px; }
-  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .cmds { margin-top: 36px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px 26px; }
+  .cmds h3 { font: 700 20px 'Space Grotesk', Arial, sans-serif; color: var(--ink); margin: 0 0 8px; }
+  .cmds ul { margin: 0; padding-left: 20px; }
+  .cmds li { margin: 4px 0; }
   a.card { display: flex; flex-direction: column; gap: 8px; background: var(--card); border: 2px solid var(--line); border-radius: 16px; padding: 26px; text-decoration: none; color: var(--body); transition: border-color .15s, transform .15s; }
   a.card:hover { border-color: var(--you); transform: translateY(-2px); }
   a.card h2 { font: 700 24px 'Space Grotesk', Arial, sans-serif; color: var(--ink); margin: 0; }
@@ -34,19 +38,26 @@
 </head>
 <body>
 <header><div class="in">
-  <p class="eyebrow">Cursor · Gated agent workflow</p>
+  <p class="eyebrow">Grok Build · Gated agent workflow</p>
   <h1>Manual where you think.<br>Agentic where it builds.</h1>
-  <p class="lede">A Cursor workflow for software features and bug fixes: you own the what, the agent owns the how, and tests decide when it’s done.</p>
+  <p class="lede">A Grok Build (formerly Cursor) workflow for software features and bug fixes: you own the what, the agent owns the how, and tests decide when it’s done.</p>
 </div></header>
 <main><div class="in">
   <div class="grid">
     <a class="card" href="guide/index.html"><span class="tag">Read</span><h2>Guide</h2><p>Tracks, walkthroughs for features, bugs and small changes, gates, limits, escalation, setup and FAQ.</p><span class="go">Open the guide →</span></a>
-    <a class="card" href="slides/index.html"><span class="tag">Present</span><h2>Slides</h2><p>A 17-slide overview with speaker notes. Arrow keys to move, <code>n</code> for notes, <code>f</code> for fullscreen.</p><span class="go">Open the slides →</span></a>
+    <a class="card" href="slides/index.html"><span class="tag">Present</span><h2>Slides</h2><p>An 18-slide overview with speaker notes. Arrow keys to move, <code>n</code> for notes, <code>f</code> for fullscreen.</p><span class="go">Open the slides →</span></a>
     <a class="card" href="cheatsheet.html"><span class="tag">Print</span><h2>Cheat sheet</h2><p>One page with every <code>/wf-*</code> command, the tracks, the limits and the rules. Print from the browser.</p><span class="go">Open the cheat sheet →</span></a>
+    <a class="card" href="https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md"><span class="tag">Learn</span><h2>Self-correcting audit</h2><p>How <code>/wf-retro</code> learns from every PR: it records what fails, ranks what keeps coming back, proposes up to 3 fixes for your yes, and trials each new rule before it counts.</p><span class="go">Read how it works →</span></a>
   </div>
   <div class="img"><img src="media/image1.png" alt="Feature track: you approve at each gate; the agent builds between them"></div>
-  <div class="kit"><h3>Get the kit</h3><p>Install it as a Cursor plugin: in the Cursor dashboard, <b>Plugins &amp; MCPs → Add Marketplace → Import from Repo</b> with the <a href="https://github.com/robbietuk/gated-agent-workflow">repository</a> URL. Then type <code>/wf-start</code> in a repo: it sets up <code>.workflow/</code> and asks for your build, test and CI commands. Claude Code: <code>/plugin marketplace add robbietuk/gated-agent-workflow</code>, then <code>/plugin install gated-agent-workflow@gated-agent-workflow</code>, and type <code>/gated-agent-workflow:wf-start</code>. No plugins allowed? <code>tools/install-into-repo.sh</code> copies the kit into a repo instead.</p></div>
+  <div class="cmds"><h3>12 commands</h3><ul>
+    <li><b>The stages:</b> <code>/wf-start</code>, <code>/wf-research</code>, <code>/wf-brainstorm</code>, <code>/wf-plan</code>, <code>/wf-build</code>, <code>/wf-debug</code>, <code>/wf-pr</code>, and <code>/wf-escalate</code> when a slice stops with a brief.</li>
+    <li><b>Learning from every PR:</b> <code>/wf-retro</code> runs at the end of <code>/wf-pr</code> and proposes fixes for what keeps failing. <code>SELF_AUDIT=false</code> turns it off.</li>
+    <li><b>Checks:</b> <code>/wf-audit</code> shows which checks the repo gives agents; <code>/wf-rule</code> turns a repeat finding into a lint rule, proven on real failures and trialled before it counts.</li>
+    <li><b>Keeping current:</b> <code>/wf-update</code> installs the newest release, with a backup.</li>
+  </ul></div>
+  <div class="kit"><h3>Get the kit</h3><p>Install it as a Grok Build plugin: in the Grok Build dashboard, <b>Plugins &amp; MCPs → Team marketplaces → New marketplace → Import from a repository</b> with the <a href="https://github.com/robbietuk/gated-agent-workflow">repository</a> URL. Then type <code>/wf-start</code> in a repo: it sets up <code>.workflow/</code> and asks for your build, test and CI commands. Claude Code: <code>/plugin marketplace add robbietuk/gated-agent-workflow</code>, then <code>/plugin install gated-agent-workflow@gated-agent-workflow</code>, and type <code>/gated-agent-workflow:wf-start</code>. No plugins allowed? <code>tools/install-into-repo.sh</code> copies the kit into a repo instead.</p></div>
 </div></main>
-<footer>Skills adapted from <a href="https://github.com/obra/superpowers">obra/superpowers</a> (MIT) · <a href="https://github.com/robbietuk/gated-agent-workflow">github.com/robbietuk/gated-agent-workflow</a></footer>
+<footer><a href="https://github.com/robbietuk/gated-agent-workflow/releases/latest">Latest release</a> · <a href="https://github.com/robbietuk/gated-agent-workflow/blob/main/CHANGELOG.md">What’s new</a> · Skills adapted from <a href="https://github.com/obra/superpowers">obra/superpowers</a> (MIT) · <a href="https://github.com/robbietuk/gated-agent-workflow">github.com/robbietuk/gated-agent-workflow</a></footer>
 </body>
 </html>

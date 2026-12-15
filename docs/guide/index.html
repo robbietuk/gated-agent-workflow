@@ -58,7 +58,7 @@
 </head>
 <body>
 <header class="top"><div class="in">
-  <p class="eyebrow">Cursor · Gated agent workflow</p>
+  <p class="eyebrow">Grok Build · Gated agent workflow</p>
   <h1>Agentic workflow guide</h1>
   <p class="lede">Manual where you think. Agentic where it builds.</p>
   <nav><a href="../index.html">Docs home</a><a href="../slides/index.html">Slides</a><a href="../cheatsheet.html">Cheat sheet</a><a href="https://github.com/robbietuk/gated-agent-workflow">GitHub</a></nav>
@@ -84,27 +84,30 @@ Iteration limits</a></li>
 <li><a href="#9-escalation" id="toc-9-escalation">9. Escalation</a></li>
 <li><a href="#10-code-review" id="toc-10-code-review">10. Code
 review</a></li>
-<li><a href="#11-medical-device-notes"
-id="toc-11-medical-device-notes">11. Medical-device notes</a></li>
-<li><a href="#12-setup" id="toc-12-setup">12. Setup</a></li>
-<li><a href="#13-rolling-it-out" id="toc-13-rolling-it-out">13. Rolling
+<li><a href="#11-self-correcting-audit"
+id="toc-11-self-correcting-audit">11. Self-correcting audit</a></li>
+<li><a href="#12-medical-device-notes"
+id="toc-12-medical-device-notes">12. Medical-device notes</a></li>
+<li><a href="#13-setup" id="toc-13-setup">13. Setup</a></li>
+<li><a href="#14-rolling-it-out" id="toc-14-rolling-it-out">14. Rolling
 it out</a></li>
-<li><a href="#14-troubleshooting-and-faq"
-id="toc-14-troubleshooting-and-faq">14. Troubleshooting and FAQ</a></li>
-<li><a href="#15-cheat-sheet" id="toc-15-cheat-sheet">15. Cheat
+<li><a href="#15-troubleshooting-and-faq"
+id="toc-15-troubleshooting-and-faq">15. Troubleshooting and FAQ</a></li>
+<li><a href="#16-cheat-sheet" id="toc-16-cheat-sheet">16. Cheat
 sheet</a></li>
-<li><a href="#16-credits" id="toc-16-credits">16. Credits</a></li>
+<li><a href="#17-credits" id="toc-17-credits">17. Credits</a></li>
 </ul><p class="note" style="margin-top:14px;text-transform:none;letter-spacing:0;font-weight:400">Ticks in checklists are saved in this browser only.</p></aside>
 <main>
 <p><em>Last updated: 2026-11-20</em></p>
 <h2 id="1-what-this-is">1. What this is</h2>
 <p>This guide explains how to run software features and bug fixes
-through a staged, agent-assisted workflow in Cursor. A kit of skills,
-subagents, a hook and templates lives in your repo; you drive it with
-/wf-* commands. Every work item leaves a trail of short Markdown files
-in <code>.workflow/&lt;YYYY-MM-DD&gt;-&lt;slug&gt;/</code>. The aim is
-to let the agent do the building while you keep control of what gets
-built and what gets merged.</p>
+through a staged, agent-assisted workflow in Grok Build (formerly
+Cursor). A kit of skills, subagents, a hook and templates lives in your
+repo; you drive it with /wf-* commands. Every work item leaves a trail
+of short Markdown files in
+<code>.workflow/&lt;YYYY-MM-DD&gt;-&lt;slug&gt;/</code>. The aim is to
+let the agent do the building while you keep control of what gets built
+and what gets merged.</p>
 <p><strong>Principle: manual where you think, agentic where it
 builds.</strong></p>
 <table>
@@ -134,11 +137,12 @@ builds.</strong></p>
 </tbody>
 </table>
 <h2 id="2-the-workflow-at-a-glance">2. The workflow at a glance</h2>
-<p>A feature runs through seven stages; you hold the gates, the agent
-does the work between them.</p>
+<p>A feature runs through seven stages and a retro; you hold the gates,
+the agent does the work between them.</p>
 <p><img src="../media/image1.png"
-alt="Feature track: 7 stages, 2 escalation routes" /></p>
-<p>Feature track · 7 stages, 2 escalation routes</p>
+alt="Feature track: 7 stages and a retro, with escalation routes" /></p>
+<p>Feature track · 7 stages and a retro, with escalation routes (source:
+<code>docs/src/media/flow.html</code>)</p>
 <p>Work flows left to right, then down into the build; a hit limit, plan
 issue or BLOCKER goes to Escalate, which routes back to brainstorm
 (rethink) or plan (replan).</p>
@@ -240,8 +244,9 @@ failure, code-read finding, agent observation)</td>
 <p>After every PR, <code>/wf-retro</code> ranks what keeps failing in
 this repository and proposes at most 3 fixes, a check first and a
 written lesson last. Nothing changes without your yes.
-<code>SELF_AUDIT=false</code> turns the whole audit off. The full
-process: <a href="retro-audit.md">retro-audit.md</a>.</p>
+<code>SELF_AUDIT=false</code> turns the whole audit off. Section 11 has
+the outline; the full process is in <a
+href="https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md">retro-audit.md</a>.</p>
 <h3 id="definitions">Definitions</h3>
 <ul>
 <li><p><strong>Spec</strong> (<code>spec.md</code>): what you want, why,
@@ -386,10 +391,10 @@ new chat loses nothing and keeps the agent's context small.</p>
 on a feature branch (<code>feature/&lt;slug&gt; · /wf-build</code>),
 otherwise the work-item folder
 (<code>&lt;YYYY-MM-DD&gt;-&lt;slug&gt; · /wf-build</code>). When a
-hand-off recommends a new chat, it proposes that title. Cursor renames
-the chat itself where its rename tool is available; otherwise, and in
-Claude Code (<code>/rename &lt;title&gt;</code>), the skill prints the
-title for you to set.</p>
+hand-off recommends a new chat, it proposes that title. Grok Build
+renames the chat itself where its rename tool is available; otherwise,
+and in Claude Code (<code>/rename &lt;title&gt;</code>), the skill
+prints the title for you to set.</p>
 <ol type="1">
 <li><p><strong>Start: <code>/wf-start</code></strong></p>
 <ul>
@@ -671,8 +676,8 @@ not trying harder.</p>
 </table>
 <p>The numbers live in <code>.workflow/config.env</code>. They are low
 on purpose: a problem the agents cannot fix quickly reaches you early,
-with a brief that says what was tried. Cursor's loop_limit (20) is only
-a backstop, so keep MAX_STOP_RUNS below 20.</p>
+with a brief that says what was tried. Grok Build's loop_limit (20) is
+only a backstop, so keep MAX_STOP_RUNS below 20.</p>
 <p><strong>Never keep going past a limit. Never edit or loosen a locked
 test.</strong> A limit hit is information: the plan, the design or the
 spec is wrong somewhere, and more attempts will hide that.</p>
@@ -838,7 +843,7 @@ way in another</td>
 </tr>
 <tr class="odd">
 <td>On a code issue</td>
-<td>FIX: the chat fixes, the same verifier re-checks (max 2)</td>
+<td>FIX: the chat fixes, the same verifier re-checks (max 1)</td>
 <td>Same</td>
 </tr>
 <tr class="even">
@@ -920,7 +925,59 @@ sends a half-old, half-new config. Req CFG-12.</p>
 severity, lens, the code locations and slices, why the slice checks
 missed it, a concrete failure scenario, and the req ID. A BLOCKER like
 this stops with a brief, usually answered with a rethink.</p>
-<h2 id="11-medical-device-notes">11. Medical-device notes</h2>
+<h2 id="11-self-correcting-audit">11. Self-correcting audit</h2>
+<p>The workflow learns from its own failures, so the same mistake does
+not keep coming back. It only proposes; nothing changes in the repo
+without your yes. The full process, with the research behind it: <a
+href="https://github.com/robbietuk/gated-agent-workflow/blob/main/docs/retro-audit.md">retro-audit.md</a>.</p>
+<ol type="1">
+<li><p><strong>Record.</strong> <code>wf.sh</code> writes every red
+gate, locked-test edit, cap, verifier FIX or STOP and brief to
+<code>.workflow/failure-history.tsv</code>, each with a stable key
+(<code>lint:E501</code>, <code>test:tests/test_x.py::test_y</code>).
+<code>/wf-pr</code> adds each failing final-CI check and each thing you
+send back at the code read (<code>wf.sh record</code>). Agents add what
+they noticed while it is still in context (<code>wf.sh observe</code>):
+each slice its own redos, <code>/wf-pr</code> the trends across the work
+item. Observations count as weaker evidence.</p></li>
+<li><p><strong>Rank and propose.</strong> <code>/wf-retro</code> runs at
+the end of every <code>/wf-pr</code> (and by hand any time). It ranks
+what keeps failing across work items, reads the code behind the big
+repeat offenders, and proposes at most 3 fixes (7 by hand) at the
+strongest layer: a <code>/wf-rule</code> rule, a fast check moved into
+<code>LINT_CMD</code>, a work item for a brittle test, or a line in
+<code>.workflow/lessons.md</code> as the last resort. Each proposal says
+how you will know it worked: its keys stop appearing.</p></li>
+<li><p><strong>You decide.</strong> Answer yes, no or later per
+proposal, and add your own observations. Accepted changes go on a
+<code>wf/retro/&lt;date&gt;</code> branch; no check is ever loosened. A
+rejected idea stays quiet until it spreads again, and an accepted fix
+that fails again is flagged REGRESSED.</p></li>
+<li><p><strong>Rules are proven and trialled.</strong>
+<code>/wf-rule</code> turns a repeat finding into a lint rule, banned
+API or import boundary with a fix-it message. Before it is kept,
+<code>retro.sh --replay</code> runs it against the real failing code it
+targets (it must flag it) and recent merged code (it must pass). It then
+runs as a <strong>candidate</strong> for <code>RULE_TRIAL_ITEMS</code>
+(3) work items. After the trial you choose: <strong>promote</strong> it
+to an error on all code, <strong>keep it on trial</strong>,
+<strong>revise</strong> it (you say what it should catch; it goes back
+into a fresh trial) or <strong>drop</strong> it. Every audit re-checks
+each rule (WORKING, NOT WORKING, COSTLY, QUIET), and removing one needs
+your yes to that rule alone.</p></li>
+<li><p><strong>The gate checks itself.</strong> Every
+<code>GATE_AUDIT_EVERY</code> (10) work items, <code>/wf-retro</code>
+has the read-only verifier independently check that the gate still
+catches what it should, and writes the result to
+<code>.workflow/gate-audit.md</code>.</p></li>
+</ol>
+<p>Related commands: <code>/wf-audit</code> lists which formatters,
+linters, type checkers and analyzers each language in the repo has and
+proposes <code>LINT_CMD</code> and <code>CI_CMD</code>;
+<code>/wf-rule</code> adds a rule by hand. <code>SELF_AUDIT=false</code>
+in <code>.workflow/config.env</code> turns the whole audit off (no
+history, no retro); the gates, lessons and rules keep working.</p>
+<h2 id="12-medical-device-notes">12. Medical-device notes</h2>
 <p>The workflow produces evidence that fits a regulated process, but it
 does not make anything compliant by itself.</p>
 <table>
@@ -969,17 +1026,17 @@ design, verification and problem resolution). Decide together which
 .workflow/ files are records, where they are archived, and who signs
 what. Treat agent output as a draft that a qualified engineer reviews,
 as you would any other tool output.</p>
-<h2 id="12-setup">12. Setup</h2>
-<p>The kit is one plugin for Cursor and Claude Code. Install it once,
-then let <code>/wf-start</code> set up each repo.</p>
+<h2 id="13-setup">13. Setup</h2>
+<p>The kit is one plugin for Grok Build and Claude Code. Install it
+once, then let <code>/wf-start</code> set up each repo.</p>
 <ol type="1">
 <li><p><strong>Install the plugin</strong>, one of four ways:</p>
 <ul>
-<li><strong>Team marketplace</strong> (best for a team): in the Cursor
-dashboard, <strong>Plugins &amp; MCPs → Add Marketplace → Import from
-Repo</strong>, paste
+<li><strong>Team marketplace</strong> (best for a team): in the Grok
+Build dashboard, <strong>Plugins &amp; MCPs → Team marketplaces → New
+marketplace → Import from a repository</strong>, paste
 <code>https://github.com/robbietuk/gated-agent-workflow</code>, then in
-Cursor open <strong>Customize</strong> and install
+Grok Build open <strong>Customize</strong> and install
 <strong>gated-agent-workflow</strong>.</li>
 <li><strong>Local plugin</strong> (just you): copy (not symlink) the
 repo's <code>plugin/</code> folder to
@@ -1013,11 +1070,12 @@ asks for <code>TEST_CMD</code>, <code>BUILD_CMD</code> and
 limits at their defaults to start. After a plugin update it offers to
 refresh <code>.workflow/kit/</code> and never overwrites your settings;
 run <code>/wf-start</code> with no description to only refresh.</p></li>
-<li><p><strong>Requirements</strong>: Cursor 2.4 or later (2.5 or later
-for plugins), a trusted workspace (Cursor runs hooks only there), and
-<code>bash</code> and <code>git</code> on the PATH Cursor uses; on
-Windows that means Git Bash or WSL. An enterprise admin can restrict
-plugins, hooks, skills or subagents.</p></li>
+<li><p><strong>Requirements</strong>: Grok Build, or Cursor 2.4 or later
+from before the rename (2.5 or later for plugins), a trusted workspace
+(Grok Build runs hooks only there), and <code>bash</code> and
+<code>git</code> on the PATH Grok Build uses; on Windows that means Git
+Bash or WSL. An enterprise admin can restrict plugins, hooks, skills or
+subagents.</p></li>
 <li><p><strong>Commit <code>.workflow/config.env</code>,
 <code>.workflow/kit/</code> and
 <code>.workflow/ci-checks.md</code></strong> so the whole team gets the
@@ -1033,19 +1091,19 @@ Marketplace installs update themselves.</p></li>
 <h3 id="first-run-checklist">First-run checklist</h3>
 <ul class="task-list">
 <li><p><label><input type="checkbox" />The plugin shows as installed in
-Cursor (or, after a copy install, the files are in
+Grok Build (or, after a copy install, the files are in
 <code>.cursor/</code>)</label></p></li>
 <li><p><label><input type="checkbox" /><code>/wf-start</code> created
 <code>.workflow/config.env</code> and
 <code>.workflow/kit/</code></label></p></li>
 <li><p><label><input type="checkbox" />BUILD_CMD and TEST_CMD each run
 cleanly from the repo root in a terminal</label></p></li>
-<li><p><label><input type="checkbox" />Typing /wf- in Cursor chat lists
-the 12 skills (the eight stages, <code>/wf-audit</code>,
+<li><p><label><input type="checkbox" />Typing /wf- in Grok Build chat
+lists the 12 skills (the eight stages, <code>/wf-audit</code>,
 <code>/wf-rule</code>, <code>/wf-retro</code> and
 <code>/wf-update</code>)</label></p></li>
 <li><p><label><input type="checkbox" />The three subagents (verifier,
-researcher, slice-builder) appear in Cursor</label></p></li>
+researcher, slice-builder) appear in Grok Build</label></p></li>
 <li><p><label><input type="checkbox" />Pick a Small change; run
 <code>/wf-start</code> and see
 <code>.workflow/&lt;YYYY-MM-DD&gt;-&lt;slug&gt;/</code> and
@@ -1064,7 +1122,7 @@ test(&lt;slice&gt;): lock failing tests</label></p></li>
 .workflow/ work folders are committed or archived
 elsewhere</label></p></li>
 </ul>
-<h2 id="13-rolling-it-out">13. Rolling it out</h2>
+<h2 id="14-rolling-it-out">14. Rolling it out</h2>
 <p>Start strict and relax only when the numbers say the agent has earned
 it.</p>
 <ol type="1">
@@ -1107,7 +1165,7 @@ merge)</td>
 </tr>
 </tbody>
 </table>
-<h2 id="14-troubleshooting-and-faq">14. Troubleshooting and FAQ</h2>
+<h2 id="15-troubleshooting-and-faq">15. Troubleshooting and FAQ</h2>
 <p>Most problems come from setup, a skipped gate, or a context that has
 grown too long.</p>
 <p><strong>The stop hook doesn't fire.</strong> Check the plugin is
@@ -1121,9 +1179,9 @@ check <code>BUILD_MODE</code> in <code>.workflow/config.env</code>; it
 is a backstop, and <code>wf.sh commit</code> still refuses a slice that
 is not green; if a plugin install's hook never fires, use the copy
 install for now; check the script is executable (<code>chmod +x</code>);
-check the workspace is trusted and Cursor is 2.4 or later; on Windows,
-check Git Bash or WSL is installed. Run BUILD_CMD and TEST_CMD by hand
-to confirm they work.</p>
+check the workspace is trusted and Grok Build is 2.4 or later; on
+Windows, check Git Bash or WSL is installed. Run BUILD_CMD and TEST_CMD
+by hand to confirm they work.</p>
 <p><strong>The agent edited a locked test.</strong> The gate fails and
 prints the commands to keep the edit in a stash and restore the test. If
 the test really is wrong, that is a plan issue:
@@ -1142,11 +1200,11 @@ track.</strong> Start a new chat; each command's hand-off recommends
 when (a new chat for <code>/wf-build</code>, and again after about three
 slices). State lives in <code>.workflow/active.env</code> and the work
 folder, so the next command picks up where you left off.</p>
-<p><strong>My Cursor version doesn't show skills, subagents or
-hooks.</strong> The kit uses Cursor skills, subagents and a
+<p><strong>My Grok Build version doesn't show skills, subagents or
+hooks.</strong> The kit uses Grok Build skills, subagents and a
 <code>hooks.json</code> stop hook (v1, stop hook with followup_message
-and loop_count). Update Cursor to a version that supports them; check
-the Cursor docs for each feature.</p>
+and loop_count). Update Grok Build to a version that supports them;
+check the Grok Build docs for each feature.</p>
 <p><strong>The researcher's output is opinionated or vague.</strong> It
 should only see <code>questions.md</code>. Rewrite the questions as
 factual ones ("where is X handled?", "what calls Y?") and re-run
@@ -1155,7 +1213,7 @@ factual ones ("where is X handled?", "what calls Y?") and re-run
 build.</strong> Run <code>/wf-escalate</code> and choose rethink. Don't
 edit <code>design.md</code> silently: the decision log is how reviewers
 and auditors see why it changed.</p>
-<h2 id="15-cheat-sheet">15. Cheat sheet</h2>
+<h2 id="16-cheat-sheet">16. Cheat sheet</h2>
 <p>One page: commands per track, who acts at each gate, and the
 limits.</p>
 <table>
@@ -1270,10 +1328,10 @@ past a limit; never throw work away; the agent never merges.</p></li>
 <code>questions.md</code>, <code>research.md</code>,
 <code>design.md</code>, <code>outline.md</code>,
 <code>decisions.md</code>, <code>pr-description.md</code>,
-<code>locked-tests.txt</code>. Pointer:
+<code>summary.md</code>, <code>locked-tests.txt</code>. Pointer:
 <code>.workflow/active.env</code>.</p></li>
 </ul>
-<h2 id="16-credits">16. Credits</h2>
+<h2 id="17-credits">17. Credits</h2>
 <ul>
 <li><p>Brainstorming, planning, build loop, TDD, debugging and review
 skills are adapted from <a
@@ -1283,7 +1341,7 @@ the kit.</p></li>
 <li><p>The research → plan → implement structure and the short
 design/outline artifacts follow HumanLayer's RPI/CRISPY
 lessons.</p></li>
-<li><p>Hooks, skills and subagents follow the Cursor docs:
+<li><p>Hooks, skills and subagents follow the Grok Build docs:
 <code>hooks.json</code> v1, the stop hook's followup_message and
 loop_count, skills in <code>skills/</code>, subagents in
 <code>.cursor/agents</code>.</p></li>

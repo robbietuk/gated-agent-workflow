@@ -180,7 +180,7 @@ Built-in gates miss their own defects, so the read-only `verifier` checks this o
 
 ## 8. Lessons beyond this repo (only when set up)
 When `LESSONS_EXPORT_DIR` is set, SHARED LESSONS or BUGBOT lists anything, or the user says the repo uses
-Cursor Bugbot: read `references/beyond-repo.md` (export a working lesson, import another repo's, find
+Bugbot: read `references/beyond-repo.md` (export a working lesson, import another repo's, find
 contradictions with Bugbot's learned rules). Otherwise skip this step.
 
 ## Never

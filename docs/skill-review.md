@@ -10,7 +10,7 @@ says they cost the most, without losing any skill's goal, background or safety r
   says *when* to read it ("Read `references/x.md` if ..."), not a bare "see references/".
   ([Anthropic, Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices);
   [agentskills.io best practices](https://agentskills.io/skill-creation/best-practices.md);
-  [Cursor / Grok Build skills docs](https://docs.grok.com/build/agents-window/skills.md))
+  [Grok Build skills docs](https://docs.grok.com/build/agents-window/skills.md))
 - **Body budget:** under 500 lines and about 5,000 tokens (agentskills.io spec). References one level deep.
 - **Description = what it is + "Use when ..." triggers, third person, max 1,024 characters.** It should
   not summarise the workflow: an agent that reads a step-by-step summary in the description tends to follow

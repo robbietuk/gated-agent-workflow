@@ -33,8 +33,8 @@
 <p class="mbox m-agent">Lock tests</p>
 <p class="mbox m-agent">Implement</p>
 <p class="mbox m-agent">Fresh review</p>
-<p class="mbox m-you">Show-me + commit</p>
-<p class="loop">↻ fix ≤ 3, next slice</p>
+<p class="mbox m-agent">Verify + commit</p>
+<p class="loop">↻ fix ≤ 1, next slice</p>
 </div>
 <x-shape kind="arrow-right" class="col-arrow"></x-shape>
 <div class="col col-pr">
@@ -43,10 +43,10 @@
 <p class="mbox m-agent">PR description</p>
 <p class="mbox m-agent">Branch review</p>
 <p class="mbox m-you">Your code read</p>
-<p class="loop">↻ fix ≤ 2</p>
+<p class="loop">↻ fix ≤ 1</p>
 </div>
 </div>
-<div class="esc-bar"><p class="esc-txt"><b>Escalate · /wf-escalate:</b> revert, replan, log it. Fired by a hit limit, a review, the show-me or your code read.</p></div>
+<div class="esc-bar"><p class="esc-txt"><b>Escalate · /wf-escalate:</b> a brief, work kept; you pick resume, replan or rethink. Fired by a hit limit, a verifier STOP or your code read.</p></div>
 </div>
 <div class="details grid4">
 <div class="dcard">
@@ -55,15 +55,15 @@
 </div>
 <div class="dcard">
 <p class="dtitle">Implement</p>
-<p class="dtxt">Stop hook runs build and tests each turn (max 5), then fast CI checks.</p>
+<p class="dtxt">wf.sh gate: build, tests, fast CI checks, locked tests, diff guard. 2 red runs, then a brief.</p>
 </div>
 <div class="dcard">
 <p class="dtitle">Fresh review</p>
-<p class="dtxt">A new agent checks spec, then quality, sized to the slice. Max 3 fix rounds.</p>
+<p class="dtxt">One fresh, read-only verifier checks the acceptance criteria. 1 fix round.</p>
 </div>
 <div class="dcard">
-<p class="dtitle">Show-me + commit</p>
-<p class="dtxt">You see the slice run with test evidence, then approve and commit.</p>
+<p class="dtitle">Verify + commit</p>
+<p class="dtxt">Committed only when the gate is green on the exact tree and the verifier says PASS. You see a brief only if it stops.</p>
 </div>
 </div>
 <aside>The stop hook is a script, not the model’s opinion. The reviewer has a fresh context, so the work isn’t grading itself. Code issues loop back to implement; plan issues and hit limits escalate.</aside>

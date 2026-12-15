@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # session-start.sh - Claude Code SessionStart hook for the gated agent workflow plugin.
-# Claude Code has no always-on rules (Cursor loads rules/agentic-workflow.mdc itself), so this adds the
-# same guardrails to every session, plus how the kit's Cursor-style names map to Claude Code.
+# Claude Code has no always-on rules (Grok Build loads rules/agentic-workflow.mdc itself), so this adds the
+# same guardrails to every session, plus how the kit's Grok Build (formerly Cursor) names map to Claude Code.
 # Output: plain text on stdout (Claude Code adds it as context). Always exits 0.
 set -u
 cat >/dev/null 2>&1 || true   # discard the JSON input

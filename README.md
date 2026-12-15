@@ -1,29 +1,29 @@
-# Agentic workflow for Cursor
+# Agentic workflow for Grok Build
 
 **[Open the docs site: guide, slides and cheat sheet](https://robbietuk.github.io/gated-agent-workflow/)**
 
 Skills, subagents, a stop hook and templates that turn a manual research -> plan -> implement -> review
-routine in [Cursor](https://cursor.com) into a gated, mostly agentic workflow for software features and bug
+routine in [Grok Build](https://docs.grok.com/build) (formerly Cursor) into a gated, mostly agentic workflow for software features and bug
 fixes. Built for regulated (medical-device) software, where traceability and human sign-off matter.
 
 ![Feature track: you approve at each gate; the agent builds between them](docs/media/image1.png)
 
 - **Docs site:** [robbietuk.github.io/gated-agent-workflow](https://robbietuk.github.io/gated-agent-workflow/) - the guide, slides and cheat sheet as web pages (sources in [`docs/`](docs)).
 - **Guide:** [docs/guide/index.html](docs/guide/index.html) (Markdown source: [docs/guide.md](docs/guide.md)) - tracks, walkthroughs, gates, limits, setup, FAQ.
-- **Slides:** [docs/slides/index.html](docs/slides/index.html) - 17 slides with speaker notes; arrow keys to move.
+- **Slides:** [docs/slides/index.html](docs/slides/index.html) - 18 slides with speaker notes; arrow keys to move.
 - **Self-correcting audit:** [docs/retro-audit.md](docs/retro-audit.md) - how build and PR reporting feed `/wf-retro`, and how it ranks repeats and proposes fixes.
 - **Cheat sheet:** [docs/cheatsheet.html](docs/cheatsheet.html) - one printable page with every command.
-- **Kit:** one plugin in [`plugin/`](plugin) for both Cursor and Claude Code: install it from this repo as a marketplace, as a local plugin, or copy it into a repo with [`tools/install-into-repo.sh`](tools/install-into-repo.sh). See [Install](#install).
+- **Kit:** one plugin in [`plugin/`](plugin) for both Grok Build and Claude Code: install it from this repo as a marketplace, as a local plugin, or copy it into a repo with [`tools/install-into-repo.sh`](tools/install-into-repo.sh). See [Install](#install).
 
-> Status: the formats follow Cursor's documentation (Cursor 2.4+), and `wf.sh` and the stop hook have
-> self-tests, but the kit has not yet been exercised end to end inside Cursor / Grok Build.
+> Status: the formats follow Grok Build's documentation (any Grok Build release, or Cursor 2.4+ from before the rename), and `wf.sh` and the stop hook have
+> self-tests, but the kit has not yet been exercised end to end inside Grok Build.
 > Try it on a small change first and open an issue with what you find.
 
 ---
 
 ## Start here
 
-**What it is.** A set of skills, three subagents, a script and a stop hook for Cursor / Grok Build (and
+**What it is.** A set of skills, three subagents, a script and a stop hook for Grok Build (and
 Claude Code) that turn feature and bug work into a gated flow. You stay in the loop while the work is
 planned (spec, brainstorm, outline). Then the build runs on its own: your chat writes each slice
 test-first, `wf.sh` gates it (build, tests, lint, locked tests, diff guard) and refuses to commit
@@ -125,7 +125,11 @@ Bugs: `/wf-start` -> `/wf-debug` (reproduce, lock a failing test, root cause; yo
 `/wf-pr`. Small change: `/wf-start` -> `/wf-plan` (one slice) -> `/wf-build` -> `/wf-pr`. When a slice
 stops, answer its brief with an option number or in your own words; `/wf-escalate` carries it out.
 
-### How to use it in Cursor / Grok Build
+Any time: `/wf-audit` lists which checks the repo gives agents and proposes `LINT_CMD` / `CI_CMD`;
+`/wf-rule` turns a finding that keeps coming back into a lint rule, replayed on real failures and then trialled
+as a candidate for 3 work items (promote, keep on trial, revise or drop); `/wf-update` installs a newer kit.
+
+### How to use it in Grok Build
 - **One work item, one writer.** Inside a work item, let the kit run its own
   loop: your chat writes, one read-only verifier subagent checks each slice. Don't fan slices out to
   parallel agents: it multiplies tokens (about 5x for 5 subagents) and parallel writers make conflicting
@@ -143,7 +147,7 @@ stops, answer its brief with an option number or in your own words; `/wf-escalat
 
 ## About the kit
 
-A drop-in set of Cursor skills, subagents, a stop hook and templates that turns a manual
+A drop-in set of Grok Build skills, subagents, a stop hook and templates that turns a manual
 research -> plan -> implement -> review routine into a gated, mostly agentic workflow. The rule is
 **manual where you think, agentic where it builds**: you own the *what* (spec, design, outline, final code
 read); the agent owns the *how* (research, implement, test, self-review); **tests decide when a slice is
@@ -180,28 +184,28 @@ traceability matters.
 
 ## What is in the kit
 
-The kit is one plugin in [`plugin/`](plugin) that works in both Cursor and Claude Code:
+The kit is one plugin in [`plugin/`](plugin) that works in both Grok Build and Claude Code:
 
 | Path in `plugin/` | What it is |
 |---|---|
 | `.cursor-plugin/plugin.json` | Plugin manifest (name, version, author) |
 | `skills/wf-start` ... `wf-pr` | Eight workflow skills, invoked as `/wf-start`, `/wf-research`, `/wf-brainstorm`, `/wf-plan`, `/wf-build`, `/wf-debug`, `/wf-pr`, `/wf-escalate` |
-| `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples. Ships proven example rules for Python and C++ (`skills/wf-rule/examples/`) and a how-to for writing your own check |
+| `skills/wf-rule` | `/wf-rule`: turns review findings that keep coming back into lint rules, banned APIs or import boundaries, with a fix-it message, proven by good and bad examples, replayed on real failures and trialled as a candidate before it counts. Ships proven example rules for Python and C++ (`skills/wf-rule/examples/`) and a how-to for writing your own check |
 | `skills/wf-audit` | `/wf-audit`: checks which formatters, linters, type checkers, compiler warning settings, analyzers and import/ban rules each language in the repo has and enforces, recommends what to add for agents, and proposes `LINT_CMD` / `CI_CMD`. `scripts/audit.sh` is the read-only inventory, `test-audit.sh` its self-test |
 | `skills/wf-retro` | `/wf-retro`: the self-correcting audit. Runs at the end of every `/wf-pr` (and by hand): ranks the failures that keep coming back in this repo (lint, types, tests, UI, final CI, code-read findings), proposes at most 3 repo-level fixes, and applies only the ones you accept. `scripts/retro.sh` is the read-only ranking, `test-retro.sh` its self-test |
 | `skills/wf-update` | `/wf-update`: checks for a newer version of the kit and installs it in place (local plugins and copy installs) |
 | `agents/` | Three subagents. Read-only: `verifier` (one per slice, and one for the branch) and `researcher`. Writing, optional: `slice-builder` (only with `BUILD_MODE=subagent`). In Claude Code read-only agents cannot write or edit files but can run Bash, so read-only there rests on their instructions |
 | `skills/wf-build/scripts/wf.sh` | The deterministic half of the build: slice state, locking tests, the gate (build, tests, lint, locked tests, diff guard), verdicts, refusing a commit that is not green on the exact tree, briefs, traceability, the build report and the closing summary. `test-wf.sh` is its self-test |
 | `.claude-plugin/plugin.json` | The same plugin's manifest for Claude Code |
-| `hooks/stop-gate.sh` | Stop hook (Cursor and Claude Code), a backstop: in build phase, while a slice is implementing, it runs `wf.sh gate` when the writer stops (your chat's `stop`, or `subagentStop` with `BUILD_MODE=subagent`) and sends the failure back |
-| `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Cursor and for Claude Code (`hooks.json` also adds the guardrails at session start) |
+| `hooks/stop-gate.sh` | Stop hook (Grok Build and Claude Code), a backstop: in build phase, while a slice is implementing, it runs `wf.sh gate` when the writer stops (your chat's `stop`, or `subagentStop` with `BUILD_MODE=subagent`) and sends the failure back |
+| `hooks/cursor-hooks.json`, `hooks/hooks.json` | Hook registration for Grok Build and for Claude Code (`hooks.json` also adds the guardrails at session start) |
 | `hooks/session-start.sh` | Claude Code only: adds the rule file's guardrails to each session |
 | `hooks/diff-guard.sh` | Run by `wf.sh gate` and `wf.sh pr`: fails when a change adds a suppression, a skipped or focused test, a weakened CI step or a loosened lint config |
 | `hooks/test-stop-gate.sh`, `hooks/test-diff-guard.sh` | Self-tests for the hook and the diff guard (temp git repo, all scenarios, JSON validation) |
 | `rules/agentic-workflow.mdc` | Always-on guardrails (repo setup, locked tests, limits, hand-offs, escalate, no merge/push) |
 | `skills/wf-start/kit/` | Per-repo files that `/wf-start` sets up in `.workflow/` on first use: `config.env`, `scaling.md`, `ci-procedure.md`, `templates/` |
 
-The repo root also has `.cursor-plugin/marketplace.json` and `.claude-plugin/marketplace.json`, which let Cursor
+The repo root also has `.cursor-plugin/marketplace.json` and `.claude-plugin/marketplace.json`, which let Grok Build
 and Claude Code add this repository as a marketplace containing the plugin.
 
 In each repo that uses it, the workflow keeps:
@@ -218,7 +222,7 @@ In each repo that uses it, the workflow keeps:
 | `.workflow/failure-history.tsv` | Every red gate, verifier FIX, brief, final-CI failure and code-read send-back, one stable key per line (`lint:E501`, `test:tests/ui/test_x.py::test_btn`, `ci:windows-build`), across work items. Written by `wf.sh`; read by `/wf-retro`. Agents' own observations (`wf.sh observe`) go here too, marked as weaker evidence. Commit it |
 | `.workflow/retro-decisions.tsv`, `.workflow/retro-log.md` | Your yes / no / later on each `/wf-retro` proposal, so a rejected idea is not proposed again until it spreads, and an accepted fix that fails again is flagged |
 | `.workflow/lessons.md` | Repo lessons you accepted from `/wf-retro` (at most 15 lines). `/wf-plan` reads it and `wf.sh slice-start` prints it |
-| `.workflow/rules.tsv`, `.workflow/rules-log.md` | The adaptive rule ledger: each rule `/wf-rule` added, the key it fires as and the keys it targets. Every `/wf-retro` re-checks each rule (used, working, costly); removing one needs your explicit yes. Commit it |
+| `.workflow/rules.tsv`, `.workflow/rules-log.md` | The adaptive rule ledger: each rule `/wf-rule` added, the key it fires as and the keys it targets, and whether it is still a candidate on trial (with its revision). Every `/wf-retro` re-checks each rule (used, working, costly) and asks you to promote, keep, revise or drop a candidate after its trial; removing one needs your explicit yes. Commit it |
 | `.workflow/work-items.tsv` | One row per work item at the PR stage (head commit, tokens if you gave them), so `/wf-retro` measures per work item, clean ones included, and replays new rules against merged code. Commit it |
 | `.workflow/gate-audit.md` | Dated results of the verifier's independent check of the gate itself (every `GATE_AUDIT_EVERY` work items) |
 | `refs/wf/snap/...`, `refs/wf/head/...` (local git refs) | The failing code at each red gate and recorded finding, and each work item's head, kept so `retro.sh --replay` can test a new rule on them. Never pushed |
@@ -226,29 +230,29 @@ In each repo that uses it, the workflow keeps:
 
 ## Requirements
 
-- **Cursor 2.4 or later.** Skills, custom subagents and the improved `stop` hook arrived in 2.4
-  (January 2026). On an older version the `/wf-*` skills and subagents will not appear.
+- **Grok Build, or Cursor 2.4 or later.** Skills, custom subagents and the improved `stop` hook arrived in
+  Cursor 2.4 (January 2026), before the rename to Grok Build. On an older Cursor the `/wf-*` skills and subagents will not appear.
 - Hooks run only in a **trusted workspace**, and an enterprise admin can restrict hooks, skills or
   subagents. If `/wf` shows nothing or the hook never fires, check those settings first.
-- `bash` and `git` on the PATH Cursor uses (the stop hook is a bash script).
-- Installing as a plugin needs a Cursor version with plugins (2.5 or later). On Enterprise, an admin may
+- `bash` and `git` on the PATH Grok Build uses (the stop hook is a bash script).
+- Installing as a plugin needs Grok Build, or Cursor 2.5 or later. On Enterprise, an admin may
   need to allow team marketplaces or local plugins.
 
 ## Install
 
-Pick one way (A-C for Cursor / the Grok Build app, D for Claude Code, E for the Grok Build CLI). All give you the same skills.
+Pick one way (A-C for Grok Build, D for Claude Code, E for the Grok Build CLI). All give you the same skills.
 
 ### A. Team marketplace (recommended for a team)
-1. In the Cursor dashboard, go to **Plugins & MCPs**, click **Add Marketplace**, choose **Import from Repo** and
+1. In the Grok Build dashboard, go to **Plugins & MCPs**, under **Team marketplaces** click **New marketplace**, choose **Import from a repository** and
    paste `https://github.com/robbietuk/gated-agent-workflow` (or your fork, or an internal mirror).
-2. In Cursor, open **Customize**, find **gated-agent-workflow** and click **Install** (project or user scope).
+2. In Grok Build, open **Customize**, find **gated-agent-workflow** and click **Install** (project or user scope).
 
 ### B. Local plugin (just you, no admin needed unless your organisation blocks local plugins)
 1. Clone this repo, then copy its `plugin/` folder to `~/.cursor/plugins/local/gated-agent-workflow`:
    `mkdir -p ~/.cursor/plugins/local && cp -R plugin ~/.cursor/plugins/local/gated-agent-workflow`
-   (Copy, do not symlink: Cursor does not load a symlink that points outside that folder. After a
+   (Copy, do not symlink: Grok Build does not load a symlink that points outside that folder. After a
    `git pull`, copy it again.) To try an unmerged branch, check it out before copying.
-2. Restart Cursor or run **Developer: Reload Window**.
+2. Restart Grok Build or run **Developer: Reload Window**.
 
 ### C. Copy into a repo (no plugins at all)
 `bash tools/install-into-repo.sh /path/to/your/repo` copies the skills, subagents, rule and hook into its
@@ -264,8 +268,8 @@ The same `plugin/` folder is also a Claude Code plugin (it passes `claude plugin
 Claude Code namespaces plugin skills, so `/wf-start` is typed as `/gated-agent-workflow:wf-start` (and so on
 for every skill). Claude Code has no always-on rules, so a `SessionStart` hook adds the guardrails to every
 session, along with how the kit's names map (`/wf-x`, the subagents, "new chat" = `/clear`). The stop hook
-is the same script as in Cursor. You can use the kit in both tools, but install it
-only once per tool: in Cursor, the plugin or a copy install, not both (two copies run two stop hooks).
+is the same script as in Grok Build. You can use the kit in both tools, but install it
+only once per tool: in Grok Build, the plugin or a copy install, not both (two copies run two stop hooks).
 The guardrails are added to every Claude Code session, including repos that do not use the workflow
 (about 1,300 tokens).
 
@@ -313,7 +317,7 @@ never overwrites `.workflow/config.env`; it lists any new settings and offers to
 with no description to only refresh; with a description it refreshes first and then starts the work item.
 
 ### Updating
-From 1.4.0 the kit updates itself. Type `/wf-update` in Cursor: it compares the installed version with the
+From 1.4.0 the kit updates itself. Type `/wf-update` in Grok Build: it compares the installed version with the
 latest release, lists the files that would change, and on your yes backs up the installed copy and installs
 the new one. It works for a local plugin (`~/.cursor/plugins/local/gated-agent-workflow`) and for a copy
 install (`.cursor/` in a repo); marketplace and Claude Code installs are updated by their own tools, and it
@@ -323,23 +327,23 @@ says so.
   works: say "update from <url>" or set `WF_UPDATE_SOURCE`), then with a plain HTTPS download from GitHub.
 - **No network to GitHub at all?** Download the release as a .zip in a browser (GitHub: **Code → Download
   ZIP**, or a release's source .zip), then run `/wf-update` and give it the path; it uses `--from <path>`.
-- **Backups** go to `~/.cache/gated-agent-workflow/backups/<old version>-<time>/`, outside Cursor's plugin
-  folder so Cursor never loads them. To roll back, copy one back, or run `/wf-update` and ask for a version
+- **Backups** go to `~/.cache/gated-agent-workflow/backups/<old version>-<time>/`, outside Grok Build's plugin
+  folder so Grok Build never loads them. To roll back, copy one back, or run `/wf-update` and ask for a version
   (`--version 1.4.0 --force`).
-- It never touches `.workflow/config.env` or work folders. After a local-plugin update, reload Cursor and
+- It never touches `.workflow/config.env` or work folders. After a local-plugin update, reload Grok Build and
   run `/wf-start` in each repo to refresh `.workflow/kit/`.
 - Coming from 1.3.0 or older: copy the 1.4.0 `plugin/` folder by hand one last time (as in install B or C);
   from then on `/wf-update` does it.
 - The script behind it runs on its own too: `bash ~/.cursor/plugins/local/gated-agent-workflow/skills/wf-update/scripts/wf-update.sh check`.
 
-**Not yet verified live:** neither install has run in a real Cursor or Claude Code session yet. Cursor runs a
+**Not yet verified live:** neither install has run in a real Grok Build or Claude Code session yet. Grok Build runs a
 plugin's stop hook from the workspace root, so the hook is started as `bash "${CURSOR_PLUGIN_ROOT}/hooks/stop-gate.sh"`.
 If it does not fire from a plugin install (`runs/gate-<slice>.log` in the work folder never updates when the
 chat stops mid-slice), use install option C for now (tracked in issues #1 and #6). Either way `wf.sh commit`
 refuses a slice that is not green.
 
-**Windows:** the hook is a bash script. Cursor must be able to run it with bash: install Git for Windows
-(Git Bash) or use WSL, and make sure `bash` is on the PATH Cursor sees. The skills and subagents work
+**Windows:** the hook is a bash script. Grok Build must be able to run it with bash: install Git for Windows
+(Git Bash) or use WSL, and make sure `bash` is on the PATH Grok Build sees. The skills and subagents work
 without the hook, and `wf.sh` still enforces the locked tests and the gate at each commit.
 
 **Before the first `/wf-build`,** make sure the existing test suite is green. In build phase the hook runs
@@ -395,7 +399,7 @@ no merges. With two or more slices, `wf.sh pr` writes the traceability matrix an
 `SCOPE=branch` looks for slices that clash. After about three slices the chat recommends a fresh chat
 (`wf.sh state` picks up where it stopped).
 
-**Why not parallel subagents inside a build?** Parallel agents multiply tokens (Grok Build / Cursor: about
+**Why not parallel subagents inside a build?** Parallel agents multiply tokens (Grok Build: about
 5x for 5 subagents; Anthropic measured about 15x for multi-agent runs), coding tasks parallelise poorly,
 and parallel writers make conflicting choices. For parallel work, run **different work items** at once
 with Grok Build's own worktree agents (one chat per work item, each on its own branch); inside one work
@@ -507,7 +511,7 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   (`BUILD_MODE=subagent`); Claude Code's `Stop`. Green: silent. Red: it sends the failure back as a
   follow-up message. At the cap it tells the agent to brief, then goes quiet. The Grok Build engine
   (CLI/TUI) loads `.cursor/hooks.json` too and sends a different JSON shape; the hook detects it
-  (`hookEventName`) and answers with `{"decision":"block"}`, which it honours. Some Cursor versions do not fire
+  (`hookEventName`) and answers with `{"decision":"block"}`, which it honours. Some Grok Build versions do not fire
   `subagentStop` or do not deliver `followup_message` on Windows; the commit gate above still holds.
 - **Diff guard.** After build, tests and lint pass, `wf.sh gate` runs `hooks/diff-guard.sh` on the lines
   the slice adds since its `BASE_SHA`. Adding an inline suppression (`NOLINT`, `noqa`, `type: ignore`,
@@ -554,7 +558,7 @@ commit of the slice that locked it, committed or not, and prints how to restore 
 
 ## Tuning
 
-- **Limits:** change the numbers in `.workflow/config.env`. The hook enforces `MAX_STOP_RUNS` itself; Cursor's
+- **Limits:** change the numbers in `.workflow/config.env`. The hook enforces `MAX_STOP_RUNS` itself; Grok Build's
   `loop_limit` (20 in the plugin) is only a backstop, so keep `MAX_STOP_RUNS` below 20.
 - **Slow suites:** point `TEST_CMD` at a fast subset (e.g. the module's tests) and let `/wf-pr` run the full
   suite. The hook has 1800 seconds (600 in a copy install) for the gate; if it is killed, the tools treat that
@@ -562,9 +566,9 @@ commit of the slice that locked it, committed or not, and prints how to restore 
   still refuses without a green gate.
 - **Models (cost):** every agent ships with `model: inherit`. Suggested: the `verifier` on a strong model
   from a different family than your chat if your plan allows it; the `researcher` on a mid-tier model.
-  Cursor takes `inherit` or a model ID your plan includes (for example `model: composer-2.5`); the kit
+  Grok Build takes `inherit` or a model ID your plan includes (for example `model: composer-2.5`); the kit
   cannot pick one for you because the IDs depend on your plan and admin settings. Check that it took
-  effect: some Cursor versions ignored `model:` on plugin agents.
+  effect: some Grok Build versions ignored `model:` on plugin agents.
 - **Fast loop, full CI at the end:** during `/wf-build` only `BUILD_CMD`, `TEST_CMD` and `LINT_CMD` run,
   in the environment you already have (Python: call the venv's tools by absolute path). A green run is reused while the files are unchanged (`REUSE_GREEN_RUNS`, `# tree` line in the logs).
   The full CI runs once at the PR stage: locally (`FINAL_CI=local`) or on the remote (`FINAL_CI=remote`,
@@ -592,9 +596,9 @@ version in `plugin.json` changes, and `/wf-start` refreshes a repo's `.workflow/
 changes. `make release VERSION=1.2.0` sets the version in all four places; then commit, open a PR (GitHub Actions
 runs the checks), merge and tag `v1.2.0`.
 
-**Getting updates:** Cursor team marketplaces re-index on push when Auto Refresh is on, and Cursor picks
+**Getting updates:** Grok Build team marketplaces re-index on push when Auto Refresh is on, and Grok Build picks
 the update up on the next window focus. Claude Code users turn on auto-update for this marketplace in
-`/plugin` → Marketplaces, or run `/plugin marketplace update gated-agent-workflow`. Local Cursor plugins
+`/plugin` → Marketplaces, or run `/plugin marketplace update gated-agent-workflow`. Local Grok Build plugins
 and copy installs update with `/wf-update` (see [Updating](#updating)).
 
 ### Checks
@@ -626,6 +630,8 @@ The docs site is plain HTML in [`docs/`](docs). The guide's source is [`docs/gui
 sources are in [`docs/src/slides/`](docs/src/slides) (one HTML file per slide). After editing either, run
 `python3 tools/build_docs.py` (needs `pandoc`) to regenerate `docs/guide/index.html` and `docs/slides/index.html`.
 The cheat sheet ([`docs/cheatsheet.html`](docs/cheatsheet.html)) is edited directly; use its Print button to save a PDF.
+The workflow diagram (`docs/media/image1.png`) is drawn from [`docs/src/media/flow.html`](docs/src/media/flow.html):
+open it in a browser and screenshot the SVG at 1344x738.
 
 ## Credits
 
@@ -633,5 +639,5 @@ The cheat sheet ([`docs/cheatsheet.html`](docs/cheatsheet.html)) is edited direc
   [obra/superpowers](https://github.com/obra/superpowers) v7.0.2 (MIT, Copyright (c) 2025 Jesse Vincent).
   See `THIRD-PARTY-NOTICES.md` for the license and the file-by-file mapping.
 - Research-plan-implement flow and short design/outline artifacts follow HumanLayer's RPI/CRISPY lessons.
-- Hook, skill and subagent formats follow the Cursor documentation (`hooks.json` v1, `stop` hook with
+- Hook, skill and subagent formats follow the Grok Build documentation (`hooks.json` v1, `stop` hook with
   `followup_message` and `loop_count`, skills in `.cursor/skills`, subagents in `.cursor/agents`).
