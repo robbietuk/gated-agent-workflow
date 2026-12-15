@@ -46,7 +46,6 @@ If it is unclear (for example "it's a bug but the fix changes behaviour"), ask *
   TRACK=feature|bug|small
   PHASE=start
   SLICE=
-  LOCK_SHA=
   DEV_BRANCH=
   ```
 - Suggest a branch name (`feature/<slug>` or `bugfix/<slug>`). Create it only if the user says yes.

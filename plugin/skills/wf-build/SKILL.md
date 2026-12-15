@@ -26,11 +26,16 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
 1. `<WF> slice-start <S>`. Read what it prints: the slice block and where the design constraints are.
    Read only those sections of the design, not the whole document.
 2. Write the tests from `Tests to write` (one per `verify: test` criterion), test first: watch each one
-   fail before the code exists (`references/tdd.md` if unsure).
+   fail before the code exists, with the focused test command, not `<WF> gate` (every red gate counts
+   toward the cap) (`references/tdd.md` if unsure).
 3. Implement the minimum that makes them pass. Run `<WF> gate <S>` until it says GREEN (it also runs the
    slice's `verify: run` commands against the real program). On RED, fix the code and never silence a
    check. Change a test only when the test itself is wrong, and say why in the slice summary (the
-   verifier checks it). On `CAP`, go to **Stop and brief**.
+   verifier checks it). On `PREMISE` (from the second red run: your fix did not work), before another
+   fix: write down the one sentence that fix assumed, test it with a probe that would come out differently
+   if it were false, and record it with `<WF> note <S> premise "<premise> - <probe> - held|false"`. A false
+   premise: fix what puts the failure there, not a workaround after it. Skipping it gets a `WARNING`. On
+   `CAP`, go to **Stop and brief**.
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
    prompt, the `slice-start` output and the path of `wf.sh`, in the foreground (Grok Build fires
    `subagentStop` reliably only for foreground subagents); keep its agent ID and resume it for fixes.
@@ -79,7 +84,8 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
 reads it cold, so it is built to stand alone. The script fills the context (work item, slice, goal,
 branch), the progress of every slice, the counts of attempts and the evidence (the verifier's last
 finding, the last gate run's failing lines). You fill its `<...>` fields:
-- **What we've done**: what is in place in this slice, and each attempt and why it did not work
+- **What we've done**: what is in place in this slice, each attempt and why it did not work, and the
+  premise you tested (`Premise checked:`, filled from your `note <S> premise`; fill it if it is still `<...>`)
   (`BUILD_MODE=subagent`: start from the slice-builder's `Tried:` and `Evidence:` lines). If you brief
   without trying (a plan problem, a STOP, unclear intent), say so and why.
 - **What we're stuck on** and **why**: plain words, no unexplained ids; your reading marked as opinion.

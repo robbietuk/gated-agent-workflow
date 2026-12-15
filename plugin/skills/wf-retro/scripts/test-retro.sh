@@ -304,8 +304,11 @@ printf '2026-11-22T10:00:00\twi-m\tS1\tobserve-plan\tplan:slice-too-big-for-ui\t
 printf '2026-11-23T10:00:00\twi-n\tPR\tobserve-plan\tplan:slice-too-big-for-ui\tUI slices needed 3 fix rounds each\n' >> .workflow/failure-history.tsv
 printf '2026-11-23T11:00:00\twi-n\tS1\tobserve-tooling\ttooling:qt-event-loop-wait\tonce only\n' >> .workflow/failure-history.tsv
 printf '2026-11-23T12:00:00\twi-n\tS2\tobserve-test\ttest:tests/ui/test_x.py::test_btn\tflaky again\n2026-11-24T12:00:00\twi-o\tS1\tobserve-test\ttest:tests/ui/test_x.py::test_btn\tflaky again\n' >> .workflow/failure-history.tsv
+printf '2026-11-24T13:00:00\twi-o\tS1\tpremise\tpremise:false\tthe port is free - lsof on the port - false\n' >> .workflow/failure-history.tsv
 out="$(bash "$RETRO" --item wi-n 2>&1)"
 has "observations are counted apart in the header" "$out" "(+5 agent observations)"
+has "a false premise is listed under PREMISES" "$(section "$out" PREMISES)" "2026-11-24 | wi-o | S1 | the port is free - lsof on the port - false"
+hasnt "a false premise is not an offender" "$(section "$out" OFFENDERS)" "premise:false"
 obs="$(section "$out" OBSERVED)"
 has "an observation in two work items is listed, area plan" "$obs" "| plan:slice-too-big-for-ui | plan | 2 | 2 | 0 |"
 has "an observation that matches a measured key shows its measured work items" "$obs" "| test:tests/ui/test_x.py::test_btn | ui | 2 | 2 | 2 |"

@@ -76,7 +76,7 @@ flowchart TD
   t --> impl["Implement"]
   impl --> gate{"wf.sh gate<br/>build, tests, lint,<br/>verify: run, diff guard"}
   gate -- "RED (the stop hook also re-runs it;<br/>wf.sh records what failed)" --> impl
-  gate -- "2 red runs" --> brief["wf.sh brief<br/>work kept on wf-backup/...<br/>you choose an option"]
+  gate -- "3 red runs" --> brief["wf.sh brief<br/>work kept on wf-backup/...<br/>you choose an option"]
   gate -- GREEN --> ver{"One verifier subagent<br/>(fresh, read-only)"}
   ver -- "FIX: fix, re-gate,<br/>resume the same verifier (max 1)" --> impl
   ver -. "MINOR findings" .-> note["wf.sh note<br/>parked for your code read"]
@@ -433,7 +433,7 @@ A brief is written for someone coming back cold from other work. It always reads
 5. **What we need from you**: the decision as one statement and 3 options, one recommended.
 
 `wf.sh` fills the context, progress, counts and evidence; the agent fills the rest, and `wf.sh unfilled
-brief` refuses to let a `<...>` field through. The caps are low (2 red gate runs, 1 verifier fix round), so a
+brief` refuses to let a `<...>` field through. The caps are low (3 red gate runs, 1 verifier fix round), so a
 problem reaches you early rather than after many tries.
 
 Reply with an option number, or in your own words. `/wf-escalate` carries it out: **resume** the slice (its work stays; a fresh
@@ -482,10 +482,16 @@ when `PHASE=build`, which `/wf-build` sets when it starts (planning and debuggin
 
 | Loop | Limit | On limit | Enforced by |
 |---|---|---|---|
-| Red gate runs per slice | 2 (`MAX_STOP_RUNS`) | `wf.sh gate` exits 4 (`CAP`): brief | `wf.sh` (`RED_RUNS` in `slices/<S>.env`); the hook goes quiet |
-| Same failure in a row | 2 (`MAX_SAME_FAILURE`, 0 = off; matters only if you raise `MAX_STOP_RUNS`) | `CAP` before `MAX_STOP_RUNS`: brief | `wf.sh` |
+| Red gate runs per slice | 3 (`MAX_STOP_RUNS`) | `wf.sh gate` exits 4 (`CAP`): brief | `wf.sh` (`RED_RUNS` in `slices/<S>.env`); the hook goes quiet |
+| Same failure in a row | 3 (`MAX_SAME_FAILURE`, 0 = off; matters only if you raise `MAX_STOP_RUNS`) | `CAP` before `MAX_STOP_RUNS`: brief | `wf.sh` |
 | Verifier fix rounds | 1 per slice and 1 for the branch (`MAX_VERIFY_ROUNDS`) | `wf.sh verdict` exits 4: brief | `wf.sh` |
 | Brainstorm, planning | none (you are in the loop) | more than 3 planning rounds: revisit the spec | you |
+
+From the second red gate run on (a fix did not work; not for the diff guard), `wf.sh gate` also prints
+`PREMISE`: before another fix, write down the one sentence that fix assumed, test it with a probe, and
+record it with
+`wf.sh note <S> premise "<premise> - <probe> - held|false"`. The brief shows it, and `/wf-retro` lists false
+premises as rule candidates.
 
 Never: keep going past a limit, or loosen a test to get green.
 
