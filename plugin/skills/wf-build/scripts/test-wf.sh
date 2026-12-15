@@ -137,7 +137,8 @@ rm -f src/extra.py
 echo fail > src/state
 out="$($W gate S1 2>&1)"; rc=$?
 [ "$rc" = 4 ] && printf '%s' "$out" | grep -qF "CAP S1: red 3 runs in a row" && printf '%s' "$out" | grep -qF "your last fix did not make the gate green" \
-  && printf '%s' "$out" | grep -qF "Do this before the brief" && ok "gate stops at the red-run cap and asks for the premise before the brief" || bad "red-run cap (exit $rc)" "$out"
+  && printf '%s' "$out" | grep -qF "Do this before the brief" && ! printf '%s' "$out" | grep -q WARNING \
+  && ok "gate stops at the red-run cap and asks for the premise before the brief (no warning after a diff guard red)" || bad "red-run cap (exit $rc)" "$out"
 echo pass > src/state
 sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
 rm -f src/app-ok
@@ -153,7 +154,11 @@ grep -q '	S1	premise	premise:false	the build creates src/app-ok' .workflow/failu
 ! grep -q 'the build creates' $D/notes.md 2>/dev/null && ok "a premise is not parked as a PR note" || bad "premise in notes.md"
 sed -i.bak 's/^MAX_SAME_FAILURE=0/MAX_SAME_FAILURE=3/' .workflow/config.env && rm -f .workflow/config.env.bak
 sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=1/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
-expect "the same-failure cap asks for the premise before the brief" 4 "Do this before the brief" $W gate S1
+out="$($W gate S1 2>&1)"; rc=$?
+[ "$rc" = 4 ] && printf '%s' "$out" | grep -qF "Do this before the brief" && ! printf '%s' "$out" | grep -q WARNING \
+  && ok "the same-failure cap asks for the premise before the brief (no warning: one was recorded)" || bad "same-failure cap (exit $rc)" "$out"
+sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=2/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
+expect "a fix made without the asked-for premise gets a warning" 4 "WARNING S1: the last red run asked for the premise" $W gate S1
 sed -i.bak 's/^MAX_SAME_FAILURE=3/MAX_SAME_FAILURE=0/' .workflow/config.env && rm -f .workflow/config.env.bak
 sed -i.bak 's/^RED_RUNS=.*/RED_RUNS=0/' $D/slices/S1.env && rm -f $D/slices/S1.env.bak
 touch src/app-ok

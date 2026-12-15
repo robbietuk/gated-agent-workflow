@@ -21,7 +21,12 @@ Nothing yet.
   `wf.sh note <S> premise "<premise> - <probe> - held|false"`. A false premise
   means the next fix starts from what the probe showed. At the cap, `CAP` asks
   for the premise before the brief. A diff guard red does not ask (the cause
-  is the line it names).
+  is the line it names). The message also carries pstack's two other points:
+  look at where the failures fall, not only how far off they are; and when
+  the premise is false, change what puts the failure there instead of adding
+  something that cleans up after it (a retry, a sleep, a catch-and-ignore).
+- The gate warns (`WARNING`, never a refusal) when a red run comes after a
+  premise was asked for and none was recorded.
 - `wf.sh brief` lists each recorded premise under the evidence
   (`Premise checked:`), or leaves a `<...>` field for it when a premise was due
   and none was recorded, so `wf.sh unfilled brief` catches it.

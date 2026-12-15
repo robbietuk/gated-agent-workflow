@@ -32,7 +32,7 @@ skill from; copy install: `.cursor/skills/wf-build/scripts/wf.sh`). Run it from 
    code, never the tests, and never silence a check. On `PREMISE` (from the second red run: your fix
    did not work), before another fix: write down the one sentence that fix assumed, test it with a probe that would come out differently
    if it were false, and record it with `<WF> note <S> premise "<premise> - <probe> - held|false"`. A false
-   premise means the fix starts from what the probe showed. On `CAP` or `LOCKED-TEST-CHANGED` that you
+   premise: fix what puts the failure there, not a workaround after it. Skipping it gets a `WARNING`. On `CAP` or `LOCKED-TEST-CHANGED` that you
    cannot undo, go to **Stop and brief**.
    `BUILD_MODE=subagent`: launch one `slice-builder` subagent with `[slice-builder <S>]` at the start of its
    prompt, the `slice-start` output and the path of `wf.sh`, in the foreground (Grok Build fires

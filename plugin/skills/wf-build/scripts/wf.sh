@@ -427,7 +427,7 @@ cmd_gate() {
   done
   [ -n "$s" ] || s="$(kv_get "$ACTIVE" SLICE)"
   need_slice_arg "$s"
-  local log="$WORK_DIR/runs/gate-$s.log" tree rc=0 step="" runfail="" changed base reds sig prev pn same=1 guard
+  local log="$WORK_DIR/runs/gate-$s.log" tree rc=0 step="" runfail="" changed base reds sig prev pn same=1 guard skipped
   tree="$(tree_hash)"
   # Reuse a green run of exactly these files.
   if [ "$reuse" = true ] && [ "${REUSE_GREEN_RUNS:-true}" != false ] && [ -f "$log" ] \
@@ -510,6 +510,12 @@ EOF_RUNS
     [ "$prev" = "$sig" ] && same=$((pn + 1))
   fi
   echo "$sig $same" > "$WORK_DIR/runs/.same-$s"
+  # The last red run asked for the premise (it was red run 2 or later, not the diff guard): was one recorded
+  # before this fix? A warning, not a refusal: the gate never blocks on paperwork.
+  skipped=""
+  if [ "$reds" -ge 3 ]; then
+    skipped="$(awk -F'\t' -v s="$s" '$2 == s && $3 == "gate-red" { r = ($4 !~ /^diff-guard /); p = 0 } $2 == s && $3 == "premise" { p = 1 } END { if (r && !p) print "yes" }' "$WORK_DIR/build-log.tsv" 2>/dev/null)"
+  fi
   log_event "$s" gate-red "$step run $reds"
   HIST_SNAP="$(snapshot_tree)"
   if [ "$step" = run-check ]; then
@@ -521,6 +527,7 @@ EOF_RUNS
     HIST_SNAP="" history_add cap "$s" "process:cap-$step" "gate capped after $reds red runs"
     if [ "$reds" -ge "$MAX_STOP_RUNS" ]; then echo "CAP $s: red $reds runs in a row (MAX_STOP_RUNS=$MAX_STOP_RUNS)."
     else echo "CAP $s: the same $step failure $same runs in a row (MAX_SAME_FAILURE=$MAX_SAME_FAILURE): retrying is not converging."; fi
+    [ -n "$skipped" ] && premise_skipped "$s"
     [ "$step" = diff-guard ] || [ "$reds" -lt 2 ] || premise_step "$s" "$same" cap
     echo "Stop changing code and keep the work as it is. Run: wf.sh brief $s \"<what you tried and why it does not converge>\""
     echo "Failed step: $step. Log: $log. Last lines:"; tail -n 30 "$log"
@@ -531,6 +538,7 @@ EOF_RUNS
   else
     echo "RED $s: $step failed (run $reds of $MAX_STOP_RUNS). Fix the code, not the tests; never silence a check."
   fi
+  [ -n "$skipped" ] && premise_skipped "$s"
   [ "$step" = diff-guard ] || [ "$reds" -lt 2 ] || premise_step "$s" "$same" fix
   echo "Log: $log. Last lines:"; tail -n 40 "$log"
   exit 1
@@ -545,10 +553,19 @@ premise_step() { # $1 slice, $2 runs of the same failure, $3 fix|cap
   else echo "PREMISE $1: your last fix did not make the gate green, so it rested on something that is not true. Before another fix:"; fi
   echo "  1. Write down the premise: the one sentence your last fix assumed was true."
   echo "  2. Test it directly with a probe that would come out differently if it were false (a print, an assert,"
-  echo "     a one-line run). A probe is a check, not a fix: take it out afterwards."
+  echo "     a one-line run). A probe is a check, not a fix: take it out afterwards. Look at where the failures"
+  echo "     fall (which test, input, platform, run), not only how far off they are."
   echo "  3. Record it: wf.sh note $1 premise \"<premise> - <probe> - held|false\""
   if [ "$3" = cap ]; then echo "  Do this before the brief (if you have not for this failure): the brief then says what was assumed and checked."
-  else echo "  False: the fix starts from what the probe showed. Held: the cause is elsewhere; name the next assumption and probe that."; fi
+  else
+    echo "  False: fix from what the failures share that the premise did not predict. If one part always ends up on"
+    echo "  the losing side, change what puts it there; do not add something that cleans up after it (a retry, a"
+    echo "  sleep, a catch-and-ignore). Held: the cause is elsewhere; name the next assumption and probe that."
+  fi
+}
+premise_skipped() { # $1 slice: the last red run asked for the premise and none was recorded before this fix
+  log_event "$1" premise-skipped ""
+  echo "WARNING $1: the last red run asked for the premise, and this fix went ahead without one (no wf.sh note $1 premise)."
 }
 
 cmd_evidence() {
